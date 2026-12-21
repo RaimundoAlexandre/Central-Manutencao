@@ -309,3 +309,76 @@ for cabecalho in [("Nome", "Id", "Versão"), ("Name", "Id", "Version")]:
     with patch("sistema.package", return_value=("Executado", tabela)):
         assert package_rows("list") == [["VLC", "VideoLAN.VLC", "3.0"]]
 print("Leitura do WinGet validada com dados simulados em português e inglês.")
+
+import limpeza
+with tempfile.TemporaryDirectory() as tmp:
+    raiz = Path(tmp)
+    antigo = central.time.time() - 40 * 86400
+    def criar(nome, idade=antigo):
+        arquivo = raiz / nome
+        arquivo.parent.mkdir(parents=True, exist_ok=True)
+        arquivo.write_bytes(b"1234")
+        os.utime(arquivo, (idade, idade))
+        return arquivo
+    alvo = criar("Temp/antigo.tmp")
+    recente = criar("Temp/recente.tmp", central.time.time())
+    criar("Temp/documento.txt")
+    criar("Temp/projeto/ignorar.tmp")
+    criar("Microsoft/Windows/Explorer/thumbcache_a.db")
+    criar("Microsoft/Windows/Explorer/iconcache_a.db")
+    criar("Microsoft/Windows/Explorer/usuario.db")
+    criar("CrashDumps/app.dmp")
+    if os.name != "nt":
+        (raiz / "Temp/atalho.tmp").symlink_to(alvo)
+        os.link(criar("Temp/link.tmp"), raiz / "copia.tmp")
+    with patch("limpeza.perfil", return_value=raiz):
+        itens, falhas = limpeza.analisar()
+        assert len(itens) == 4 and not falhas, (itens, falhas)
+        assert len({a.grupo for a in itens}) == 4
+        dlg = limpeza.Previa(w, itens, falhas)
+        assert not dlg.selecionados() and not dlg.revisar.isEnabled()
+        dlg.arvore.topLevelItem(0).setCheckState(0, Qt.Checked)
+        app.processEvents()
+        assert dlg.revisar.isEnabled() and "4 bytes" in dlg.resumo.text()
+        assert dlg.selecionados()[0].caminho == alvo
+        dlg.reject()
+        assert alvo.is_file()
+        alvo.write_bytes(b"mudou")
+        with patch("limpeza.remover_windows", return_value=False) as remover:
+            assert limpeza.limpar(dlg.selecionados())[0] == "Sem exclusões"
+            remover.assert_not_called()
+            estado, msg = limpeza.limpar(itens)
+            assert remover.call_count == 3 and str(raiz) not in msg
+        assert recente.is_file() and alvo.read_bytes() == b"mudou"
+        if os.name == "nt":
+            # Exercita a API real exclusivamente num arquivo de teste descartável.
+            amostra = criar("Temp/controle.tmp")
+            registro = limpeza.candidato("Temporários", amostra, central.time.time())
+            assert limpeza.limpar([registro])[0] == "Concluído" and not amostra.exists()
+print("Prévia, categorias, filtros de idade e revalidação da limpeza verificados.")
+
+with tempfile.TemporaryDirectory() as tmp, patch("limpeza.perfil", return_value=Path(tmp)):
+    raiz = Path(tmp)
+    criar("Temp/primeiro.tmp")
+    criar("Temp/segundo.tmp")
+    itens, falhas = limpeza.analisar()
+    assert len(itens) == 2
+    with patch("limpeza.remover_windows", side_effect=[True, PermissionError()]):
+        estado, mensagem = limpeza.limpar(itens)
+        assert estado == "Parcial" and "4 bytes" in mensagem and "primeiro" not in mensagem
+    with patch.object(w, "confirm", return_value=False) as confirmar, patch("limpeza.limpar") as excluir:
+        def revisar():
+            dlg = app.activeModalWidget()
+            dlg.arvore.topLevelItem(0).setCheckState(0, Qt.Checked)
+            dlg.accept()
+        w.pending = ("Limpeza seletiva", "previa_limpeza")
+        w.busy = True
+        w.progress = QDialog(w)
+        QTimer.singleShot(0, revisar)
+        w.handle((itens, falhas))
+        confirmar.assert_called_once()
+        assert "2 arquivo(s)" in confirmar.call_args.args[0]
+        assert confirmar.call_args.kwargs["acao"] == "Excluir permanentemente"
+        excluir.assert_not_called()
+        assert not w.busy and all(a.caminho.exists() for a in itens)
+print("Cancelamento final e limpeza parcial simulada verificados.")

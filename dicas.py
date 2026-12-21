@@ -76,3 +76,4 @@ DICAS.update({
 })
 
 DICAS["Manutenção personalizada"] = "Escolha verificações para executar em sequência, sem reparos automáticos."
+DICAS["Limpeza seletiva"] = "Analisa temporários, caches e relatórios antigos do perfil. Revise os arquivos e confirme antes de excluir."

@@ -269,6 +269,7 @@ GROUPS[3]["Verificar e Reparar Windows"] = "diagnostico"
 GROUPS[4]["Diagnosticar rede"] = "diagnostico_rede"
 GROUPS[6]["Gerar QR Code"] = "qr"
 GROUPS[3]["Manutenção personalizada"] = "fila"
+GROUPS[2]["Limpeza seletiva"] = "limpeza_seletiva"
 ACTIONS = {k: v for g in GROUPS.values() for k, v in g.items()}
 DATA = ROOT / "Dados"
 

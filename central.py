@@ -1,3 +1,4 @@
+import limpeza
 from threading import Event
 from utilitarios import gerar_qr, analisar_pasta
 from dicas import DICAS
@@ -493,17 +494,17 @@ class Window(QWidget):
         )
         dlg.exec()
 
-    def confirm(self, s):
+    def confirm(self, s, acao="Continuar"):
         m = QMessageBox(self)
         m.setWindowTitle("Confirmar operação")
         m.setTextFormat(Qt.PlainText)
-        if s.count("\n") > 12:
+        if s.count("\n") > 12 or len(s) > 650:
             titulo, _, itens = s.partition("\n\n")
             m.setText(titulo + " Confira a lista em Mostrar detalhes.")
             m.setDetailedText(itens or s)
         else:
             m.setText(s)
-        ok = m.addButton("Continuar", QMessageBox.AcceptRole)
+        ok = m.addButton(acao, QMessageBox.AcceptRole)
         no = m.addButton("Cancelar", QMessageBox.RejectRole)
         m.setDefaultButton(no)
         m.exec()
@@ -607,6 +608,9 @@ class Window(QWidget):
             self.status.setText("Aguarde o fim de " + self.pending[0])
             self.progress.show()
             self.progress.raise_()
+            return
+        if cmd == "limpeza_seletiva":
+            self.dispatch(name, "previa_limpeza", limpeza.analisar)
             return
         if cmd == "fila":
             self.selecionar_operacoes(name, "verificar",
@@ -772,6 +776,25 @@ class Window(QWidget):
         if mode == "catalogo":
             self.catalogo(name, [] if isinstance(r, Exception) else r)
             return
+        if mode == "previa_limpeza":
+            if isinstance(r, Exception):
+                self.showtext(name, "Não foi possível consultar o perfil local. Nenhum arquivo foi alterado.")
+                return
+            arquivos, falhas = r
+            if not arquivos:
+                self.showtext(name, f"Nenhum arquivo elegível. Falhas de leitura: {falhas}.")
+                return
+            dlg = limpeza.Previa(self, arquivos, falhas)
+            itens = dlg.selecionados() if dlg.exec() else []
+            dlg.deleteLater()
+            if itens:
+                total = limpeza.tamanho(sum(a.tamanho for a in itens))
+                if self.confirm(f"Excluir permanentemente {len(itens)} arquivo(s) ({total}) sem passar pela Lixeira?"
+                                + "\n\n" + "\n".join(str(a.caminho) for a in itens), acao="Excluir permanentemente"):
+                    self.dispatch(name, "limpeza_final", lambda: limpeza.limpar(itens))
+            return
+        if mode == "limpeza_final" and isinstance(r, Exception):
+            r = RuntimeError("Limpeza interrompida. Repita a análise para conferir o estado dos arquivos.")
         if isinstance(r, Exception):
             self.complete(name, r)
             return

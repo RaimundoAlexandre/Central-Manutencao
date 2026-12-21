@@ -11,6 +11,12 @@ Para testar, execute `Compilar.bat` no Windows x64 com Python 3.12 e use a pasta
 - **Otimização → Manutenção personalizada** reúne as verificações de rede, discos, DISM, SFC e sistema
   de arquivos. Revise a seleção antes de iniciar. A conclusão do comando não garante a ausência de erros.
 - **Ferramentas** gera QR Code offline. O conteúdo não entra no histórico.
+- **Limpeza → Limpeza seletiva** examina somente o perfil local, sem percorrer subpastas.
+  Inclui arquivos .tmp e .temp em Temp com 7 dias ou mais e, após 30 dias, caches de ícones
+  e miniaturas do Explorer e arquivos .dmp em CrashDumps. Os prazos usam a última modificação.
+  Nenhum arquivo vem marcado. A confirmação final autoriza exclusão permanente, sem Lixeira.
+  Arquivos em uso, alterados ou redirecionados são ignorados. O histórico mostra apenas totais.
+  O tamanho lógico pode diferir do espaço liberado e o Windows pode recriar os caches.
 - **Limpeza** analisa uma pasta em modo de leitura. O cálculo de duplicatas é opcional.
 - **Diagnóstico** consulta a saúde dos discos e abre o MRT quando disponível.
 - **Rede** consulta a configuração local. Conectividade externa exige teste separado.
