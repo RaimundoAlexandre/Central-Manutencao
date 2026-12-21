@@ -1,6 +1,8 @@
 import os
 
-os.environ["QT_QPA_PLATFORM"] = "offscreen"
+# No Windows, use o mesmo backend de fontes e DPI do aplicativo.
+# O plugin offscreen não encontra as fontes nativas nesta versão do Qt.
+os.environ.setdefault("QT_QPA_PLATFORM", "windows" if os.name == "nt" else "offscreen")
 from central import *
 
 app = QApplication([])
@@ -17,7 +19,7 @@ for width, height in ((1280, 720), (1024, 650), (850, 600)):
         app.processEvents()
         assert w.stack.currentIndex() == i
         page = w.stack.currentWidget()
-        assert (w.width(), w.height()) == (width, height), (i, w.size())
+        assert (w.width(), w.height()) == (width, height), (i, w.size(), w.minimumSizeHint())
         if i != 7:
             assert page.horizontalScrollBar().maximum() == 0, (width, i)
             print(
@@ -38,6 +40,22 @@ app.processEvents()
 assert w.stack.currentWidget().verticalScrollBar().maximum() == 0
 assert w.stack.currentWidget().horizontalScrollBar().maximum() == 0
 assert not w.windowIcon().isNull()
+# Reproduz a pressão de medidas maiores de texto nas mesmas páginas.
+ampliada = Window(False)
+ampliada.setStyleSheet(STYLE.replace("13px", "16px"))
+ampliada.show()
+for width, height in ((1280, 720), (1024, 650), (850, 600)):
+    ampliada.resize(width, height)
+    for i in range(len(PAGES)):
+        ampliada.go(i)
+        app.processEvents()
+        assert ampliada.size() == QSize(width, height), ("fonte maior", i, ampliada.size())
+        if i != 7:
+            pagina = ampliada.stack.currentWidget()
+            assert pagina.horizontalScrollBar().maximum() == 0, ("fonte maior", width, i)
+ampliada.close()
+ampliada.deleteLater()
+print("Responsividade com fonte ampliada verificada.")
 import tempfile, central
 from pathlib import Path
 

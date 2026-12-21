@@ -150,10 +150,12 @@ class Window(QWidget):
         main.addLayout(area, 1)
         bar = box(area, True, "")
         self.title = label("", "heading")
+        self.title.setWordWrap(True)
         bar.addWidget(self.title, 1)
         bar.addWidget(self.action("Limpeza de disco"))
         bar.addWidget(self.action("Ponto de restauração"))
         self.stack = QStackedWidget()
+        self.stack.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
         area.addWidget(self.stack, 1)
         self.grids = []
         self.metrics = []
@@ -168,6 +170,7 @@ class Window(QWidget):
                 continue
             scroll = QScrollArea()
             scroll.setWidgetResizable(True)
+            scroll.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
             scroll.setWidget(w)
             self.stack.addWidget(scroll)
             if i == 0:
@@ -210,6 +213,7 @@ class Window(QWidget):
                 self.grid(l, GROUPS[i], [0, 1, 2, 3, 4, 9, 5, 6, 7, 8][i])
             l.addStretch()
         self.status = label("Pronto", "sub")
+        self.status.setWordWrap(True)
         area.addWidget(self.status)
         self.go(0)
         self.reflow()
@@ -245,6 +249,7 @@ class Window(QWidget):
     def go(self, i):
         self.stack.setCurrentIndex(i)
         self.title.setText("Painel de controle" if not i else PAGES[i])
+        self.reflow()
         for j, b in enumerate(self.nav):
             b.setChecked(i == j)
 
@@ -269,13 +274,18 @@ class Window(QWidget):
         self.reflow()
 
     def reflow(self):
-        cols = 3 if self.width() >= 1200 else 2 if self.width() >= 950 else 1
+        # Use a largura do conteúdo e as medidas reais dos botões, inclusive
+        # quando a fonte do Windows ou a escala de exibição for maior.
+        largura = max(1, self.width() - 197 - 12 - 40)
         for g, bs in self.grids:
+            espaco = largura - (26 if g.parentWidget().objectName() == "card" else 0)
+            minimo = max(b.minimumSizeHint().width() for b in bs)
+            cols = max(1, min(3, (espaco + g.spacing()) // (minimo + g.spacing())))
             for b in bs:
                 g.removeWidget(b)
             for j, b in enumerate(bs):
                 g.addWidget(b, j // cols, j % cols)
-        k = 5 if self.width() >= 1200 else 3 if self.width() >= 950 else 2
+        k = max(1, min(5, (largura + 6) // 154))
         for j, (frame, *_) in enumerate(self.metrics):
             self.stats.removeWidget(frame)
             self.stats.addWidget(frame, j // k, j % k)
