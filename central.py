@@ -269,13 +269,13 @@ class Window(QWidget):
         self.reflow()
 
     def reflow(self):
-        cols = 3 if self.width() >= 990 else 2 if self.width() >= 740 else 1
+        cols = 3 if self.width() >= 1200 else 2 if self.width() >= 950 else 1
         for g, bs in self.grids:
             for b in bs:
                 g.removeWidget(b)
             for j, b in enumerate(bs):
                 g.addWidget(b, j // cols, j % cols)
-        k = 5 if self.width() >= 990 else 3 if self.width() >= 770 else 2
+        k = 5 if self.width() >= 1200 else 3 if self.width() >= 950 else 2
         for j, (frame, *_) in enumerate(self.metrics):
             self.stats.removeWidget(frame)
             self.stats.addWidget(frame, j // k, j % k)
@@ -288,8 +288,12 @@ class Window(QWidget):
             f = QFrame()
             f.setObjectName("card")
             v = QVBoxLayout(f)
-            v.addWidget(label(n))
+            nome = label(n)
+            nome.setWordWrap(True)
+            nome.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+            v.addWidget(nome)
             a = label("—", "metric")
+            a.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
             d = label("Aguardando", "sub")
             d.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
             c = Curve()
@@ -322,6 +326,8 @@ class Window(QWidget):
         self.os.setWordWrap(True)
         self.up = label("", "sub")
         self.space = label("", "sub")
+        self.up.setWordWrap(True)
+        self.space.setWordWrap(True)
         for x in (self.os, self.up, self.space):
             right.addWidget(x)
         right.addWidget(self.action("Hardware", 1, "blue"))
