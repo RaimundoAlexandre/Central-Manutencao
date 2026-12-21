@@ -49,7 +49,7 @@ def run(args, utf=False, timeout=None):
     s = raw.decode(enc, errors="replace").replace("\0", "").strip()
     if r.returncode:
         raise RuntimeError(
-            f"Código {r.returncode}. Consulte a saída.[System.Management.Automation.WildcardPattern]{s}"
+            f"Código {r.returncode}. Consulte a saída.\n{s}"
         )
     return s
 
@@ -172,7 +172,7 @@ GROUPS = {
         "Memória RAM": "mdsched.exe",
         "Confiabilidade": "perfmon.exe /rel",
         "Eventos": "eventvwr.msc",
-        "Sistema": "msinfo32.exe",
+        "Informações do sistema": "msinfo32.exe",
         "DirectX • diagnóstico": "dxdiag.exe",
         "Ativação": "!cscript.exe //nologo slmgr.vbs /xpr",
         "Segurança": "windowsdefender:",
@@ -188,7 +188,7 @@ GROUPS = {
         "Cache da Store": "wsreset.exe",
     },
     3: {
-        "Otimizar unidades": "dfrgui.exe",
+        "Otimizar discos": "dfrgui.exe",
         "Inicialização": "ms-settings:startupapps",
         "Planos de energia": "power",
         "Tela e suspensão": "ms-settings:powersleep",
@@ -258,6 +258,11 @@ GROUPS[5] = {
     "Atualizar com WinGet": "upgrade",
     "Buscar pacote": "search",
 }
+GROUPS[6]["Políticas de grupo"] = "gpedit.msc"
+for key in ("Adaptadores", "DNS e conexões", "Configuração IP", "Endereços MAC", "Salvar ajustes atuais"):
+    GROUPS[4].pop(key)
+GROUPS[4]["Adaptadores de rede"] = "ncpa.cpl"
+GROUPS[4]["Informações de rede"] = "backup"
 ACTIONS = {k: v for g in GROUPS.values() for k, v in g.items()}
 DATA = ROOT / "Dados"
 
@@ -288,17 +293,17 @@ def launch(cmd):
             raise RuntimeError("Relatório não encontrado.")
         return "Relatório", out.replace(
             str(dest), ""
-        ).strip() + "[System.Management.Automation.WildcardPattern]" + str(dest)
+        ).strip() + "\n" + str(dest)
     if cmd == "backup":
-        content = ps(
-            "Get-NetAdapterAdvancedProperty|Format-List Name,DisplayName,DisplayValue,RegistryKeyword,RegistryValue;Get-DnsClientServerAddress|Format-List;Get-NetAdapterPowerManagement -ErrorAction SilentlyContinue|Format-List"
+        content = run([SYS / "ipconfig.exe", "/all"]) + "\n\n" + run([SYS / "getmac.exe", "/v"]) + "\n\n" + ps(
+            "Get-NetAdapter|Format-Table Name,Status,LinkSpeed,InterfaceDescription;Get-NetAdapterAdvancedProperty|Format-List Name,DisplayName,DisplayValue,RegistryKeyword,RegistryValue;Get-DnsClientServerAddress|Format-List;Get-NetAdapterPowerManagement -ErrorAction SilentlyContinue|Format-List"
         )
         DATA.mkdir(exist_ok=True)
         file = DATA / time.strftime("rede-%Y%m%d-%H%M%S.txt")
         file.write_text(content, encoding="utf-8-sig")
         return (
             "Salvo",
-            str(file) + "[System.Management.Automation.WildcardPattern]" + content,
+            str(file) + "\n" + content,
         )
     if cmd.startswith(("ms-settings:", "windowsdefender:")):
         os.startfile(cmd)
@@ -316,6 +321,8 @@ def launch(cmd):
     else:
         exe, *args = cmd.split()
         if exe.endswith(".msc"):
+            if not (SYS / exe).is_file():
+                raise RuntimeError("Ferramenta indisponível nesta edição do Windows: " + exe)
             args = [str(SYS / exe)]
             exe = "mmc.exe"
         elif exe.endswith(".cpl"):
@@ -334,7 +341,7 @@ def plans(text):
     return re.findall(
         "("
         + GUID
-        + r")\s+\((.+)\)[ [System.Management.Automation.WildcardPattern]]*(\*?)",
+        + r")\s+\(([^\r\n]+)\)[ \t]*(\*?)",
         text,
     )
 
@@ -353,11 +360,11 @@ def package(mode, term):
             "WinGet indisponível nesta conta. Confira o Instalador de Aplicativo da Microsoft."
         )
     args = [exe, mode]
-    if mode == "search":
+    if mode == "search" and term:
         args += ["--query", term]
-    if mode in ("install", "upgrade"):
+    if mode in ("install", "upgrade") and term:
         args += ["--id", term, "--exact", "--interactive"]
-    args += ["--source", "winget"] if mode != "list" else []
+    args += ["--source", "winget"]
     return "Executado", run(args + ["--disable-interactivity"], True)
 
 
@@ -365,7 +372,7 @@ def advanced():
     return read_json("""
     $items=foreach($a in @(Get-NetAdapter -Physical)){
       foreach($p in (Get-NetAdapterAdvancedProperty -Name ([WildcardPattern]::Escape($a.Name)) -ErrorAction SilentlyContinue)){
-        if($p.RegistryKeyword -match '^[System.Management.Automation.WildcardPattern]*?(SpeedDuplex|JumboPacket|ReceiveBuffers|TransmitBuffers)$'){
+        if($p.RegistryKeyword -match '^[*]?(SpeedDuplex|JumboPacket|ReceiveBuffers|TransmitBuffers)$'){
           [pscustomobject]@{adapter=$a.Name;key=$p.RegistryKeyword;label=$p.DisplayName;value=$p.DisplayValue;
           choices=@($p.ValidDisplayValues);min=$p.NumericParameterMinValue;max=$p.NumericParameterMaxValue;step=$p.NumericParameterStepValue}
         }
@@ -407,8 +414,37 @@ def change_net(item, new):
         ):
             return (
                 "Executado",
-                f"Ajuste confirmado. Valor anterior: {old}. Para reverter, selecione esse valor novamente.[System.Management.Automation.WildcardPattern]{dest}",
+                f"Ajuste confirmado. Valor anterior: {old}. Para reverter, selecione esse valor novamente.\n{dest}",
             )
     raise RuntimeError(
         f"Não foi possível confirmar a alteração. Confira o adaptador. Cópia em {dest}"
     )
+
+
+def package_rows(mode, term=""):
+    # WinGet emits fixed-width columns; locate columns by header positions.
+    output = package(mode, term)[1]
+    lines = output.splitlines()
+    for i, line in enumerate(lines):
+        if re.fullmatch(r"\s*-{5,}\s*", line) and i:
+            header = lines[i-1]
+            cols = list(re.finditer(r"\S+(?: \S+)*", header))
+            if len(cols) < 3:
+                continue
+            rows = []
+            for row in lines[i+1:]:
+                fields = [row[m.start():cols[j+1].start() if j+1<len(cols) else None].strip() for j,m in enumerate(cols)]
+                if len(fields)>2 and fields[0] and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*", fields[1]) and fields[2] and "…" not in fields[1]:
+                    rows.append(fields)
+            return rows
+    return []
+
+
+def package_batch(mode, ids):
+    results = []
+    for ident in ids:
+        try:
+            results.append(ident + ": " + package(mode, ident)[1])
+        except Exception as exc:
+            results.append(ident + ": ERRO: " + str(exc))
+    return ("Falha parcial" if any(": ERRO:" in x for x in results) else "Executado", "\n\n".join(results))

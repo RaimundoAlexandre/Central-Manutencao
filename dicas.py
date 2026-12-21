@@ -9,7 +9,7 @@ Verificar disco|Executa uma verificação online da unidade do sistema.
 Memória RAM|Abre o diagnóstico de memória com opção de reiniciar.
 Confiabilidade|Mostra falhas e eventos de estabilidade ao longo do tempo.
 Eventos|Consulta registros do Windows e dos aplicativos.
-Sistema|Abre o resumo de hardware, BIOS e software no MSInfo32.
+Informações do sistema|Abre o resumo de hardware, BIOS e software no MSInfo32.
 DirectX • diagnóstico|Verifica DirectX, vídeo, áudio e drivers.
 Ativação|Consulta o prazo de ativação do Windows.
 Segurança|Abre as proteções do Windows.
@@ -23,7 +23,7 @@ Pasta Prefetch|Abre os dados de inicialização para inspeção, sem excluir arq
 Limpeza de disco|Escolha uma unidade e as categorias de arquivos a limpar.
 Esvaziar lixeira|Exclui permanentemente o conteúdo da Lixeira após confirmação.
 Cache da Store|Redefine o cache da Microsoft Store.
-Otimizar unidades|Abre a otimização nativa para SSDs e HDs.
+Otimizar discos|Abre a otimização nativa para SSDs e HDs.
 Inicialização|Gerencia aplicativos que iniciam com o Windows.
 Planos de energia|Consulta e troca o plano ativo ou abre os ajustes avançados.
 Tela e suspensão|Define os tempos de suspensão e desligamento da tela.
@@ -32,17 +32,15 @@ Modo de Jogo|Abre o controle de prioridade de jogos do Windows.
 Xbox Game Bar|Abre as opções da barra de jogos.
 Gráficos e HAGS|Ajusta a preferência de GPU e o agendamento quando disponível.
 Hibernação|Ativa ou desativa a hibernação. Pode afetar a Inicialização Rápida.
-Adaptadores|Mostra o estado e a velocidade dos adaptadores.
+Adaptadores de rede|Abre as conexões de rede do Windows.
+Informações de rede|Consulta IP, MAC, DNS, adaptadores e salva um relatório.
+Políticas de grupo|Abre o editor de política de grupo quando disponível.
 Estatísticas|Consulta contadores de tráfego e erros por adaptador.
 Limpar cache DNS|Descarta resoluções de nomes armazenadas localmente.
-DNS e conexões|Abre as conexões para ajustar IPv4, IPv6 e DNS.
 Ping|Testa o tempo de resposta e a perda de pacotes de um destino.
 Rastrear rota|Lista os saltos até um endereço usando tracert.
-Configuração IP|Mostra endereços, gateway, DNS e MAC.
 Conexões ativas|Mostra portas, conexões e identificadores de processos.
-Endereços MAC|Exibe os endereços físicos dos adaptadores.
 Propriedades avançadas|Consulta e ajusta duplex, Jumbo e buffers permitidos pelo driver.
-Salvar ajustes atuais|Gera uma cópia em texto para consultar e reaplicar os ajustes manualmente.
 Gerenciador de tarefas|Examina processos em execução e uso de recursos.
 Dispositivos|Consulta o hardware e gerencia drivers no Windows.
 Gerenciar discos|Abre a administração de volumes e partições.
@@ -60,9 +58,9 @@ Propriedades do sistema|Acessa memória virtual, variáveis de ambiente e nome d
 Som|Gerencia dispositivos clássicos de reprodução e gravação.
 Desinstalar programas|Abre a lista clássica para alterar ou remover aplicativos.
 Programas instalados|Lista os programas reconhecidos pelo WinGet.
-Instalar com WinGet|Instala um pacote pelo identificador exato após confirmação.
-Atualizar com WinGet|Solicita atualização de um único pacote pelo identificador.
-Buscar pacote|Encontra o identificador do programa no catálogo WinGet.
+Instalar com WinGet|Busca e instala os programas selecionados após confirmação.
+Atualizar com WinGet|Lista atualizações e permite selecionar vários programas.
+Buscar pacote|Busca programas no catálogo WinGet pelo nome.
 Pasta do aplicativo|Abre o diretório desta cópia portátil.
 Ferramentas locais|Abre o diretório dos executáveis opcionais.
 Dados e histórico|Abre a pasta de registros, relatórios e cópias de rede.""".splitlines()

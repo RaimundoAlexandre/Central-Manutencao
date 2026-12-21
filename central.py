@@ -164,7 +164,7 @@ class Window(QWidget):
                 pic = label("")
                 pic.setPixmap(self.windowIcon().pixmap(84, 84))
                 card.addWidget(pic)
-                card.addWidget(label("Central de Manutenção   •   1.1", "heading"))
+                card.addWidget(label("Central de Manutenção   •   1.2", "heading"))
                 card.addWidget(label("Criador   •   Raimundo Alexandre"))
                 card.addWidget(
                     label("Manutenção e diagnóstico portátil para Windows", "sub")
@@ -181,7 +181,7 @@ class Window(QWidget):
                 )
             else:
                 hint = {
-                    4: "Duplex, Jumbo e buffers ficam em Propriedades avançadas. Salve os ajustes antes de alterar a rede.",
+                    4: "Duplex, Jumbo e buffers ficam em Propriedades avançadas. Consulte Informações de rede antes de alterar os ajustes.",
                     3: "Escolha o recurso para abrir os controles do Windows.",
                     2: "Selecione as categorias no Windows. Confira Downloads antes de excluir.",
                     8: "Arquivos locais da distribuição portátil.",
@@ -290,7 +290,7 @@ class Window(QWidget):
             [
                 "Arquivos temporários",
                 "Verificar SFC",
-                "Otimizar unidades",
+                "Otimizar discos",
                 "Ponto de restauração",
                 "Modo de Jogo",
                 "Inicialização",
@@ -528,31 +528,16 @@ class Window(QWidget):
                 return
             cmd = "!powercfg.exe /h " + ("on" if choice == "Ativar" else "off")
         if cmd in ("list", "install", "upgrade", "search"):
+            if cmd == "list":
+                self.dispatch(name, "", lambda: package("list", ""))
+                return
             term = ""
-            if cmd != "list":
-                term, ok = QInputDialog.getText(
-                    self,
-                    name,
-                    (
-                        "Nome do programa"
-                        if cmd == "search"
-                        else "ID exato do pacote (use Buscar pacote)"
-                    ),
-                )
-                if not ok:
+            if cmd in ("install", "search"):
+                term, ok = QInputDialog.getText(self, name, "Nome do programa (ex.: Chrome, VLC, Firefox)")
+                if not ok or not term.strip():
                     return
-                term = term.strip()
-                if not re.fullmatch(r"[\w][\w. +_-]{0,119}", term):
-                    self.status.setText("Nome ou identificador inválido")
-                    return
-                if cmd != "search" and not self.confirm(
-                    name
-                    + " • "
-                    + term
-                    + "? Confira o identificador e a origem antes de continuar."
-                ):
-                    return
-            self.dispatch(name, "", lambda: package(cmd, term))
+            query = "upgrade" if cmd == "upgrade" else "search"
+            self.dispatch(name, "packages:" + ("upgrade" if cmd == "upgrade" else "install"), lambda: package_rows(query, term.strip()))
             return
         if cmd in ("power", "info"):
             self.dispatch(
@@ -661,6 +646,30 @@ class Window(QWidget):
         if mode == "info":
             self.got_hw(r)
             self.details(r)
+            return
+        if mode.startswith("packages:"):
+            if not r:
+                self.showtext(name, "Nenhum pacote selecionável encontrado. Tente outro nome ou confira o WinGet.")
+                return
+            dlg = QDialog(self)
+            dlg.setWindowTitle(name)
+            layout = QVBoxLayout(dlg)
+            layout.addWidget(label("Selecione os programas desejados."))
+            table = QListWidget()
+            for fields in r:
+                item = QListWidgetItem(" • ".join(fields))
+                item.setData(Qt.UserRole, fields[1])
+                item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+                item.setCheckState(Qt.Unchecked)
+                table.addItem(item)
+            layout.addWidget(table)
+            layout.addWidget(button("Continuar", dlg.accept, style="blue"))
+            layout.addWidget(button("Cancelar", dlg.reject))
+            dlg.resize(760, 450)
+            if dlg.exec():
+                ids = [table.item(i).data(Qt.UserRole) for i in range(table.count()) if table.item(i).checkState() == Qt.Checked]
+                if ids and self.confirm("Executar a operação nos " + str(len(ids)) + " programas selecionados?"):
+                    self.dispatch(name, "", lambda: package_batch(mode.split(":")[1], ids))
             return
         if mode == "power":
             items = plans(r)

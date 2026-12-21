@@ -86,7 +86,7 @@ with tempfile.TemporaryDirectory() as tmp, patch(
         "Gerenciar discos",
         "Dispositivos",
         "Pasta Prefetch",
-        "DNS e conexões",
+        "Adaptadores de rede",
     ):
         w.start(n)
         call.assert_called_with(ACTIONS[n])
