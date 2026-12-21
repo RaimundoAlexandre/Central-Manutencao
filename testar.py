@@ -17,7 +17,9 @@ for width, height in ((1280, 720), (1024, 650), (850, 600)):
         app.processEvents()
         assert w.stack.currentIndex() == i
         page = w.stack.currentWidget()
+        assert (w.width(), w.height()) == (width, height), (i, w.size())
         if i != 7:
+            assert page.horizontalScrollBar().maximum() == 0, (width, i)
             print(
                 width,
                 i,
