@@ -117,6 +117,7 @@ def remover_windows(item):
             return False
         ticks = (info.alteracao.dwHighDateTime << 32) | info.alteracao.dwLowDateTime
         if (info.links != 1 or info.atributos & 0x1415
+                or info.volume != item.dispositivo
                 or (info.id_alto << 32 | info.id_baixo) != item.identidade
                 or (info.alto << 32 | info.baixo) != item.tamanho
                 or (ticks - 116444736000000000) * 100 != item.modificado):
