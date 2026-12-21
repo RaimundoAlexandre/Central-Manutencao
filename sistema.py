@@ -1,0 +1,414 @@
+import os, sys, subprocess as sp, ctypes, time, json, base64
+from pathlib import Path
+import psutil
+
+ASSETS = Path(__file__).resolve().parent
+ROOT = Path(sys.executable).parent if getattr(sys, "frozen", False) else ASSETS
+SYS = Path(os.getenv("SystemRoot", "C:/Windows")) / "System32"
+DRIVE = SYS.drive or "C:"
+PS = SYS / "WindowsPowerShell/v1.0/powershell.exe"
+
+
+def admin():
+    if sys.platform != "win32":
+        raise SystemExit("Requer Windows.")
+    shell = ctypes.windll.shell32
+    if not shell.IsUserAnAdmin():
+        if not getattr(sys, "frozen", False):
+            result = shell.ShellExecuteW(
+                None,
+                "runas",
+                sys.executable,
+                sp.list2cmdline([str(ASSETS / "central.py")]),
+                str(ROOT),
+                1,
+            )
+            if result > 32:
+                raise SystemExit
+        ctypes.windll.user32.MessageBoxW(
+            None, "É necessário autorizar a execução como administrador.", "Central", 48
+        )
+        raise SystemExit(1)
+    shell.SetCurrentProcessExplicitAppUserModelID("RaimundoAlexandre.Central.1")
+
+
+def run(args, utf=False, timeout=None):
+    r = sp.run(
+        args,
+        cwd=SYS,
+        stdout=sp.PIPE,
+        stdin=sp.DEVNULL,
+        stderr=sp.PIPE if utf else sp.STDOUT,
+        timeout=timeout,
+        creationflags=sp.CREATE_NO_WINDOW,
+    )
+    raw = r.stdout
+    if r.returncode and r.stderr:
+        raw += r.stderr
+    enc = "utf-8-sig" if utf else ("utf-16le" if b"\0" in raw[:100] else "oem")
+    s = raw.decode(enc, errors="replace").replace("\0", "").strip()
+    if r.returncode:
+        raise RuntimeError(
+            f"Código {r.returncode}. Consulte a saída.[System.Management.Automation.WildcardPattern]{s}"
+        )
+    return s
+
+
+def ps(script, timeout=None):
+    script = (
+        "$ProgressPreference='SilentlyContinue';$WarningPreference='SilentlyContinue';$ErrorActionPreference='Stop';[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
+        + script
+    )
+    return run(
+        [
+            PS,
+            "-NoProfile",
+            "-NonInteractive",
+            "-EncodedCommand",
+            base64.b64encode(script.encode("utf-16le")).decode(),
+        ],
+        True,
+        timeout,
+    )
+
+
+def read_json(script):
+    raw = ps(script, 30).strip().lstrip("\ufeff")
+    try:
+        return json.loads(raw)
+    except ValueError:
+        raise RuntimeError(
+            "O Windows não retornou dados válidos. Confira a disponibilidade do PowerShell e do serviço WMI."
+        ) from None
+
+
+def inventory():
+    import platform
+
+    result = {
+        "Windows": platform.platform(),
+        "CPU": platform.processor() or "N/D",
+        "GPU": "N/D",
+        "RAM": f"{psutil.virtual_memory().total/2**30:.1f} GiB",
+    }
+    try:
+        data = cim()
+        result.update({k: v for k, v in data.items() if str(v or "").strip(" |")})
+    except Exception as e:
+        result["Consulta parcial"] = str(e)[:350]
+    return result
+
+
+def cim():
+    return read_json("""
+    $ErrorActionPreference='SilentlyContinue'
+    $o=Get-CimInstance Win32_OperatingSystem
+    $c=Get-CimInstance Win32_Processor|select -First 1
+    $g=Get-CimInstance Win32_VideoController
+    $b=Get-CimInstance Win32_BaseBoard|select -First 1
+    $f=Get-CimInstance Win32_BIOS
+    [ordered]@{
+      Windows="$($o.Caption) | $($o.OSArchitecture) | $($o.Version)"
+      CPU="$($c.Name) | $($c.NumberOfCores) núcleos | $($c.NumberOfLogicalProcessors) threads | $($c.MaxClockSpeed) MHz"
+      GPU=(($g|%{"$($_.Name) | driver $($_.DriverVersion)"}) -join ', ')
+      'Placa-mãe'="$($b.Manufacturer) $($b.Product)"
+      BIOS="$($f.Manufacturer) $($f.SMBIOSBIOSVersion) $($f.ReleaseDate)"
+      RAM=((Get-CimInstance Win32_PhysicalMemory|%{"$($_.Capacity/1GB) GB $($_.Speed) MT/s"}) -join ', ')
+      Discos=((Get-CimInstance Win32_DiskDrive|%{"$($_.Model) $([math]::Round($_.Size/1GB)) GiB"}) -join ', ')
+      Rede=((Get-NetAdapter|%{"$($_.Name) / $($_.InterfaceDescription) / $($_.LinkSpeed)"}) -join ', ')
+    }|ConvertTo-Json -Compress
+    """)
+
+
+def gpu():
+    nv = SYS / "nvidia-smi.exe"
+    if nv.is_file():
+        try:
+            fields = (
+                run(
+                    [
+                        nv,
+                        "--query-gpu=utilization.gpu,temperature.gpu",
+                        "--format=csv,noheader,nounits",
+                    ],
+                    timeout=6,
+                )
+                .splitlines()[0]
+                .split(",")
+            )
+            return {
+                "uso": int(fields[0]),
+                "temp": int(fields[1]) if fields[1].strip().isdigit() else None,
+            }
+        except Exception:
+            pass
+    return read_json("""
+    $ErrorActionPreference="SilentlyContinue";$u=(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -EA SilentlyContinue |
+      group {$_.Name -replace '^.*?_luid_', ''}|%{($_.Group|measure UtilizationPercentage -Sum).Sum}|measure -Maximum).Maximum
+    $t=(Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -EA SilentlyContinue|select -First 1).CurrentTemperature
+    @{uso=$u;zona=$(if($t){[math]::Round($t/10-273.15)})}|ConvertTo-Json
+    """)
+
+
+PAGES = [
+    "Início",
+    "Diagnóstico",
+    "Limpeza",
+    "Otimização",
+    "Rede",
+    "Ferramentas",
+    "Histórico",
+    "Configurações",
+    "Sobre",
+]
+GROUPS = {
+    1: {
+        "Hardware": "info",
+        "Verificar SFC": "!sfc.exe /verifyonly",
+        "Reparar SFC": "!sfc.exe /scannow",
+        "Verificar DISM": "!Dism.exe /Online /Cleanup-Image /ScanHealth",
+        "Reparar DISM": "restore",
+        "Verificar disco": f"!chkdsk.exe {DRIVE} /scan",
+        "Memória RAM": "mdsched.exe",
+        "Confiabilidade": "perfmon.exe /rel",
+        "Eventos": "eventvwr.msc",
+        "Sistema": "msinfo32.exe",
+        "DirectX • diagnóstico": "dxdiag.exe",
+        "Ativação": "!cscript.exe //nologo slmgr.vbs /xpr",
+        "Segurança": "windowsdefender:",
+        "Verificação rápida": "$Start-MpScan -ScanType QuickScan",
+        "Ponto de restauração": "$Checkpoint-Computer -Description 'Central de Manutenção' -RestorePointType MODIFY_SETTINGS; Get-ComputerRestorePoint|Sort-Object SequenceNumber|Select-Object -Last 1|Format-List Description,CreationTime",
+    },
+    2: {
+        "Arquivos temporários": "ms-settings:storagesense",
+        "Pasta temporária": "temp",
+        "Temporários Windows": "wtemp",
+        "Limpeza de disco": "cleanmgr.exe",
+        "Esvaziar lixeira": "$Clear-RecycleBin -Force",
+        "Cache da Store": "wsreset.exe",
+    },
+    3: {
+        "Otimizar unidades": "dfrgui.exe",
+        "Inicialização": "ms-settings:startupapps",
+        "Planos de energia": "power",
+        "Tela e suspensão": "ms-settings:powersleep",
+        "Ajustar ou restaurar plano": "control.exe powercfg.cpl,,1",
+        "Diagnóstico energético": "energy",
+        "Modo de Jogo": "ms-settings:gaming-gamemode",
+        "Xbox Game Bar": "ms-settings:gaming-gamebar",
+        "Capturas": "ms-settings:gaming-gamedvr",
+        "Gráficos e HAGS": "ms-settings:display-advancedgraphics",
+    },
+    4: {
+        "Adaptadores": "$Get-NetAdapter|Format-Table Name,Status,LinkSpeed,InterfaceDescription -AutoSize|Out-String -Width 180",
+        "Estatísticas": "$Get-NetAdapterStatistics|Format-List",
+        "Limpar cache DNS": "!ipconfig.exe /flushdns",
+        "DNS e conexões": "ncpa.cpl",
+        "Ping": "ping",
+        "Rotas": "tracert",
+        "Configuração IP": "!ipconfig.exe /all",
+        "Conexões ativas": "!netstat.exe -ano",
+        "Endereços MAC": "!getmac.exe /v",
+        "Propriedades avançadas": "advanced",
+        "Economia de energia": "devmgmt.msc",
+        "Salvar ajustes atuais": "backup",
+    },
+    5: {
+        "Gerenciador de tarefas": "Taskmgr.exe",
+        "Dispositivos": "devmgmt.msc",
+        "Gerenciar discos": "diskmgmt.msc",
+        "Recursos": "resmon.exe",
+        "Serviços": "services.msc",
+        "Agendador": "taskschd.msc",
+        "Windows Update": "ms-settings:windowsupdate",
+        "Programas": "appwiz.cpl",
+        "Recursos opcionais": "OptionalFeatures.exe",
+        "Agendar desligamento": "shutdown",
+        "Cancelar desligamento": "!shutdown.exe /a",
+        "3DP Chip": "chip",
+        "Instalador DirectX": "directx",
+    },
+    7: {
+        "Pasta do aplicativo": "root",
+        "Ferramentas locais": "tools",
+        "Dados e histórico": "data",
+    },
+}
+GROUPS[3].pop("Capturas")
+GROUPS[3].pop("Ajustar ou restaurar plano")
+GROUPS[4].pop("Economia de energia")
+GROUPS[4]["Rastrear rota"] = GROUPS[4].pop("Rotas")
+GROUPS[1]["Versão do Windows"] = "winver.exe"
+GROUPS[2]["Pasta Prefetch"] = "prefetch"
+GROUPS[3]["Hibernação"] = "hibernate"
+GROUPS[5].update(
+    {
+        "Painel de Controle": "control.exe",
+        "Propriedades do sistema": "sysdm.cpl",
+        "Som": "mmsys.cpl",
+    }
+)
+PAGES.insert(5, "Programas")
+GROUPS[6] = GROUPS.pop(5)
+GROUPS[8] = GROUPS.pop(7)
+GROUPS[5] = {
+    "Desinstalar programas": GROUPS[6].pop("Programas"),
+    "Programas instalados": "list",
+    "Instalar com WinGet": "install",
+    "Atualizar com WinGet": "upgrade",
+    "Buscar pacote": "search",
+}
+ACTIONS = {k: v for g in GROUPS.values() for k, v in g.items()}
+DATA = ROOT / "Dados"
+
+
+def launch(cmd):
+    if cmd == "prefetch":
+        os.startfile(str(SYS.parent / "Prefetch"))
+        return "Solicitado", "Prefetch"
+    if cmd.startswith("!"):
+        args = cmd[1:].split()
+        return "Executado", run([SYS / args[0], *args[1:]])
+    if cmd.startswith("$"):
+        return "Executado", ps(cmd[1:])
+    if cmd == "restore":
+        check = ps(
+            "(Repair-WindowsImage -Online -ScanHealth).ImageHealthState.ToString()"
+        )
+        if check != "Repairable":
+            return "Sem reparo", "Estado da imagem: " + check
+        return "Executado", run(
+            [SYS / "Dism.exe", "/Online", "/Cleanup-Image", "/RestoreHealth"]
+        )
+    if cmd == "energy":
+        dest = DATA / time.strftime("energia-%Y%m%d-%H%M%S.html")
+        DATA.mkdir(exist_ok=True)
+        out = run([SYS / "powercfg.exe", "/energy", "/output", dest])
+        if not dest.is_file():
+            raise RuntimeError("Relatório não encontrado.")
+        return "Relatório", out.replace(
+            str(dest), ""
+        ).strip() + "[System.Management.Automation.WildcardPattern]" + str(dest)
+    if cmd == "backup":
+        content = ps(
+            "Get-NetAdapterAdvancedProperty|Format-List Name,DisplayName,DisplayValue,RegistryKeyword,RegistryValue;Get-DnsClientServerAddress|Format-List;Get-NetAdapterPowerManagement -ErrorAction SilentlyContinue|Format-List"
+        )
+        DATA.mkdir(exist_ok=True)
+        file = DATA / time.strftime("rede-%Y%m%d-%H%M%S.txt")
+        file.write_text(content, encoding="utf-8-sig")
+        return (
+            "Salvo",
+            str(file) + "[System.Management.Automation.WildcardPattern]" + content,
+        )
+    if cmd.startswith(("ms-settings:", "windowsdefender:")):
+        os.startfile(cmd)
+    elif cmd in ("root", "data", "tools", "temp", "wtemp"):
+        dest = dict(
+            root=ROOT,
+            data=DATA,
+            tools=ROOT / "Ferramentas",
+            temp=Path(os.environ["TEMP"]),
+            wtemp=SYS.parent / "Temp",
+        )[cmd]
+        if cmd in ("tools", "data"):
+            dest.mkdir(exist_ok=True)
+        os.startfile(str(dest))
+    else:
+        exe, *args = cmd.split()
+        if exe.endswith(".msc"):
+            args = [str(SYS / exe)]
+            exe = "mmc.exe"
+        elif exe.endswith(".cpl"):
+            args = [str(SYS / exe)]
+            exe = "control.exe"
+        sp.Popen([SYS / exe, *args], cwd=SYS)
+    return "Solicitado", cmd
+
+
+import re
+
+GUID = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+
+
+def plans(text):
+    return re.findall(
+        "("
+        + GUID
+        + r")\s+\((.+)\)[ [System.Management.Automation.WildcardPattern]]*(\*?)",
+        text,
+    )
+
+
+def activate(guid, name):
+    run([SYS / "powercfg.exe", "/setactive", guid])
+    if guid.lower() not in run([SYS / "powercfg.exe", "/getactivescheme"]).lower():
+        raise RuntimeError("Não foi possível confirmar a troca do plano.")
+    return "Executado", name + " • Plano aplicado com sucesso!"
+
+
+def package(mode, term):
+    exe = Path(os.environ["LOCALAPPDATA"]) / "Microsoft/WindowsApps/winget.exe"
+    if not exe.exists():
+        raise RuntimeError(
+            "WinGet indisponível nesta conta. Confira o Instalador de Aplicativo da Microsoft."
+        )
+    args = [exe, mode]
+    if mode == "search":
+        args += ["--query", term]
+    if mode in ("install", "upgrade"):
+        args += ["--id", term, "--exact", "--interactive"]
+    args += ["--source", "winget"] if mode != "list" else []
+    return "Executado", run(args + ["--disable-interactivity"], True)
+
+
+def advanced():
+    return read_json("""
+    $items=foreach($a in @(Get-NetAdapter -Physical)){
+      foreach($p in (Get-NetAdapterAdvancedProperty -Name ([WildcardPattern]::Escape($a.Name)) -ErrorAction SilentlyContinue)){
+        if($p.RegistryKeyword -match '^[System.Management.Automation.WildcardPattern]*?(SpeedDuplex|JumboPacket|ReceiveBuffers|TransmitBuffers)$'){
+          [pscustomobject]@{adapter=$a.Name;key=$p.RegistryKeyword;label=$p.DisplayName;value=$p.DisplayValue;
+          choices=@($p.ValidDisplayValues);min=$p.NumericParameterMinValue;max=$p.NumericParameterMaxValue;step=$p.NumericParameterStepValue}
+        }
+      }
+    }
+    ConvertTo-Json -InputObject @($items) -Depth 5 -Compress
+    """)
+
+
+def change_net(item, new):
+    old = str(item["value"])
+
+    def literal(x):
+        return "'" + str(x).replace("'", "''") + "'"
+
+    if not new or not old or old == "None":
+        raise ValueError("Valor ausente.")
+    folder = DATA / "Rede"
+    folder.mkdir(parents=True, exist_ok=True)
+    dest = folder / f"{time.time_ns()}.json"
+    dest.write_text(
+        json.dumps(dict(item, novo=new), ensure_ascii=False, indent=2), encoding="utf8"
+    )
+    script = f"""
+    $name=[WildcardPattern]::Escape({literal(item['adapter'])})
+    $key={literal(item['key'])}
+    $prop=Get-NetAdapterAdvancedProperty -Name $name | Where-Object {{$_.RegistryKeyword -eq $key}}
+    if(@($prop).Count -ne 1 -or $prop.DisplayValue -ne {literal(old)}){{throw 'Valor alterado. Consulte novamente.'}}
+    $prop | Set-NetAdapterAdvancedProperty -DisplayValue {literal(new)} -Confirm:$false
+    """
+    ps(script)
+    for i in range(4):
+        time.sleep(1)
+        if any(
+            p["adapter"] == item["adapter"]
+            and p["key"] == item["key"]
+            and str(p["value"]) == new
+            for p in advanced()
+        ):
+            return (
+                "Executado",
+                f"Ajuste confirmado. Valor anterior: {old}. Para reverter, selecione esse valor novamente.[System.Management.Automation.WildcardPattern]{dest}",
+            )
+    raise RuntimeError(
+        f"Não foi possível confirmar a alteração. Confira o adaptador. Cópia em {dest}"
+    )

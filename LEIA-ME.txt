@@ -1,0 +1,15 @@
+CENTRAL DE MANUTENÇÃO   |   Raimundo Alexandre
+https://github.com/RaimundoAlexandre
+
+Extraia em uma pasta própria e confiável. Para compilar no Windows use Python 3.12 x64 com pip e internet, execute Compilar.bat como usuário comum. Não é preciso ativar ambiente virtual. O script cria .buildenv, executa testes sem manutenção e recria dist/Central. Antes de recompilar, copie seus Dados e Ferramentas para fora de dist, pois o PyInstaller substitui a pasta de saída.
+
+Copie dist/Central inteira para o destino. Abra Central.exe e autorize o UAC. O programa exige privilégios administrativos. Se usar credenciais de outra conta, os ajustes pessoais serão daquela conta. Use somente cópias confiáveis e protegidas contra alterações. Não remova o pendrive durante a execução.
+Em Ferramentas use os nomes indicados em Leia.txt. Instaladores locais também recebem privilégios elevados. Confira origem e assinatura antes de abrir. Componentes externos não são distribuídos.
+
+Uso
+• Clique duas vezes nas linhas do histórico para consultar detalhes. Solicitado indica envio ao Windows. Executado indica retorno zero. Confira o resultado apresentado para saber se houve reparo. Logs em Dados podem conter informações do computador. Não compartilhe essa pasta sem revisar.
+• A limpeza de temporários abre Armazenamento. Escolha Arquivos temporários e confira as categorias. Ajustes de jogos, DNS e otimização de unidades utilizam as janelas do Windows. Os ajustes avançados ficam dentro de Planos de energia. Propriedades avançadas de rede oferece edição direta dos valores informados pelo driver. A alteração pode reiniciar o adaptador. As opções variam com a edição, o equipamento e o driver.
+• A cópia de ajustes da rede em Dados é uma referência para reversão manual. Para reverter uma alteração reaplique o valor registrado em Dados\\Rede. Como alternativa, em Dispositivos, abra Adaptadores de rede, selecione o desejado, Propriedades e Avançado. Reaplique os valores salvos. Alterar a rede pode desconectar a sessão. Não faça isso remotamente.
+• O painel indica taxa agregada de rede em Mbps, uso do volume do sistema e ocupação do motor de GPU mais ativo quando disponível. A temperatura ACPI é de uma zona térmica do sistema. N/D significa indisponível. Hardware permite copiar ou exportar o inventário.
+• Recursos locais funcionam offline. Atualizações, reparos com fonte online, GitHub e testes externos podem exigir rede. O relatório energético pode levar cerca de um minuto.
+• O teste automatizado simula encaminhamento dos botões sem executar operações administrativas. Verifique em Windows 10/11 x64 o UAC, telemetria, atalhos, respostas e comportamento em outra unidade antes de usar em produção. Comece com Hardware e Gerenciador de tarefas. Cancele uma confirmação e confira se nenhuma ação foi executada.

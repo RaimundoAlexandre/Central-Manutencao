@@ -1,0 +1,69 @@
+DICAS = dict(
+    line.split("|", 1)
+    for line in """Hardware|Exibe o inventário e permite copiar ou exportar os dados.
+Verificar SFC|Confere os arquivos protegidos sem repará-los.
+Reparar SFC|Verifica e tenta restaurar arquivos protegidos do Windows.
+Verificar DISM|Procura corrupção na imagem do Windows.
+Reparar DISM|Verifica a imagem e tenta reparar danos corrigíveis.
+Verificar disco|Executa uma verificação online da unidade do sistema.
+Memória RAM|Abre o diagnóstico de memória com opção de reiniciar.
+Confiabilidade|Mostra falhas e eventos de estabilidade ao longo do tempo.
+Eventos|Consulta registros do Windows e dos aplicativos.
+Sistema|Abre o resumo de hardware, BIOS e software no MSInfo32.
+DirectX • diagnóstico|Verifica DirectX, vídeo, áudio e drivers.
+Ativação|Consulta o prazo de ativação do Windows.
+Segurança|Abre as proteções do Windows.
+Verificação rápida|Solicita uma análise rápida pelo Microsoft Defender.
+Ponto de restauração|Solicita uma cópia das configurações protegidas do sistema.
+Versão do Windows|Mostra edição, versão e compilação pelo winver.
+Arquivos temporários|Abre Armazenamento para escolher arquivos a excluir.
+Pasta temporária|Abre os temporários da conta em execução.
+Temporários Windows|Abre a pasta temporária do sistema.
+Pasta Prefetch|Abre os dados de inicialização para inspeção, sem excluir arquivos.
+Limpeza de disco|Escolha uma unidade e as categorias de arquivos a limpar.
+Esvaziar lixeira|Exclui permanentemente o conteúdo da Lixeira após confirmação.
+Cache da Store|Redefine o cache da Microsoft Store.
+Otimizar unidades|Abre a otimização nativa para SSDs e HDs.
+Inicialização|Gerencia aplicativos que iniciam com o Windows.
+Planos de energia|Consulta e troca o plano ativo ou abre os ajustes avançados.
+Tela e suspensão|Define os tempos de suspensão e desligamento da tela.
+Diagnóstico energético|Analisa o consumo por cerca de um minuto e gera um relatório HTML.
+Modo de Jogo|Abre o controle de prioridade de jogos do Windows.
+Xbox Game Bar|Abre as opções da barra de jogos.
+Gráficos e HAGS|Ajusta a preferência de GPU e o agendamento quando disponível.
+Hibernação|Ativa ou desativa a hibernação. Pode afetar a Inicialização Rápida.
+Adaptadores|Mostra o estado e a velocidade dos adaptadores.
+Estatísticas|Consulta contadores de tráfego e erros por adaptador.
+Limpar cache DNS|Descarta resoluções de nomes armazenadas localmente.
+DNS e conexões|Abre as conexões para ajustar IPv4, IPv6 e DNS.
+Ping|Testa o tempo de resposta e a perda de pacotes de um destino.
+Rastrear rota|Lista os saltos até um endereço usando tracert.
+Configuração IP|Mostra endereços, gateway, DNS e MAC.
+Conexões ativas|Mostra portas, conexões e identificadores de processos.
+Endereços MAC|Exibe os endereços físicos dos adaptadores.
+Propriedades avançadas|Consulta e ajusta duplex, Jumbo e buffers permitidos pelo driver.
+Salvar ajustes atuais|Gera uma cópia em texto para consultar e reaplicar os ajustes manualmente.
+Gerenciador de tarefas|Examina processos em execução e uso de recursos.
+Dispositivos|Consulta o hardware e gerencia drivers no Windows.
+Gerenciar discos|Abre a administração de volumes e partições.
+Recursos|Exibe processos, memória, disco e rede em detalhe.
+Serviços|Abre a administração dos serviços do Windows.
+Agendador|Exibe e configura tarefas programadas.
+Windows Update|Abre as opções de atualização do sistema.
+Recursos opcionais|Ativa ou desativa componentes do Windows.
+Agendar desligamento|Programa o desligamento após o número de minutos escolhido.
+Cancelar desligamento|Cancela o desligamento pendente do Windows.
+3DP Chip|Abre o executável fornecido na pasta Ferramentas.
+Instalador DirectX|Inicia o instalador local de bibliotecas do DirectX.
+Painel de Controle|Abre a central clássica de configurações.
+Propriedades do sistema|Acessa memória virtual, variáveis de ambiente e nome do PC.
+Som|Gerencia dispositivos clássicos de reprodução e gravação.
+Desinstalar programas|Abre a lista clássica para alterar ou remover aplicativos.
+Programas instalados|Lista os programas reconhecidos pelo WinGet.
+Instalar com WinGet|Instala um pacote pelo identificador exato após confirmação.
+Atualizar com WinGet|Solicita atualização de um único pacote pelo identificador.
+Buscar pacote|Encontra o identificador do programa no catálogo WinGet.
+Pasta do aplicativo|Abre o diretório desta cópia portátil.
+Ferramentas locais|Abre o diretório dos executáveis opcionais.
+Dados e histórico|Abre a pasta de registros, relatórios e cópias de rede.""".splitlines()
+)

@@ -1,0 +1,783 @@
+from dicas import DICAS
+from sistema import *
+import re, platform, datetime
+from PySide6.QtWidgets import *
+from PySide6.QtCore import *
+from PySide6.QtGui import *
+from functools import partial
+
+STYLE = """
+QWidget{color:#e5e7eb;font:13px 'Segoe UI';}
+QWidget#root,QWidget#page,QDialog,QMessageBox,QInputDialog,QFileDialog{background:#121418}
+QFrame#side,QFrame#card{background:#1c2128;border-radius:10px}
+QLabel#heading{font-size:18px;font-weight:600}
+QLabel#metric{font-size:22px;font-weight:bold;color:#86bbff}
+QLabel#sub{color:#a7b7ca;font-size:12px}
+QPushButton,QComboBox,QLineEdit,QSpinBox{background:#232c38;border:1px solid #354150;border-radius:6px;padding:7px 10px}
+QPushButton:hover{background:#294672;border-color:#598bd1}
+QPushButton#nav{background:transparent;text-align:left;border:none;padding:10px}
+QPushButton#nav:hover,QPushButton#nav:checked{background:#253b59;color:#91c2ff}
+QPushButton#blue{background:#2563cd;border:none;font-weight:600}
+QPushButton#blue:hover{background:#397fee}
+QTableWidget,QPlainTextEdit,QAbstractItemView{background:#191f27;alternate-background-color:#202731;border:none;selection-background-color:#275088}
+QHeaderView::section{background:#263342;color:#e5e7eb;border:none;padding:8px}
+QScrollArea{border:none;background:transparent}
+QScrollBar:vertical{width:9px;background:#171c22}
+QScrollBar::handle:vertical{background:#425470;border-radius:4px;min-height:24px}
+QToolTip{background:#28374c;color:white}
+"""
+
+
+def label(s, style=""):
+    x = QLabel(s)
+    x.setObjectName(style)
+    x.setTextFormat(Qt.PlainText)
+    return x
+
+
+def box(layout, h=False, style="card", weight=0):
+    w = QFrame()
+    w.setObjectName(style)
+    l = (QHBoxLayout if h else QVBoxLayout)(w)
+    l.setContentsMargins(13, 11, 13, 11)
+    l.setSpacing(9)
+    layout.addWidget(w, weight)
+    return l
+
+
+def button(title, fn, icon=None, style=""):
+    b = QPushButton(title)
+    b.setObjectName(style)
+    if icon is not None:
+        b.setIcon(QIcon(str(ASSETS / f"icones/{icon}.svg")))
+    b.setToolTip("Abrir " + title.strip() if style == "nav" else title)
+    b.setCursor(Qt.PointingHandCursor)
+    b.clicked.connect(lambda checked=False: fn())
+    return b
+
+
+class Job(QThread):
+    result = Signal(object)
+
+    def __init__(self, fn, parent):
+        super().__init__(parent)
+        self.fn = fn
+
+    def run(self):
+        try:
+            r = self.fn()
+        except Exception as e:
+            r = e
+        self.result.emit(r)
+
+
+class Curve(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.values = []
+        self.setFixedHeight(32)
+
+    def append(self, n):
+        if n is not None:
+            self.values = (self.values + [n])[-45:]
+        self.update()
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.fillRect(self.rect(), QColor("#17202c"))
+        top = max([100, *self.values])
+        pts = [
+            QPointF(self.width() * (45 - len(self.values) + i) / 45, 29 - 26 * v / top)
+            for i, v in enumerate(self.values)
+        ]
+        if len(pts) > 1:
+            p.setPen(QPen(QColor("#478fff"), 2))
+            p.drawPolyline(QPolygonF(pts))
+        p.end()
+
+
+class Window(QWidget):
+    def __init__(self, live=True):
+        super().__init__()
+        self.setObjectName("root")
+        self.setWindowTitle("Central de Manutenção")
+        self.setWindowIcon(QIcon(str(ASSETS / "central.ico")))
+        self.resize(1280, 720)
+        self.progress = None
+        self.jobs = set()
+        self.busy = False
+        self.hw = {}
+        self.sensor = {}
+        self.logfile = DATA / "historico.jsonl"
+        self.prev = None
+        main = QHBoxLayout(self)
+        main.setContentsMargins(0, 0, 12, 0)
+        side = box(main, False, "side")
+        side.parentWidget().setFixedWidth(197)
+        logo = label("")
+        logo.setPixmap(self.windowIcon().pixmap(40, 40))
+        side.addWidget(logo)
+        side.addWidget(label("Central de Manutenção"))
+        side.addSpacing(10)
+        self.nav = []
+        for i, n in enumerate(PAGES):
+            b = button(
+                "  " + n, partial(self.go, i), [0, 1, 2, 3, 4, 9, 5, 6, 7, 8][i], "nav"
+            )
+            b.setCheckable(True)
+            side.addWidget(b)
+            self.nav.append(b)
+        side.addStretch()
+        side.addWidget(label("●  Administrador" if live else "Teste local", "sub"))
+        host = label(platform.node(), "sub")
+        host.setWordWrap(True)
+        side.addWidget(host)
+        area = QVBoxLayout()
+        main.addLayout(area, 1)
+        bar = box(area, True, "")
+        self.title = label("", "heading")
+        bar.addWidget(self.title, 1)
+        bar.addWidget(self.action("Limpeza de disco"))
+        bar.addWidget(self.action("Ponto de restauração"))
+        self.stack = QStackedWidget()
+        area.addWidget(self.stack, 1)
+        self.grids = []
+        self.metrics = []
+        for i in range(len(PAGES)):
+            w = QWidget()
+            w.setObjectName("page")
+            l = QVBoxLayout(w)
+            l.setSpacing(12)
+            if i == 7:
+                self.history(l)
+                self.stack.addWidget(w)
+                continue
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setWidget(w)
+            self.stack.addWidget(scroll)
+            if i == 0:
+                self.dashboard(l)
+            elif i == 9:
+                card = box(l)
+                pic = label("")
+                pic.setPixmap(self.windowIcon().pixmap(84, 84))
+                card.addWidget(pic)
+                card.addWidget(label("Central de Manutenção   •   1.1", "heading"))
+                card.addWidget(label("Criador   •   Raimundo Alexandre"))
+                card.addWidget(
+                    label("Manutenção e diagnóstico portátil para Windows", "sub")
+                )
+                url = "https://github.com/RaimundoAlexandre"
+                card.addWidget(
+                    button(
+                        "github.com/RaimundoAlexandre  ↗",
+                        lambda: QDesktopServices.openUrl(QUrl(url)),
+                        style="blue",
+                    ),
+                    0,
+                    Qt.AlignLeft,
+                )
+            else:
+                hint = {
+                    4: "Duplex, Jumbo e buffers ficam em Propriedades avançadas. Salve os ajustes antes de alterar a rede.",
+                    3: "Escolha o recurso para abrir os controles do Windows.",
+                    2: "Selecione as categorias no Windows. Confira Downloads antes de excluir.",
+                    8: "Arquivos locais da distribuição portátil.",
+                }
+                text = label(
+                    hint.get(
+                        i, "Escolha uma operação. Os resultados ficam no histórico."
+                    ),
+                    "sub",
+                )
+                text.setWordWrap(True)
+                l.addWidget(text)
+                self.grid(l, GROUPS[i], [0, 1, 2, 3, 4, 9, 5, 6, 7, 8][i])
+            l.addStretch()
+        self.status = label("Pronto", "sub")
+        area.addWidget(self.status)
+        self.go(0)
+        self.reflow()
+        if live:
+            self.worker(inventory, self.got_hw)
+            self.timer = QTimer(self)
+            self.timer.timeout.connect(self.tick)
+            self.timer.start(1500)
+            self.counter = 0
+            self.reading = False
+            self.tick()
+
+    def worker(self, fn, slot):
+        j = Job(fn, self)
+        self.jobs.add(j)
+        j.result.connect(slot, Qt.QueuedConnection)
+        j.finished.connect(self.finished)
+        j.start()
+
+    def finished(self):
+        j = self.sender()
+        self.jobs.discard(j)
+        j.deleteLater()
+
+    def closeEvent(self, e):
+        if self.jobs or self.busy:
+            e.ignore()
+            self.status.setText("Aguarde a operação terminar para fechar.")
+            if hasattr(self, "timer") and not self.busy:
+                self.timer.stop()
+                QTimer.singleShot(500, self.close)
+
+    def go(self, i):
+        self.stack.setCurrentIndex(i)
+        self.title.setText("Painel de controle" if not i else PAGES[i])
+        for j, b in enumerate(self.nav):
+            b.setChecked(i == j)
+
+    def action(self, name, icon=None, style=""):
+        b = button(name, lambda: self.start(name), icon, style)
+        b.setToolTip(DICAS[name])
+        return b
+
+    def grid(self, l, names, i):
+        g = QGridLayout()
+        g.setSpacing(10)
+        l.addLayout(g)
+        bs = []
+        for n in names:
+            b = self.action(n, i)
+            b.setFixedHeight(54)
+            bs.append(b)
+        self.grids.append((g, bs))
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.reflow()
+
+    def reflow(self):
+        cols = 3 if self.width() >= 990 else 2 if self.width() >= 740 else 1
+        for g, bs in self.grids:
+            for b in bs:
+                g.removeWidget(b)
+            for j, b in enumerate(bs):
+                g.addWidget(b, j // cols, j % cols)
+        k = 5 if self.width() >= 990 else 3 if self.width() >= 770 else 2
+        for j, (frame, *_) in enumerate(self.metrics):
+            self.stats.removeWidget(frame)
+            self.stats.addWidget(frame, j // k, j % k)
+
+    def dashboard(self, l):
+        l.addWidget(label("Hardware e monitoramento"))
+        self.stats = QGridLayout()
+        l.addLayout(self.stats)
+        for n in ["CPU", "GPU", "Memória RAM", "Armazenamento", "Rede"]:
+            f = QFrame()
+            f.setObjectName("card")
+            v = QVBoxLayout(f)
+            v.addWidget(label(n))
+            a = label("—", "metric")
+            d = label("Aguardando", "sub")
+            d.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+            c = Curve()
+            for x in (a, d, c):
+                v.addWidget(x)
+            self.metrics.append((f, a, d, c))
+        fast = box(l)
+        fast.addWidget(label("Acesso rápido e otimização"))
+        self.grid(
+            fast,
+            [
+                "Arquivos temporários",
+                "Verificar SFC",
+                "Otimizar unidades",
+                "Ponto de restauração",
+                "Modo de Jogo",
+                "Inicialização",
+            ],
+            3,
+        )
+        bottom = QHBoxLayout()
+        l.addLayout(bottom)
+        left = box(bottom, weight=1)
+        left.addWidget(label("Ferramentas administrativas"))
+        for n in ["Gerenciador de tarefas", "Dispositivos", "Gerenciar discos"]:
+            left.addWidget(self.action(n, 5))
+        right = box(bottom, weight=1)
+        right.addWidget(label("Sistema"))
+        self.os = label("Consultando Windows…", "sub")
+        self.os.setWordWrap(True)
+        self.up = label("", "sub")
+        self.space = label("", "sub")
+        for x in (self.os, self.up, self.space):
+            right.addWidget(x)
+        right.addWidget(self.action("Hardware", 1, "blue"))
+
+    def got_hw(self, r):
+        if isinstance(r, Exception):
+            self.os.setText("Dados indisponíveis")
+            return
+        self.hw = r
+        self.os.setText(r["Windows"])
+
+    def got_sensor(self, r):
+        self.reading = False
+        self.sensor = r if isinstance(r, dict) else {}
+
+    def tick(self):
+        if self.stack.currentIndex() != 0:
+            return
+        if self.counter % 6 == 0 and not self.reading:
+            self.reading = True
+            self.worker(gpu, self.got_sensor)
+        self.counter += 1
+        try:
+            cpu = psutil.cpu_percent()
+            ram = psutil.virtual_memory()
+            disk = psutil.disk_usage(DRIVE + "/")
+            net = psutil.net_io_counters()
+            t = time.monotonic()
+            dt = max(0.01, t - self.prev[0]) if self.prev else 1
+            rx, tx = [
+                max(0, (v - self.prev[i]) * 8e-6 / dt) if self.prev else 0
+                for i, v in enumerate([net.bytes_recv, net.bytes_sent], 1)
+            ]
+            self.prev = (t, net.bytes_recv, net.bytes_sent)
+            u = self.sensor.get("uso")
+            z = self.sensor.get("zona")
+            self.up.setText(
+                "Atividade • "
+                + str(datetime.timedelta(seconds=int(time.time() - psutil.boot_time())))
+            )
+            self.space.setText(
+                f"{DRIVE}  {disk.free/2**30:.1f} GiB livres"
+                + (f"   •   ACPI {z} °C" if z else "")
+            )
+            details = [
+                self.hw.get("CPU", "Processador"),
+                (str(self.sensor["temp"]) + " °C • " if self.sensor.get("temp") else "")
+                + self.hw.get("GPU", "Motor mais ativo"),
+                f"{ram.used/2**30:.1f} / {ram.total/2**30:.1f} GiB",
+                DRIVE + "  •  ocupado",
+                f"↑ {tx:.1f} Mbps",
+            ]
+            for j, v in enumerate([cpu, u, ram.percent, disk.percent, rx]):
+                f, a, d, c = self.metrics[j]
+                c.append(v)
+                a.setText(
+                    "N/D" if v is None else f"{v:.0f}%" if j != 4 else f"↓ {v:.1f}"
+                )
+                d.setToolTip(details[j])
+                d.setText(
+                    d.fontMetrics().elidedText(
+                        details[j], Qt.ElideRight, max(60, min(120, f.width() - 24))
+                    )
+                )
+        except Exception as e:
+            self.status.setText(str(e)[:90])
+
+    def history(self, l):
+        self.table = QTableWidget(0, 3)
+        t = self.table
+        t.setHorizontalHeaderLabels(["Data e hora", "Operação", "Resultado"])
+        t.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        t.setSelectionBehavior(QAbstractItemView.SelectRows)
+        t.verticalHeader().hide()
+        t.setShowGrid(False)
+        t.setAlternatingRowColors(True)
+        t.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+        t.setColumnWidth(0, 180)
+        t.setColumnWidth(2, 145)
+        t.cellDoubleClicked.connect(
+            lambda r, c: self.showtext(
+                t.item(r, 1).text(), t.item(r, 1).data(Qt.UserRole)
+            )
+        )
+        l.addWidget(label("Clique duas vezes para consultar os detalhes.", "sub"))
+        l.addWidget(t)
+        try:
+            from collections import deque
+
+            with self.logfile.open(encoding="utf8") as file:
+                for line in deque(file, 500):
+                    try:
+                        row = json.loads(line)
+                        if (
+                            isinstance(row, list)
+                            and len(row) == 4
+                            and all(isinstance(x, str) for x in row)
+                        ):
+                            self.row(row)
+                    except ValueError:
+                        continue
+        except OSError:
+            pass
+
+    def row(self, row):
+        t = self.table
+        t.insertRow(0)
+        for j, v in enumerate(row[:3]):
+            cell = QTableWidgetItem(v)
+            cell.setData(Qt.UserRole, row[3])
+            if j == 2:
+                cell.setForeground(
+                    QColor(
+                        "#fa8484"
+                        if v == "Erro"
+                        else "#82d9bb" if v in ("Executado", "Salvo") else "#93bcff"
+                    )
+                )
+            t.setItem(0, j, cell)
+        if t.rowCount() > 500:
+            t.removeRow(500)
+
+    def showtext(self, name, s, export=False):
+        dlg = QDialog(self)
+        dlg.setWindowTitle(name)
+        l = QVBoxLayout(dlg)
+        area = QPlainTextEdit()
+        area.setReadOnly(True)
+        area.setPlainText(s)
+        l.addWidget(area)
+        bar = box(l, True, "")
+
+        def save():
+            p, _ = QFileDialog.getSaveFileName(
+                dlg, "Salvar relatório", "Hardware.txt", "Texto (*.txt)"
+            )
+            if p:
+                try:
+                    Path(p).write_text(s, encoding="utf-8-sig")
+                except OSError as e:
+                    QMessageBox.warning(dlg, "Erro", str(e))
+
+        if (
+            name == "Diagnóstico energético"
+            and s.splitlines()
+            and s.splitlines()[-1].lower().endswith(".html")
+        ):
+            dest = Path(s.splitlines()[-1])
+            if dest.parent == DATA and dest.is_file():
+                bar.addWidget(
+                    button(
+                        "Abrir relatório",
+                        lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(dest))),
+                    )
+                )
+                summary = re.findall(
+                    r"(?im)^\\s*\\d+\\s+(?:erros?|avisos?|informaç(?:ão|ões)|errors?|warnings?|information)",
+                    s,
+                )
+                if summary:
+                    l.insertWidget(0, label("   •   ".join(summary), "heading"))
+        bar.addWidget(button("Copiar", lambda: QApplication.clipboard().setText(s)))
+        if export:
+            bar.addWidget(button("Exportar TXT", save))
+        bar.addStretch()
+        bar.addWidget(button("Fechar", dlg.accept, style="blue"))
+        dlg.resize(
+            min(740, self.width() - 50),
+            min(475, 155 + 19 * (s.count("\n") + len(s) // 70)),
+        )
+        dlg.exec()
+
+    def confirm(self, s):
+        m = QMessageBox(self)
+        m.setWindowTitle("Confirmar operação")
+        m.setTextFormat(Qt.PlainText)
+        m.setText(s)
+        ok = m.addButton("Continuar", QMessageBox.AcceptRole)
+        no = m.addButton("Cancelar", QMessageBox.RejectRole)
+        m.setDefaultButton(no)
+        m.exec()
+        return m.clickedButton() == ok
+
+    def start(self, name):
+        cmd = ACTIONS[name]
+        if (
+            cmd.endswith((".msc", ".cpl", ".exe"))
+            and not cmd.startswith(("!", "$"))
+            and cmd != "mdsched.exe"
+            or cmd.startswith(("ms-settings:", "windowsdefender:"))
+            or cmd in ("temp", "wtemp", "prefetch", "tools", "root", "data")
+        ):
+            try:
+                result = launch(cmd)
+            except Exception as exc:
+                result = exc
+            self.complete(name, result)
+            return
+        if cmd == "info" and self.hw and "Consulta parcial" not in self.hw:
+            self.details(self.hw)
+            return
+        if self.busy:
+            self.status.setText("Aguarde o fim de " + self.pending[0])
+            self.progress.show()
+            self.progress.raise_()
+            return
+        if cmd == "advanced":
+            self.dispatch(name, cmd, advanced)
+            return
+        if cmd == "hibernate":
+            choice, ok = QInputDialog.getItem(
+                self, name, "Hibernação", ["Ativar", "Desativar"], 0, False
+            )
+            if not ok or not self.confirm(
+                choice + " a hibernação? Desativar também afeta a Inicialização Rápida."
+            ):
+                return
+            cmd = "!powercfg.exe /h " + ("on" if choice == "Ativar" else "off")
+        if cmd in ("list", "install", "upgrade", "search"):
+            term = ""
+            if cmd != "list":
+                term, ok = QInputDialog.getText(
+                    self,
+                    name,
+                    (
+                        "Nome do programa"
+                        if cmd == "search"
+                        else "ID exato do pacote (use Buscar pacote)"
+                    ),
+                )
+                if not ok:
+                    return
+                term = term.strip()
+                if not re.fullmatch(r"[\w][\w. +_-]{0,119}", term):
+                    self.status.setText("Nome ou identificador inválido")
+                    return
+                if cmd != "search" and not self.confirm(
+                    name
+                    + " • "
+                    + term
+                    + "? Confira o identificador e a origem antes de continuar."
+                ):
+                    return
+            self.dispatch(name, "", lambda: package(cmd, term))
+            return
+        if cmd in ("power", "info"):
+            self.dispatch(
+                name,
+                cmd,
+                {
+                    "power": lambda: run([SYS / "powercfg.exe", "/list"]),
+                    "info": inventory,
+                }[cmd],
+            )
+            return
+        if cmd in ("ping", "tracert"):
+            host, ok = QInputDialog.getText(self, name, "Nome do host ou endereço IP")
+            if not ok:
+                return
+            if not re.fullmatch(r"[A-Za-z0-9:][A-Za-z0-9.:-]{0,252}", host):
+                self.status.setText("Endereço inválido.")
+                return
+            cmd = "!" + cmd + ".exe " + host
+        if cmd == "shutdown":
+            n, ok = QInputDialog.getInt(self, name, "Minutos até desligar", 30, 1, 1440)
+            if not ok or not self.confirm(
+                f"Desligar em {n} minutos? O Windows poderá fechar programas e perder trabalho não salvo."
+            ):
+                return
+            cmd = f"!shutdown.exe /s /t {n*60}"
+        if cmd in ("chip", "directx"):
+            folder = ROOT / "Ferramentas"
+            files = (
+                ["3DP_Chip.exe"] if cmd == "chip" else ["dxwebsetup.exe", "DXSETUP.exe"]
+            )
+            file = next((folder / x for x in files if (folder / x).is_file()), None)
+            if not file:
+                self.complete(
+                    name,
+                    FileNotFoundError("Coloque em Ferramentas: " + " ou ".join(files)),
+                )
+                return
+            if not self.confirm(
+                "Executar como administrador? Verifique a procedência e a assinatura digital.\n"
+                + str(file)
+            ):
+                return
+
+            def external():
+                sp.Popen([file], cwd=folder)
+                return "Iniciado", str(file)
+
+            self.dispatch(name, "", external)
+            return
+        warnings = {
+            "restore": "Verificar novamente e reparar somente se a imagem for reparável? Pode usar Windows Update.",
+            "Reparar SFC": "Verificar e reparar arquivos protegidos do Windows?",
+            "Esvaziar lixeira": "Excluir permanentemente todo o conteúdo da Lixeira de todas as unidades?",
+            "Ponto de restauração": "Solicitar um novo ponto? O Windows pode limitar a frequência. Confira a data retornada.",
+            "Memória RAM": "Abrir o diagnóstico? Salve tudo antes de aceitar a reinicialização.",
+            "Limpar cache DNS": "Limpar as entradas DNS armazenadas?",
+            "Cache da Store": "Redefinir o cache da Microsoft Store?",
+            "Verificação rápida": "Iniciar a verificação rápida do Defender?",
+            "Cancelar desligamento": "Cancelar o desligamento pendente?",
+        }
+        warning = warnings.get(cmd, warnings.get(name))
+        if warning and not self.confirm(warning):
+            return
+        self.dispatch(name, "", lambda: launch(cmd))
+
+    def dispatch(self, name, mode, fn):
+        self.busy = True
+        self.status.setText(name + " • Em andamento…")
+        self.progress = QDialog(self)
+        self.progress.setWindowTitle(name)
+        layout = QVBoxLayout(self.progress)
+        self.progress.setFixedWidth(405)
+        description = label(DICAS.get(name, "Processando…"))
+        description.setWordWrap(True)
+        layout.addWidget(description)
+        indicator = QProgressBar()
+        indicator.setRange(0, 0)
+        layout.addWidget(indicator)
+        layout.addWidget(
+            label(
+                "Em andamento • "
+                + (
+                    "cerca de 60 segundos"
+                    if name == "Diagnóstico energético"
+                    else "aguarde a conclusão"
+                ),
+                "sub",
+            )
+        )
+        layout.addWidget(button("Ocultar", self.progress.hide))
+        self.progress.show()
+        self.pending = (name, mode)
+        self.worker(fn, self.handle)
+
+    def handle(self, r):
+        name, mode = self.pending
+        self.busy = False
+        self.progress.close()
+        self.progress.deleteLater()
+        self.progress = None
+        self.status.setText("Pronto")
+        if isinstance(r, Exception):
+            self.complete(name, r)
+            return
+        if mode == "info":
+            self.got_hw(r)
+            self.details(r)
+            return
+        if mode == "power":
+            items = plans(r)
+            if not items:
+                self.complete(name, RuntimeError("Não foi possível listar os planos."))
+                return
+            options = [n + (" • ativo" if a else "") for g, n, a in items]
+            current = next((i for i, x in enumerate(items) if x[2]), 0)
+            dlg = QDialog(self)
+            dlg.setWindowTitle(name)
+            layout = QVBoxLayout(dlg)
+            combo = QComboBox()
+            combo.addItems(options)
+            combo.setCurrentIndex(current)
+            layout.addWidget(combo)
+            layout.addWidget(
+                button(
+                    "Ajustes avançados", lambda: launch("control.exe powercfg.cpl,,1")
+                )
+            )
+            layout.addWidget(button("Aplicar", dlg.accept, style="blue"))
+            layout.addWidget(button("Cancelar", dlg.reject))
+            if dlg.exec():
+                guid, title, _ = items[combo.currentIndex()]
+                self.dispatch(name, "", lambda: activate(guid, title))
+            return
+        if mode == "advanced":
+            items = [
+                x
+                for x in r
+                if x.get("value")
+                and (
+                    any(x["choices"])
+                    or (x.get("min") is not None and x.get("max") is not None)
+                )
+            ]
+            if not items:
+                self.showtext(
+                    name, "O driver não informou opções compatíveis para edição."
+                )
+                return
+            options = [f"{x['adapter']} • {x['label']} ({x['value']})" for x in items]
+            opt, ok = QInputDialog.getItem(
+                self, name, "Adaptador e configuração atual", options, 0, False
+            )
+            if not ok:
+                return
+            item = items[options.index(opt)]
+            choices = [v for v in item["choices"] if v]
+            if choices:
+                value, ok = QInputDialog.getItem(
+                    self,
+                    name,
+                    item["label"],
+                    choices,
+                    choices.index(item["value"]) if item["value"] in choices else 0,
+                    False,
+                )
+            else:
+                low, high, step = (
+                    int(item["min"]),
+                    int(item["max"]),
+                    int(item["step"] or 1),
+                )
+                value, ok = QInputDialog.getInt(
+                    self, name, item["label"], int(item["value"]), low, high, step
+                )
+                if (value - low) % step:
+                    self.showtext(name, "Incremento inválido.")
+                    return
+                value = str(value)
+            if (
+                ok
+                and value != str(item["value"])
+                and self.confirm(
+                    opt
+                    + " → "
+                    + value
+                    + "? O adaptador pode reiniciar e desconectar a rede."
+                )
+            ):
+                self.dispatch(name, "", lambda: change_net(item, value))
+            return
+        self.complete(name, r)
+
+    def details(self, r):
+        self.showtext(
+            "Hardware", "\\n\\n".join(f"{k}   •   {v}" for k, v in r.items()), True
+        )
+
+    def complete(self, name, result):
+        state, msg = ("Erro", str(result)) if isinstance(result, Exception) else result
+        row = [time.strftime("%d/%m/%Y %H:%M:%S"), name, state, msg[:4000] or state]
+        self.row(row)
+        self.status.setText(name + " • " + state)
+        try:
+            DATA.mkdir(exist_ok=True)
+            with self.logfile.open("a", encoding="utf8") as f:
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+        except OSError:
+            self.status.setText(
+                name + " • " + state + " • Histórico apenas nesta sessão"
+            )
+        if state not in ("Solicitado", "Iniciado"):
+            self.showtext(name, msg or "O comando terminou sem saída de texto.")
+
+
+if __name__ == "__main__":
+    admin()
+    app = QApplication(sys.argv)
+    app.setStyle("Fusion")
+    app.setStyleSheet(STYLE)
+    tr = QTranslator()
+    if tr.load("qtbase_pt_BR", QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
+        app.installTranslator(tr)
+    win = Window()
+    screen = app.primaryScreen().availableGeometry()
+    win.resize(min(1280, screen.width() - 20), min(720, screen.height() - 50))
+    win.show()
+    sys.exit(app.exec())

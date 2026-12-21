@@ -1,0 +1,11 @@
+.buildenv/
+.venv/
+__pycache__/
+dist/
+build/
+*.spec
+*.exe
+*.zip
+Dados/
+Ferramentas/*
+!Ferramentas/Leia.txt
