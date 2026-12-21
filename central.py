@@ -18,7 +18,7 @@ QLabel#metric{font-size:22px;font-weight:bold;color:#86bbff}
 QLabel#sub{color:#a7b7ca;font-size:12px}
 QPushButton,QComboBox,QLineEdit,QSpinBox{background:#232c38;border:1px solid #354150;border-radius:6px;padding:7px 10px}
 QPushButton:hover{background:#294672;border-color:#598bd1}
-QPushButton#nav{background:transparent;text-align:left;border:none;padding:10px}
+QPushButton#nav{background:transparent;text-align:left;border:none;padding:8px 10px}
 QPushButton#nav:hover,QPushButton#nav:checked{background:#253b59;color:#91c2ff}
 QPushButton#blue{background:#2563cd;border:none;font-weight:600}
 QPushButton#blue:hover{background:#397fee}
@@ -118,6 +118,7 @@ class Window(QWidget):
         main.setContentsMargins(0, 0, 12, 0)
         side = box(main, False, "side")
         side.parentWidget().setFixedWidth(197)
+        side.setSpacing(5)
         logo = label("")
         logo.setPixmap(self.windowIcon().pixmap(40, 40))
         side.addWidget(logo)
@@ -535,6 +536,9 @@ class Window(QWidget):
 
     def start(self, name):
         cmd = ACTIONS[name]
+        if cmd == "mrt.exe" and not (SYS / cmd).is_file():
+            self.showtext(name, "O MRT não está disponível neste Windows. Consulte a ferramenta Segurança para abrir o Microsoft Defender.")
+            return
         if (
             cmd.endswith((".msc", ".cpl", ".exe"))
             and not cmd.startswith(("!", "$"))
