@@ -141,7 +141,7 @@ with tempfile.TemporaryDirectory() as tmp:
         (raiz / nome).write_text(conteudo)
     cancelar = Event()
     resumo = analisar_pasta(raiz, 1000, True, cancelar)
-    assert "estimado: 3 bytes" in resumo and "Pastas vazias: 1" in resumo
+    assert "estimado: 3 bytes" in resumo and "Pastas vazias: 1" in resumo, resumo
     assert str(raiz / "c") not in resumo and (raiz / "b").exists()
     cancelar.set()
     assert "cancelada" in analisar_pasta(raiz, 1, True, cancelar)

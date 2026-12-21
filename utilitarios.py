@@ -129,7 +129,9 @@ def analisar_pasta(raiz, minimo, duplicados, cancelar):
                         elif stat.S_ISREG(info.st_mode):
                             if info.st_size >= minimo:
                                 grandes.append((info.st_size, entrada.path))
-                            if duplicados and info.st_size and info.st_nlink == 1:
+                            # DirEntry.stat no Windows pode retornar st_nlink=0.
+                            # Verifique os links com lstat apenas nos grupos candidatos.
+                            if duplicados and info.st_size:
                                 grupos[info.st_size].append(entrada.path)
                     except OSError:
                         ignorados += 1
@@ -144,7 +146,7 @@ def analisar_pasta(raiz, minimo, duplicados, cancelar):
         for caminho in caminhos:
             try:
                 antes = os.lstat(caminho)
-                if ignorar(antes) or antes.st_size != tamanho:
+                if ignorar(antes) or antes.st_nlink != 1 or antes.st_size != tamanho:
                     ignorados += 1
                     continue
                 resumo = hashlib.sha256()
@@ -154,7 +156,9 @@ def analisar_pasta(raiz, minimo, duplicados, cancelar):
                             return "Análise cancelada."
                         resumo.update(bloco)
                 depois = os.lstat(caminho)
-                if (antes.st_mtime_ns, tamanho) == (depois.st_mtime_ns, depois.st_size):
+                if (not ignorar(depois) and depois.st_nlink == 1
+                        and (antes.st_dev, antes.st_ino, antes.st_mtime_ns, tamanho)
+                        == (depois.st_dev, depois.st_ino, depois.st_mtime_ns, depois.st_size)):
                     hashes[resumo.digest()].append(caminho)
                 else:
                     ignorados += 1
