@@ -268,6 +268,7 @@ GROUPS[2]["Analisar armazenamento"] = "armazenamento"
 GROUPS[3]["Verificar e Reparar Windows"] = "diagnostico"
 GROUPS[4]["Diagnosticar rede"] = "diagnostico_rede"
 GROUPS[6]["Gerar QR Code"] = "qr"
+GROUPS[3]["Manutenção personalizada"] = "fila"
 ACTIONS = {k: v for g in GROUPS.values() for k, v in g.items()}
 DATA = ROOT / "Dados"
 
@@ -429,7 +430,7 @@ def change_net(item, new):
 def package_rows(mode, term=""):
     # WinGet emits fixed-width columns; locate columns by header positions.
     output = package(mode, term)[1]
-    lines = output.splitlines()
+    lines = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", output).splitlines()
     for i, line in enumerate(lines):
         if re.fullmatch(r"\s*-{5,}\s*", line) and i:
             header = lines[i-1]
@@ -437,7 +438,11 @@ def package_rows(mode, term=""):
             if len(cols) < 3:
                 continue
             rows = []
+            inicio, fim = cols[1].start(), cols[2].start()
             for row in lines[i+1:]:
+                # Uma linha desalinhada pode transformar parte do ID em outro pacote.
+                if len(row) <= fim or not row[inicio-1].isspace() or not row[fim-1].isspace():
+                    continue
                 fields = [row[m.start():cols[j+1].start() if j+1<len(cols) else None].strip() for j,m in enumerate(cols)]
                 if len(fields)>2 and fields[0] and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*", fields[1]) and fields[2] and "…" not in fields[1]:
                     rows.append(fields)
@@ -445,14 +450,54 @@ def package_rows(mode, term=""):
     return []
 
 
-def package_batch(mode, ids):
-    results = []
-    for ident in ids:
+def executar_fila(itens, executar, cancelar=None, progresso=None):
+    linhas, detalhes = [], []
+    falhas = 0
+    total = len(itens)
+    if not total:
+        raise ValueError("Selecione ao menos uma operação.")
+    for i, item in enumerate(itens):
+        if cancelar is not None and cancelar.is_set():
+            linhas.extend(f"{nome} • Pendente (cancelado)" for nome in itens[i:])
+            estado = "Interrompido"
+            break
+        if progresso:
+            progresso(i, total, item)
         try:
-            results.append(ident + ": " + package(mode, ident)[1])
-        except Exception as exc:
-            results.append(ident + ": ERRO: " + str(exc))
-    return ("Falha parcial" if any(": ERRO:" in x for x in results) else "Executado", "\n\n".join(results))
+            status, saida = executar(item)
+        except Exception as erro:
+            falhas += 1
+            status, saida = "Falha", str(erro)
+        linhas.append(f"{item} • {status}")
+        if saida:
+            detalhes.append(f"{item}\n{saida}")
+    else:
+        estado = "Erro" if falhas == total else "Falha parcial" if falhas else "Executado"
+    return estado, "\n".join(linhas) + "\n\n" + "\n\n".join(detalhes)
+
+
+def package_batch(mode, ids, cancelar=None, progresso=None):
+    if mode not in ("install", "upgrade"):
+        raise ValueError("Operação inválida.")
+    if any(not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*", x) for x in ids):
+        raise ValueError("Identificador de pacote inválido.")
+    return executar_fila(list(dict.fromkeys(ids)), lambda x: package(mode, x), cancelar, progresso)
+
+
+VERIFICACOES = ("Diagnosticar rede", "Saúde dos discos", "Verificar DISM",
+                "Verificar SFC", "Verificar disco")
+
+
+def verificar_lote(itens, cancelar, progresso):
+    if any(x not in VERIFICACOES for x in itens):
+        raise ValueError("Somente verificações sem reparo são permitidas.")
+    def verificar(nome):
+        if nome == "Diagnosticar rede":
+            return diagnosticar_rede()
+        if nome == "Saúde dos discos":
+            return saude_discos()
+        return launch(ACTIONS[nome])
+    return executar_fila(itens, verificar, cancelar, progresso)
 
 
 def saude_discos():

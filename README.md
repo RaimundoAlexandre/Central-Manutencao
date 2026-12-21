@@ -6,6 +6,10 @@ Para testar, execute `Compilar.bat` no Windows x64 com Python 3.12 e use a pasta
 
 - **Ctrl+K** pesquisa ferramentas e permite marcar favoritos em `Dados/favoritos.json`.
 - **Programas** oferece catálogo local e pesquisa complementar pelo WinGet. Revise os IDs antes de instalar.
+- **Instalações e atualizações** mostram a etapa atual e o resultado por pacote. É possível interromper
+  a fila depois da operação em curso. O histórico recebe o resumo, sem a saída detalhada do instalador.
+- **Otimização → Manutenção personalizada** reúne as verificações de rede, discos, DISM, SFC e sistema
+  de arquivos. Revise a seleção antes de iniciar. A conclusão do comando não garante a ausência de erros.
 - **Ferramentas** gera QR Code offline. O conteúdo não entra no histórico.
 - **Limpeza** analisa uma pasta em modo de leitura. O cálculo de duplicatas é opcional.
 - **Diagnóstico** consulta a saúde dos discos e abre o MRT quando disponível.

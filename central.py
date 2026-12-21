@@ -101,6 +101,8 @@ class Curve(QWidget):
 
 
 class Window(QWidget):
+    andamento = Signal(int, int, str)
+
     def __init__(self, live=True):
         super().__init__()
         self.setObjectName("root")
@@ -109,6 +111,7 @@ class Window(QWidget):
         self.resize(1280, 720)
         self.progress = None
         self.jobs = set()
+        self.andamento.connect(self.mostrar_etapa, Qt.QueuedConnection)
         self.busy = False
         self.hw = {}
         self.sensor = {}
@@ -494,7 +497,12 @@ class Window(QWidget):
         m = QMessageBox(self)
         m.setWindowTitle("Confirmar operação")
         m.setTextFormat(Qt.PlainText)
-        m.setText(s)
+        if s.count("\n") > 12:
+            titulo, _, itens = s.partition("\n\n")
+            m.setText(titulo + " Confira a lista em Mostrar detalhes.")
+            m.setDetailedText(itens or s)
+        else:
+            m.setText(s)
         ok = m.addButton("Continuar", QMessageBox.AcceptRole)
         no = m.addButton("Cancelar", QMessageBox.RejectRole)
         m.setDefaultButton(no)
@@ -530,8 +538,48 @@ class Window(QWidget):
             ids = dlg.selecionados()
             if term:
                 self.dispatch(name, "packages:install", lambda: package_rows("search", term))
-            elif ids and self.confirm("Instalar os aplicativos selecionados?\n\n" + "\n".join(ids)):
-                self.dispatch(name, "", lambda: package_batch("install", ids))
+            elif ids:
+                self.revisar_fila(name, "install", ids)
+        dlg.deleteLater()
+
+    def mostrar_etapa(self, indice, total, nome):
+        if not self.busy or self.pending[1] != "fila":
+            return
+        barra = self.progress.findChild(QProgressBar)
+        barra.setRange(0, total)
+        barra.setValue(indice)
+        barra.setFormat("%v de %m concluídos")
+        self.etapa.setText(f"Etapa {indice+1} de {total} • {nome}")
+        self.status.setText(f"Etapa {indice+1} de {total} • {nome[:40]}")
+        if indice + 1 == total:
+            self.parar.setEnabled(False)
+
+    def revisar_fila(self, name, modo, ids):
+        itens = list(dict.fromkeys(ids))
+        if not itens:
+            return
+        verbo = {"install": "Instalar", "upgrade": "Atualizar", "verificar": "Verificar sem reparar"}[modo]
+        if not self.confirm(f"{verbo} em sequência ({len(itens)})?\n\n" + "\n".join(itens)):
+            return
+        cancelar = Event()
+        def executar():
+            if modo == "verificar":
+                return verificar_lote(itens, cancelar, self.andamento.emit)
+            return package_batch(modo, itens, cancelar, self.andamento.emit)
+        self.dispatch(name, "fila", executar)
+        self.etapa = label("Preparando operações…")
+        self.etapa.setWordWrap(True)
+        self.progress.layout().insertWidget(1, self.etapa)
+        self.parar = button("Parar após a etapa atual", cancelar.set)
+        self.parar.clicked.connect(lambda: self.parar.setEnabled(False))
+        self.parar.clicked.connect(lambda: self.parar.setText("Parada solicitada"))
+        self.parar.setVisible(len(itens) > 1)
+        self.progress.layout().addWidget(self.parar)
+
+    def selecionar_operacoes(self, name, modo, registros):
+        dlg = Seletor(self, name, registros, pacotes=True, remoto=False)
+        if dlg.exec():
+            self.revisar_fila(name, modo, dlg.selecionados())
         dlg.deleteLater()
 
     def start(self, name):
@@ -559,6 +607,10 @@ class Window(QWidget):
             self.status.setText("Aguarde o fim de " + self.pending[0])
             self.progress.show()
             self.progress.raise_()
+            return
+        if cmd == "fila":
+            self.selecionar_operacoes(name, "verificar",
+                [("Diagnóstico", n, n, DICAS[n]) for n in VERIFICACOES])
             return
         if cmd == "qr":
             gerar_qr(self)
@@ -723,6 +775,11 @@ class Window(QWidget):
         if isinstance(r, Exception):
             self.complete(name, r)
             return
+        if mode == "fila":
+            estado, texto = r
+            resumo = texto.split("\n\n", 1)[0]
+            self.complete(name, (estado, resumo), detalhes=texto)
+            return
         if mode == "pastas":
             self.showtext(name, r, export=True)
             return
@@ -742,25 +799,8 @@ class Window(QWidget):
             if not r:
                 self.showtext(name, "Nenhum pacote selecionável encontrado. Tente outro nome ou confira o WinGet.")
                 return
-            dlg = QDialog(self)
-            dlg.setWindowTitle(name)
-            layout = QVBoxLayout(dlg)
-            layout.addWidget(label("Selecione os programas desejados."))
-            table = QListWidget()
-            for fields in r:
-                item = QListWidgetItem(" • ".join(fields))
-                item.setData(Qt.UserRole, fields[1])
-                item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
-                item.setCheckState(Qt.Unchecked)
-                table.addItem(item)
-            layout.addWidget(table)
-            layout.addWidget(button("Continuar", dlg.accept, style="blue"))
-            layout.addWidget(button("Cancelar", dlg.reject))
-            dlg.resize(760, 450)
-            if dlg.exec():
-                ids = [table.item(i).data(Qt.UserRole) for i in range(table.count()) if table.item(i).checkState() == Qt.Checked]
-                if ids and self.confirm("Executar a operação nos " + str(len(ids)) + " programas selecionados?"):
-                    self.dispatch(name, "", lambda: package_batch(mode.split(":")[1], ids))
+            registros = [("WinGet", " • ".join(f), f[1], " • ".join(f)) for f in r]
+            self.selecionar_operacoes(name, mode.split(":")[1], registros)
             return
         if mode == "power":
             items = plans(r)
@@ -851,7 +891,7 @@ class Window(QWidget):
             "Hardware", "\\n\\n".join(f"{k}   •   {v}" for k, v in r.items()), True
         )
 
-    def complete(self, name, result):
+    def complete(self, name, result, detalhes=None):
         state, msg = ("Erro", str(result)) if isinstance(result, Exception) else result
         row = [time.strftime("%d/%m/%Y %H:%M:%S"), name, state, msg[:4000] or state]
         self.row(row)
@@ -865,7 +905,7 @@ class Window(QWidget):
                 name + " • " + state + " • Histórico apenas nesta sessão"
             )
         if state not in ("Solicitado", "Iniciado"):
-            self.showtext(name, msg or "O comando terminou sem saída de texto.")
+            self.showtext(name, detalhes or msg or "O comando terminou sem saída de texto.")
 
 
 if __name__ == "__main__":

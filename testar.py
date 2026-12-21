@@ -235,3 +235,77 @@ assert len(legado) == 64
 for nome, comando in legado.items():
     assert ACTIONS.get(nome) == comando, nome
 print("64 comandos originais preservados.")
+
+# A troca de filtros não pode deixar operações marcadas após limpar a seleção.
+tela.limpar.click()
+assert not tela.selecionados() and not tela.abrir.isEnabled()
+assert tela.extra.isEnabled()
+with patch("sistema.package", side_effect=[("Executado", "ok"), RuntimeError("indisponível")]) as pacote:
+    etapas = []
+    estado, texto = package_batch("upgrade", ["A.Um", "A.Um", "B.Dois"],
+                                  progresso=lambda *args: etapas.append(args))
+    assert estado == "Falha parcial" and "B.Dois • Falha" in texto
+    assert etapas == [(0, 2, "A.Um"), (1, 2, "B.Dois")]
+    assert pacote.call_count == 2
+
+with patch("sistema.launch") as executar:
+    try:
+        verificar_lote(["Verificar SFC", "Reparar SFC"], Event(), None)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Reparo aceito sem autorização")
+    executar.assert_not_called()
+
+with patch("sistema.package") as pacote:
+    try:
+        package_batch("install", ["A.Um", "--force"])
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("ID inválido aceito")
+    pacote.assert_not_called()
+
+with tempfile.TemporaryDirectory() as tmp, patch.object(w, "confirm", return_value=True), patch.object(
+    w, "showtext"
+) as mostrar:
+    central.DATA = Path(tmp)
+    w.logfile = central.DATA / "historico.jsonl"
+    liberado = Event()
+    def simular(modo, ident):
+        assert liberado.wait(4)
+        return "Executado", "detalhe privado simulado"
+    with patch("sistema.package", side_effect=simular) as pacote:
+        w.revisar_fila("Instalar com WinGet", "install", ["A.Um", "B.Dois"])
+        for _ in range(200):
+            app.processEvents()
+            if "A.Um" in w.etapa.text():
+                break
+            central.time.sleep(.005)
+        assert "1 de 2" in w.etapa.text()
+        w.parar.click()
+        liberado.set()
+        for _ in range(200):
+            app.processEvents()
+            if not w.jobs and not w.busy:
+                break
+            central.time.sleep(.005)
+        assert not w.jobs and not w.busy
+        pacote.assert_called_once_with("install", "A.Um")
+        assert "detalhe privado simulado" in mostrar.call_args.args[1]
+        historico = w.logfile.read_text(encoding="utf8")
+        assert "Interrompido" in historico and "B.Dois" in historico
+        assert "detalhe privado simulado" not in historico
+print("Fila, progresso, autorização, interrupção e privacidade do histórico verificados.")
+
+for cabecalho in [("Nome", "Id", "Versão"), ("Name", "Id", "Version")]:
+    tabela = "\n".join([
+        "{:<18}{:<20}{}".format(*cabecalho), "-" * 54,
+        "{:<18}{:<20}{}".format("VLC", "VideoLAN.VLC", "3.0"),
+        "{:<18}{:<20}{}".format("Truncado", "Vendor.Incom…", "1.0"),
+        "{:<18}{:<20}{}".format("Linha longa", "Vendor.ABCDEFGHIJKLMNOP", "1.0"),
+        "2 atualizações disponíveis.",
+    ])
+    with patch("sistema.package", return_value=("Executado", tabela)):
+        assert package_rows("list") == [["VLC", "VideoLAN.VLC", "3.0"]]
+print("Leitura do WinGet validada com dados simulados em português e inglês.")

@@ -25,11 +25,12 @@ def normalizar(texto):
 
 
 class Seletor(QDialog):
-    def __init__(self, parent, titulo, registros, pacotes=False, favoritos=None):
+    def __init__(self, parent, titulo, registros, pacotes=False, favoritos=None, remoto=True):
         super().__init__(parent)
         self.setWindowTitle(titulo)
         self.resize(620, 470)
         self.pacotes = pacotes
+        self.remoto = remoto
         self.favoritos = favoritos
         self.consulta = ""
         self.escolha = None
@@ -41,6 +42,7 @@ class Seletor(QDialog):
         self.busca.setPlaceholderText("Filtrar por nome ou descrição…")
         filtros.addWidget(self.busca, 1)
         self.grupo = QComboBox()
+        self.grupo.setVisible(len({r[0] for r in registros}) > 1)
         self.grupo.addItems(["Todas as categorias", *dict.fromkeys(r[0] for r in registros)])
         filtros.addWidget(self.grupo)
         self.somente = QCheckBox("Somente favoritas")
@@ -59,6 +61,10 @@ class Seletor(QDialog):
         if favoritos is not None or pacotes:
             rodape.addWidget(self.extra)
             self.extra.clicked.connect(self.alternar)
+        if pacotes:
+            self.limpar = QPushButton("Limpar seleção")
+            self.limpar.clicked.connect(self.desmarcar)
+            rodape.addWidget(self.limpar)
         rodape.addStretch()
         self.abrir = QPushButton("Revisar seleção" if pacotes else "Abrir ferramenta")
         self.abrir.setObjectName("blue")
@@ -120,6 +126,8 @@ class Seletor(QDialog):
             n = len(self.selecionados())
             self.abrir.setText(f"Revisar seleção ({n})")
             self.abrir.setEnabled(n > 0)
+            self.limpar.setEnabled(bool(n))
+            self.extra.setVisible(self.remoto)
             self.extra.setText("Pesquisar no WinGet")
             self.extra.setEnabled(bool(self.busca.text().strip()) and not n)
         else:
@@ -127,6 +135,13 @@ class Seletor(QDialog):
             self.extra.setEnabled(valido)
             self.extra.setText("Remover dos favoritos" if dados and dados[2] in (self.favoritos or set())
                                else "Adicionar aos favoritos")
+
+    def desmarcar(self):
+        self.lista.blockSignals(True)
+        for item in self.itens():
+            item.setCheckState(Qt.Unchecked)
+        self.lista.blockSignals(False)
+        self.atualizar()
 
     def alternar(self):
         if self.pacotes:

@@ -74,3 +74,5 @@ DICAS.update({
     "Diagnosticar rede": "Verifica as interfaces, a rota padrão e a configuração de DNS sem alterar ajustes.",
     "Gerar QR Code": "Cria uma imagem offline para copiar ou salvar como PNG.",
 })
+
+DICAS["Manutenção personalizada"] = "Escolha verificações para executar em sequência, sem reparos automáticos."
