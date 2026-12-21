@@ -110,9 +110,17 @@ def remover_windows(item, diagnostico=None):
     abrir.argtypes = [w.LPCWSTR, w.DWORD, w.DWORD, w.LPVOID, w.DWORD, w.DWORD, w.HANDLE]
     api.GetFileInformationByHandle.argtypes = [w.HANDLE, ctypes.POINTER(Info)]
     api.GetFileInformationByHandleEx.argtypes = [w.HANDLE, ctypes.c_int, w.LPVOID, w.DWORD]
+    api.GetLongPathNameW.argtypes = [w.LPCWSTR, w.LPWSTR, w.DWORD]
+    api.GetLongPathNameW.restype = w.DWORD
     api.GetFinalPathNameByHandleW.argtypes = [w.HANDLE, w.LPWSTR, w.DWORD, w.DWORD]
     api.SetFileInformationByHandle.argtypes = [w.HANDLE, ctypes.c_int, w.LPVOID, w.DWORD]
     api.CloseHandle.argtypes = [w.HANDLE]
+    # O TEMP pode usar nomes curtos 8.3 (ex.: RUNNER~1).
+    # Expanda somente a grafia do caminho, sem resolver junções.
+    esperado = ctypes.create_unicode_buffer(32768)
+    n = api.GetLongPathNameW(str(item.caminho), esperado, len(esperado))
+    if not 0 < n < len(esperado):
+        return recusar(f"GetLongPathNameW: {ctypes.get_last_error()}")
     # DELETE | FILE_READ_ATTRIBUTES, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT
     h = abrir(str(item.caminho), 0x10080, 0, None, 3, 0x200000, None)
     if h == w.HANDLE(-1).value:
@@ -121,7 +129,7 @@ def remover_windows(item, diagnostico=None):
         info = Info()
         destino = ctypes.create_unicode_buffer(32768)
         n = api.GetFinalPathNameByHandleW(h, destino, len(destino), 0)
-        if not 0 < n < len(destino) or os.path.normcase(destino.value) != os.path.normcase( "\\\\?\\" + str(item.caminho)):
+        if not 0 < n < len(destino) or os.path.normcase(destino.value) != os.path.normcase("\\\\?\\" + esperado.value):
             return recusar(f"Destino divergente: {destino.value!r} / {str(item.caminho)!r}")
         if not api.GetFileInformationByHandle(h, ctypes.byref(info)):
             return recusar(f"GetFileInformationByHandle: {ctypes.get_last_error()}")
