@@ -372,7 +372,10 @@ with tempfile.TemporaryDirectory() as tmp:
             # Exercita a API real exclusivamente num arquivo de teste descartável.
             amostra = criar("Temp/controle.tmp")
             registro = limpeza.candidato("Temporários", amostra, central.time.time())
-            assert limpeza.limpar([registro])[0] == "Concluído" and not amostra.exists()
+            diagnostico = []
+            remover_real = limpeza.remover_windows
+            with patch("limpeza.remover_windows", side_effect=lambda item: remover_real(item, diagnostico)):
+                assert limpeza.limpar([registro])[0] == "Concluído" and not amostra.exists(), diagnostico
 print("Prévia, categorias, filtros de idade e revalidação da limpeza verificados.")
 
 with tempfile.TemporaryDirectory() as tmp, patch("limpeza.perfil", return_value=Path(tmp)):

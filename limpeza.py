@@ -86,9 +86,14 @@ def analisar():
     return sorted(arquivos, key=lambda a: -a.tamanho), falhas
 
 
-def remover_windows(item):
+def remover_windows(item, diagnostico=None):
     """Usa o mesmo handle exclusivo para conferir a identidade e marcar a exclusão."""
     from ctypes import wintypes as w
+
+    def recusar(motivo):
+        if diagnostico is not None:
+            diagnostico.append(motivo)
+        return False
 
     class Info(ctypes.Structure):
         _fields_ = [("atributos", w.DWORD), ("criacao", w.FILETIME),
@@ -111,15 +116,15 @@ def remover_windows(item):
     # DELETE | FILE_READ_ATTRIBUTES, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT
     h = abrir(str(item.caminho), 0x10080, 0, None, 3, 0x200000, None)
     if h == w.HANDLE(-1).value:
-        return False
+        return recusar(f"CreateFileW: {ctypes.get_last_error()}")
     try:
         info = Info()
         destino = ctypes.create_unicode_buffer(32768)
         n = api.GetFinalPathNameByHandleW(h, destino, len(destino), 0)
-        if not 0 < n < len(destino) or destino.value != "\\\\?\\" + str(item.caminho):
-            return False
+        if not 0 < n < len(destino) or os.path.normcase(destino.value) != os.path.normcase( "\\\\?\\" + str(item.caminho)):
+            return recusar(f"Destino divergente: {destino.value!r} / {str(item.caminho)!r}")
         if not api.GetFileInformationByHandle(h, ctypes.byref(info)):
-            return False
+            return recusar(f"GetFileInformationByHandle: {ctypes.get_last_error()}")
         ticks = (info.alteracao.dwHighDateTime << 32) | info.alteracao.dwLowDateTime
         volume, identidade = info.volume, info.id_alto << 32 | info.id_baixo
         # Python 3.12+ utiliza FILE_ID_INFO quando disponível, inclusive
@@ -134,9 +139,14 @@ def remover_windows(item):
                 or identidade != item.identidade
                 or (info.alto << 32 | info.baixo) != item.tamanho
                 or (ticks - 116444736000000000) * 100 != item.modificado):
-            return False
-        excluir = w.BOOL(1)
-        return bool(api.SetFileInformationByHandle(h, 4, ctypes.byref(excluir), ctypes.sizeof(excluir)))
+            return recusar(f"Identidade: {volume}/{item.dispositivo}, {identidade}/{item.identidade}; "
+                           f"atributos={info.atributos}, links={info.links}, "
+                           f"tamanho={(info.alto << 32 | info.baixo)}/{item.tamanho}, "
+                           f"tempo={(ticks - 116444736000000000) * 100}/{item.modificado}")
+        excluir = ctypes.c_ubyte(1)
+        if not api.SetFileInformationByHandle(h, 4, ctypes.byref(excluir), ctypes.sizeof(excluir)):
+            return recusar(f"SetFileInformationByHandle: {ctypes.get_last_error()}")
+        return True
     finally:
         api.CloseHandle(h)
 
