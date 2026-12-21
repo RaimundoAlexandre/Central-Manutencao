@@ -2,6 +2,7 @@
 import ctypes
 import os
 import stat
+import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -95,11 +96,15 @@ def remover_windows(item):
                     ("volume", w.DWORD), ("alto", w.DWORD), ("baixo", w.DWORD),
                     ("links", w.DWORD), ("id_alto", w.DWORD), ("id_baixo", w.DWORD)]
 
+    class FileIdInfo(ctypes.Structure):
+        _fields_ = [("volume", ctypes.c_uint64), ("identidade", ctypes.c_ubyte * 16)]
+
     api = ctypes.WinDLL("kernel32", use_last_error=True)
     abrir = api.CreateFileW
     abrir.restype = w.HANDLE
     abrir.argtypes = [w.LPCWSTR, w.DWORD, w.DWORD, w.LPVOID, w.DWORD, w.DWORD, w.HANDLE]
     api.GetFileInformationByHandle.argtypes = [w.HANDLE, ctypes.POINTER(Info)]
+    api.GetFileInformationByHandleEx.argtypes = [w.HANDLE, ctypes.c_int, w.LPVOID, w.DWORD]
     api.GetFinalPathNameByHandleW.argtypes = [w.HANDLE, w.LPWSTR, w.DWORD, w.DWORD]
     api.SetFileInformationByHandle.argtypes = [w.HANDLE, ctypes.c_int, w.LPVOID, w.DWORD]
     api.CloseHandle.argtypes = [w.HANDLE]
@@ -116,9 +121,17 @@ def remover_windows(item):
         if not api.GetFileInformationByHandle(h, ctypes.byref(info)):
             return False
         ticks = (info.alteracao.dwHighDateTime << 32) | info.alteracao.dwLowDateTime
+        volume, identidade = info.volume, info.id_alto << 32 | info.id_baixo
+        # Python 3.12+ utiliza FILE_ID_INFO quando disponível, inclusive
+        # o número de série de 64 bits e identificadores de até 128 bits.
+        if sys.version_info >= (3, 12):
+            id_info = FileIdInfo()
+            if api.GetFileInformationByHandleEx(h, 18, ctypes.byref(id_info), ctypes.sizeof(id_info)):
+                volume = id_info.volume
+                identidade = int.from_bytes(bytes(id_info.identidade), "little")
         if (info.links != 1 or info.atributos & 0x1415
-                or info.volume != item.dispositivo
-                or (info.id_alto << 32 | info.id_baixo) != item.identidade
+                or volume != item.dispositivo
+                or identidade != item.identidade
                 or (info.alto << 32 | info.baixo) != item.tamanho
                 or (ticks - 116444736000000000) * 100 != item.modificado):
             return False
