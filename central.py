@@ -1,4 +1,7 @@
+from threading import Event
+from utilitarios import gerar_qr, analisar_pasta
 from dicas import DICAS
+from selecao import Seletor, CATALOGO, ler_favoritos, salvar_favoritos
 from sistema import *
 import re, platform, datetime
 from PySide6.QtWidgets import *
@@ -101,7 +104,7 @@ class Window(QWidget):
     def __init__(self, live=True):
         super().__init__()
         self.setObjectName("root")
-        self.setWindowTitle("Central de Manutenção")
+        self.setWindowTitle("WinOptimus 1.3 • Prévia")
         self.setWindowIcon(QIcon(str(ASSETS / "central.ico")))
         self.resize(1280, 720)
         self.progress = None
@@ -118,8 +121,13 @@ class Window(QWidget):
         logo = label("")
         logo.setPixmap(self.windowIcon().pixmap(40, 40))
         side.addWidget(logo)
-        side.addWidget(label("Central de Manutenção"))
-        side.addSpacing(10)
+        side.addWidget(label("WinOptimus"))
+        self.arquivo_favoritos = DATA / "favoritos.json"
+        self.favoritos = ler_favoritos(self.arquivo_favoritos, ACTIONS)
+        buscar = button("Buscar e favoritos", self.buscar)
+        buscar.setShortcut(QKeySequence("Ctrl+K"))
+        buscar.setToolTip("Pesquisar ferramentas e gerenciar favoritos (Ctrl+K)")
+        side.addWidget(buscar)
         self.nav = []
         for i, n in enumerate(PAGES):
             b = button(
@@ -164,7 +172,7 @@ class Window(QWidget):
                 pic = label("")
                 pic.setPixmap(self.windowIcon().pixmap(84, 84))
                 card.addWidget(pic)
-                card.addWidget(label("Central de Manutenção   •   1.2", "heading"))
+                card.addWidget(label("WinOptimus   •   1.3 em desenvolvimento", "heading"))
                 card.addWidget(label("Criador   •   Raimundo Alexandre"))
                 card.addWidget(
                     label("Manutenção e diagnóstico portátil para Windows", "sub")
@@ -443,7 +451,7 @@ class Window(QWidget):
 
         def save():
             p, _ = QFileDialog.getSaveFileName(
-                dlg, "Salvar relatório", "Hardware.txt", "Texto (*.txt)"
+                dlg, "Salvar relatório", "Armazenamento.txt" if name == "Analisar armazenamento" else "Hardware.txt", "Texto (*.txt)"
             )
             if p:
                 try:
@@ -492,6 +500,39 @@ class Window(QWidget):
         m.exec()
         return m.clickedButton() == ok
 
+    def buscar(self):
+        registros = [(PAGES[i], n, n, DICAS[n]) for i, grupo in GROUPS.items() for n in grupo]
+        anterior = self.favoritos.copy()
+        dlg = Seletor(self, "Ferramentas e favoritos", registros, favoritos=self.favoritos)
+        aceito = dlg.exec()
+        if anterior != self.favoritos:
+            try:
+                salvar_favoritos(self.arquivo_favoritos, self.favoritos)
+            except OSError:
+                self.status.setText("Favoritos alterados apenas nesta sessão.")
+        if aceito and dlg.escolha:
+            self.start(dlg.escolha)
+        dlg.deleteLater()
+
+    def catalogo(self, name, rows):
+        instalados = {r[1].casefold() for r in rows}
+        registros = []
+        for grupo, apps in CATALOGO.items():
+            for titulo, ident in apps.items():
+                suffix = "  •  Instalado" if ident.casefold() in instalados else ""
+                registros.append((grupo, titulo + suffix, ident, ident))
+        dlg = Seletor(self, "Instalar aplicativos", registros, pacotes=True)
+        if not rows:
+            dlg.setWindowTitle("Instalar aplicativos • inventário indisponível")
+        if dlg.exec():
+            term = dlg.consulta
+            ids = dlg.selecionados()
+            if term:
+                self.dispatch(name, "packages:install", lambda: package_rows("search", term))
+            elif ids and self.confirm("Instalar os aplicativos selecionados?\n\n" + "\n".join(ids)):
+                self.dispatch(name, "", lambda: package_batch("install", ids))
+        dlg.deleteLater()
+
     def start(self, name):
         cmd = ACTIONS[name]
         if (
@@ -515,6 +556,35 @@ class Window(QWidget):
             self.progress.show()
             self.progress.raise_()
             return
+        if cmd == "qr":
+            gerar_qr(self)
+            return
+        if cmd == "armazenamento":
+            pasta = QFileDialog.getExistingDirectory(self, "Escolha a pasta a analisar")
+            if not pasta:
+                return
+            limite, ok = QInputDialog.getInt(self, name, "Arquivos grandes a partir de (MiB)", 100, 1, 1000000)
+            if not ok:
+                return
+            escolha = QMessageBox.question(self, name,
+                "Procurar também arquivos duplicados? A leitura pode demorar.",
+                QMessageBox.Yes | QMessageBox.No | QMessageBox.Cancel, QMessageBox.No)
+            if escolha == QMessageBox.Cancel:
+                return
+            cancelar = Event()
+            self.dispatch(name, "pastas", lambda: analisar_pasta(
+                pasta, limite * 1048576, escolha == QMessageBox.Yes, cancelar))
+            self.progress.layout().addWidget(button("Cancelar análise", cancelar.set))
+            return
+        if cmd == "discos":
+            self.dispatch(name, "", saude_discos)
+            return
+        if cmd == "diagnostico_rede":
+            self.dispatch(name, "", diagnosticar_rede)
+            return
+        if cmd == "diagnostico":
+            self.dispatch(name, cmd, diagnosticar_windows)
+            return
         if cmd == "advanced":
             self.dispatch(name, cmd, advanced)
             return
@@ -532,7 +602,10 @@ class Window(QWidget):
                 self.dispatch(name, "", lambda: package("list", ""))
                 return
             term = ""
-            if cmd in ("install", "search"):
+            if cmd == "install":
+                self.dispatch(name, "catalogo", lambda: package_rows("list"))
+                return
+            if cmd == "search":
                 term, ok = QInputDialog.getText(self, name, "Nome do programa (ex.: Chrome, VLC, Firefox)")
                 if not ok or not term.strip():
                     return
@@ -640,8 +713,22 @@ class Window(QWidget):
         self.progress.deleteLater()
         self.progress = None
         self.status.setText("Pronto")
+        if mode == "catalogo":
+            self.catalogo(name, [] if isinstance(r, Exception) else r)
+            return
         if isinstance(r, Exception):
             self.complete(name, r)
+            return
+        if mode == "pastas":
+            self.showtext(name, r, export=True)
+            return
+        if mode == "diagnostico":
+            estado, texto = r
+            self.complete(name, ("Imagem saudável • revisar SFC" if estado == "Healthy" else "Revisão necessária", texto))
+            if estado == "Repairable" and self.confirm(
+                "Reparar a imagem do Windows com DISM e verificar novamente? Pode usar o Windows Update."
+            ):
+                self.dispatch(name, "", reparar_imagem)
             return
         if mode == "info":
             self.got_hw(r)

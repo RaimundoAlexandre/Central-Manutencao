@@ -263,6 +263,11 @@ for key in ("Adaptadores", "DNS e conexões", "Configuração IP", "Endereços M
     GROUPS[4].pop(key)
 GROUPS[4]["Adaptadores de rede"] = "ncpa.cpl"
 GROUPS[4]["Informações de rede"] = "backup"
+GROUPS[1].update({"Saúde dos discos": "discos", "Remover malware": "mrt.exe"})
+GROUPS[2]["Analisar armazenamento"] = "armazenamento"
+GROUPS[3]["Verificar e Reparar Windows"] = "diagnostico"
+GROUPS[4]["Diagnosticar rede"] = "diagnostico_rede"
+GROUPS[6]["Gerar QR Code"] = "qr"
 ACTIONS = {k: v for g in GROUPS.values() for k, v in g.items()}
 DATA = ROOT / "Dados"
 
@@ -448,3 +453,72 @@ def package_batch(mode, ids):
         except Exception as exc:
             results.append(ident + ": ERRO: " + str(exc))
     return ("Falha parcial" if any(": ERRO:" in x for x in results) else "Executado", "\n\n".join(results))
+
+
+def saude_discos():
+    discos = read_json("""
+    $itens = @(Get-PhysicalDisk | Select-Object FriendlyName,MediaType,HealthStatus,Size)
+    ConvertTo-Json -InputObject $itens -Compress
+    """)
+    if not discos:
+        raise RuntimeError("O Windows não informou o estado dos discos.")
+    estados = {0: "Saudável", 1: "Atenção", 2: "Com falha", 5: "Desconhecido"}
+    tipos = {3: "HD", 4: "SSD", 5: "Memória persistente"}
+    linhas = []
+    for d in discos:
+        tipo = tipos.get(d["MediaType"], "Tipo não informado")
+        estado = estados.get(d["HealthStatus"], "Estado não informado")
+        linhas.append(f"{d['FriendlyName']} • {tipo} • {d['Size']/2**30:.1f} GiB • {estado}")
+    return "Consultado", "\n".join(linhas) + "\n\nEstado informado pelo Windows. Não exclui falhas físicas."
+
+
+def diagnosticar_windows():
+    resultado = []
+    try:
+        estado = ps("(Repair-WindowsImage -Online -ScanHealth).ImageHealthState.ToString()").strip()
+    except Exception as erro:
+        estado = "Indisponível"
+        resultado.append(str(erro))
+    resumo = {"Healthy": "Nenhuma corrupção detectada na imagem.",
+              "Repairable": "O Windows identificou danos reparáveis na imagem.",
+              "NonRepairable": "A imagem não admite reparo pelo DISM."}
+    resultado.insert(0, "Imagem do Windows • " + resumo.get(estado, "Diagnóstico inconclusivo."))
+    try:
+        saida = launch(ACTIONS["Verificar SFC"])[1]
+        resultado.append("Arquivos protegidos • confira o resultado do SFC:\n" +
+                         (saida[-1600:] or "Sem resposta conclusiva."))
+    except Exception as erro:
+        resultado.append("Verificação do SFC não concluída:\n" + str(erro)[-1600:])
+    return estado, "\n\n".join(resultado)
+
+
+def reparar_imagem():
+    # launch revalida a necessidade imediatamente antes da alteração.
+    estado, detalhe = launch("restore")
+    if estado != "Executado":
+        return estado, detalhe
+    situacao, relatorio = diagnosticar_windows()
+    return ("Imagem validada" if situacao == "Healthy" else "Revisão necessária", relatorio)
+
+
+def diagnosticar_rede():
+    dados = read_json("""
+    $interfaces = @(Get-NetIPConfiguration | Where-Object {$_.NetAdapter.Status -eq 'Up'})
+    [pscustomobject]@{
+      ativas=$interfaces.Count
+      gateway=@($interfaces | Where-Object {$_.IPv4DefaultGateway -or $_.IPv6DefaultGateway}).Count
+      dns=@($interfaces.DNSServer | Where-Object {$_.ServerAddresses}).Count
+    } | ConvertTo-Json -Compress
+    """)
+    linhas = [f"Interfaces ativas: {dados['ativas']}",
+              "Rota padrão: " + ("encontrada" if dados["gateway"] else "não encontrada"),
+              "Servidor DNS configurado: " + ("sim" if dados["dns"] else "não identificado")]
+    if not dados["ativas"]:
+        linhas.append("Confira o cabo ou a conexão Wi-Fi.")
+    elif not dados["gateway"]:
+        linhas.append("Confira o roteador e as configurações de endereço IP.")
+    elif not dados["dns"]:
+        linhas.append("Revise o DNS nas propriedades do adaptador.")
+    else:
+        linhas.append("Configuração local detectada. Use Ping para testar o destino desejado.")
+    return "Consultado", "\n".join(linhas)

@@ -93,3 +93,71 @@ with tempfile.TemporaryDirectory() as tmp, patch(
         assert w.busy
     w.busy = False
 print("Testes de inventário, planos e atalhos simultâneos concluídos.")
+
+from selecao import Seletor, salvar_favoritos, ler_favoritos
+from utilitarios import imagem_qr, analisar_pasta
+from threading import Event
+
+with tempfile.TemporaryDirectory() as tmp:
+    raiz = Path(tmp)
+    arquivo = raiz / "Dados" / "favoritos.json"
+    fav = set()
+    tela = Seletor(w, "Busca", [("Rede", "Conexões", "rede", "DNS")], favoritos=fav)
+    tela.busca.setText("conexoes dns")
+    assert tela.abrir.isEnabled()
+    tela.extra.click()
+    assert fav == {"rede"}
+    salvar_favoritos(arquivo, fav)
+    assert ler_favoritos(arquivo, {"rede"}) == fav
+    arquivo.write_text("incompleto")
+    assert not ler_favoritos(arquivo, {"rede"})
+    tela.somente.setChecked(True)
+    tela.extra.click()
+    assert not tela.abrir.isEnabled()
+    tela.busca.setText("inexistente")
+    assert not tela.extra.isEnabled()
+    (raiz / "vazia").mkdir()
+    for nome, conteudo in (("a", "123"), ("b", "123"), ("c", "124")):
+        (raiz / nome).write_text(conteudo)
+    cancelar = Event()
+    resumo = analisar_pasta(raiz, 1000, True, cancelar)
+    assert "estimado: 3 bytes" in resumo and "Pastas vazias: 1" in resumo
+    assert str(raiz / "c") not in resumo and (raiz / "b").exists()
+    cancelar.set()
+    assert "cancelada" in analisar_pasta(raiz, 1, True, cancelar)
+    qr = imagem_qr("WinOptimus • manutenção", 512)
+    assert qr.width() == qr.height() == 512
+    assert qr.pixelColor(0, 0) == QColor(Qt.white)
+    assert qr.save(str(raiz / "qr.png"), "PNG")
+
+tela = Seletor(w, "Apps", [("A", "Um", "A.Um", ""), ("B", "Dois", "B.Dois", "")], True)
+tela.lista.item(0).setCheckState(Qt.Checked)
+tela.grupo.setCurrentIndex(2)
+tela.lista.item(1).setCheckState(Qt.Checked)
+assert tela.selecionados() == ["A.Um", "B.Dois"]
+tela.busca.setText("fora do catálogo")
+assert not tela.extra.isEnabled()
+with patch.object(w, "dispatch") as executar, patch.object(w, "confirm", return_value=False):
+    def selecionar():
+        dlg = app.activeModalWidget()
+        dlg.lista.item(0).setCheckState(Qt.Checked)
+        dlg.abrir.click()
+    QTimer.singleShot(0, selecionar)
+    w.catalogo("Instalar com WinGet", [])
+    executar.assert_not_called()
+
+with patch("sistema.ps", return_value="Healthy"), patch("sistema.run", return_value="SFC") as cmd:
+    assert diagnosticar_windows()[0] == "Healthy"
+    assert cmd.call_count == 1 and cmd.call_args.args[0][-1] == "/verifyonly"
+with patch("sistema.ps", return_value="Unknown"), patch("sistema.run") as cmd:
+    assert reparar_imagem()[0] == "Sem reparo"
+    cmd.assert_not_called()
+with patch("sistema.ps", side_effect=["Repairable", "Healthy"]), patch("sistema.run", return_value="OK") as cmd:
+    assert reparar_imagem()[0] == "Imagem validada"
+    assert cmd.call_args_list[0].args[0][-1] == "/RestoreHealth"
+    assert cmd.call_args_list[1].args[0][-1] == "/verifyonly"
+with patch("sistema.read_json", return_value=[dict(FriendlyName="Teste", MediaType=4, HealthStatus=1, Size=2**30)]):
+    assert "SSD" in saude_discos()[1] and "Atenção" in saude_discos()[1]
+with patch("sistema.read_json", return_value=dict(ativas=0, gateway=0, dns=0)):
+    assert "cabo" in diagnosticar_rede()[1]
+print("Busca, favoritos, catálogo, QR, armazenamento e diagnósticos simulados concluídos.")

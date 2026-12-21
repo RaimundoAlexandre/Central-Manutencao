@@ -1,3 +1,24 @@
+# WinOptimus 1.3 • Prévia de desenvolvimento
+
+Esta branch mantém os atalhos da versão 1.2. A versão estável permanece na branch principal.
+Para testar, execute `Compilar.bat` no Windows x64 com Python 3.12 e use a pasta
+`dist/WinOptimus` separada da instalação anterior. Não substitua a versão estável.
+
+- **Ctrl+K** pesquisa ferramentas e permite marcar favoritos em `Dados/favoritos.json`.
+- **Programas** oferece catálogo local e pesquisa complementar pelo WinGet. Revise os IDs antes de instalar.
+- **Ferramentas** gera QR Code offline. O conteúdo não entra no histórico.
+- **Limpeza** analisa uma pasta em modo de leitura. O cálculo de duplicatas é opcional.
+- **Diagnóstico** consulta a saúde dos discos e abre o MRT quando disponível.
+- **Rede** consulta a configuração local. Conectividade externa exige teste separado.
+- **Otimização** verifica DISM e SFC. A imagem só pode ser reparada após confirmação.
+  Leia o resultado do SFC antes de decidir se usa o reparo individual.
+
+Execute `python testar.py` com as dependências instaladas. Os testes usam uma interface fora da tela
+e simulações para operações do Windows. Não validam reparos reais nem substituem testes em uma máquina virtual.
+Esta prévia cobre parte das 37 melhorias planejadas. As instruções abaixo são da versão anterior.
+
+---
+
 # Central de Manutenção — 1.2
 
 ![Ícone da Central de Manutenção](central.png)

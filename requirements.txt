@@ -1,3 +1,4 @@
 PySide6-Essentials>=6.8,<7
 psutil>=6,<8
 pyinstaller>=6.12,<7
+qrcode>=8,<9

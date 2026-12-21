@@ -65,3 +65,12 @@ Pasta do aplicativo|Abre o diretório desta cópia portátil.
 Ferramentas locais|Abre o diretório dos executáveis opcionais.
 Dados e histórico|Abre a pasta de registros, relatórios e cópias de rede.""".splitlines()
 )
+
+DICAS.update({
+    "Verificar e Reparar Windows": "Diagnostica a imagem e os arquivos protegidos com DISM e SFC. Reparos exigem confirmação.",
+    "Saúde dos discos": "Mostra o tipo e a condição dos discos informados pelo Windows.",
+    "Remover malware": "Abre a ferramenta de remoção da Microsoft (MRT), se disponível.",
+    "Analisar armazenamento": "Localiza arquivos grandes, duplicados e pastas vazias sem excluir dados.",
+    "Diagnosticar rede": "Verifica as interfaces, a rota padrão e a configuração de DNS sem alterar ajustes.",
+    "Gerar QR Code": "Cria uma imagem offline para copiar ou salvar como PNG.",
+})
