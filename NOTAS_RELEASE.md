@@ -1,6 +1,6 @@
-## WinOptimus 1.3.6
+## WinOptimus 1.3.7
 
-- Políticas do Windows: controle das atualizações automáticas, compartilhamento de downloads, limite de banda e horário ativo. Exibe as políticas locais, preserva valores anteriores para reversão e evita alterações em computadores gerenciados identificados.
-- Atualizações manuais e serviços essenciais permanecem disponíveis; desativar atualizações automáticas requer confirmação de segurança. Políticas externas podem prevalecer.
-- Cache da Store: limpeza conservadora dos arquivos de cache local, sem abrir ou redefinir a loja e sem excluir dados ou configurações do aplicativo.
-- Mantém as correções e o atualizador incremental das versões anteriores.
+- Configurações do mouse: acesso direto às propriedades nativas.
+- Privacidade do Windows e Office: políticas locais reversíveis de diagnóstico, Copilot integrado e Cortana legados; limites por edição e versão. Copilot moderno pode ser removido pelo painel de aplicativos opcionais.
+- Aplicativos nativos: seleção explícita de aplicativos opcionais instalados no perfil atual, sem remover dependências ou componentes essenciais. Dados locais dos aplicativos escolhidos podem ser perdidos.
+- Mantém as funcionalidades existentes e o atualizador incremental.

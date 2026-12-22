@@ -101,6 +101,9 @@ Cancelar desligamento|Cancel shutdown|Cancelar apagado|Annuler l’arrêt|Herunt
 Instalador DirectX|DirectX installer|Instalador DirectX|Installation DirectX|DirectX-Installation
 Painel de Controle|Control panel|Panel de control|Panneau de configuration|Systemsteuerung
 Propriedades do sistema|System properties|Propiedades del sistema|Propriétés système|Systemeigenschaften
+Configurações do mouse|Mouse settings|Configuración del ratón|Paramètres de la souris|Mauseinstellungen
+Privacidade do Windows e Office|Windows and Office privacy|Privacidad de Windows y Office|Confidentialité Windows et Office|Windows- und Office-Datenschutz
+Aplicativos nativos|Built-in apps|Aplicaciones nativas|Applications intégrées|Integrierte Apps
 Som|Sound|Sonido|Son|Sound
 Políticas de grupo|Windows policies|Directivas de Windows|Stratégies Windows|Windows-Richtlinien
 Políticas do Windows|Windows policies|Directivas de Windows|Stratégies Windows|Windows-Richtlinien

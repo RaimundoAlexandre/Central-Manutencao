@@ -69,8 +69,8 @@ SECOES = {
     4: [("Informações e conexões", ("Informações de rede", "Adaptadores de rede", "Estatísticas", "Conexões ativas", "Consultar senhas Wi-Fi")),
         ("Diagnóstico e ajustes", ("Diagnosticar rede", "Ping", "Rastrear rota", "Limpar cache DNS", "Propriedades avançadas"))],
     5: [("Instalação e atualizações", ("Instalar com WinGet", "Atualizar com WinGet", "Programas instalados")),
-        ("Aplicativos e desinstalação", ("Detalhes dos aplicativos", "Desinstalar programas", "Desinstalar com WinGet", "Revisar resíduos de aplicativos"))],
-    6: [("Administração do Windows", ("Gerenciador de tarefas", "Dispositivos", "Gerenciar discos", "Recursos", "Serviços", "Agendador", "Windows Update", "Recursos opcionais", "Painel de Controle", "Propriedades do sistema", "Som", "Políticas de grupo")),
+        ("Aplicativos e desinstalação", ("Detalhes dos aplicativos", "Desinstalar programas", "Desinstalar com WinGet", "Revisar resíduos de aplicativos", "Aplicativos nativos"))],
+    6: [("Administração do Windows", ("Gerenciador de tarefas", "Dispositivos", "Gerenciar discos", "Recursos", "Serviços", "Agendador", "Windows Update", "Recursos opcionais", "Painel de Controle", "Propriedades do sistema", "Som", "Configurações do mouse", "Políticas de grupo", "Privacidade do Windows e Office")),
         ("Drivers e desligamento", ("3DP Chip", "Instalador DirectX", "Agendar desligamento", "Cancelar desligamento")),
         ("Utilitários", ("Gerar QR Code", "Vídeos e áudios", "Navegação privada com Tor", "Recuperar arquivos apagados"))],
 }
@@ -674,6 +674,15 @@ class Window(QWidget):
             self.status.setText("Aguarde o fim de " + self.pending[0])
             self.progress.show()
             self.progress.raise_()
+            return
+        if cmd in ("privacidade_windows", "apps_nativos"):
+            if cmd == "privacidade_windows":
+                from privacidade_windows import TelaPrivacidade as Tela
+            else:
+                from apps_nativos import TelaAppsNativos as Tela
+            dlg = Tela(self)
+            dlg.exec()
+            dlg.deleteLater()
             return
         if cmd == "politicas":
             from politicas import TelaPoliticas

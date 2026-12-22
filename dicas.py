@@ -91,3 +91,9 @@ DICAS.update({
     "Navegação privada com Tor": "Abre o Tor Browser localizado no computador pelo desktop; não altera a rede do sistema.",
     "Recuperar arquivos apagados": "Configure o Windows File Recovery oficial da Microsoft, quando instalado.",
 })
+
+DICAS.update({
+    "Configurações do mouse": "Abre as propriedades do mouse do Windows.",
+    "Privacidade do Windows e Office": "Controla políticas de diagnóstico e assistentes legados, com reversão.",
+    "Aplicativos nativos": "Remove aplicativos opcionais da conta atual, preservando componentes essenciais.",
+})

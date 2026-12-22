@@ -276,6 +276,8 @@ GROUPS[3].update({"Avaliar desempenho do computador": "winsat", "Reparar barra d
 GROUPS[4]["Consultar senhas Wi-Fi"] = "wifi"
 GROUPS[5].update({"Detalhes dos aplicativos": "programas", "Desinstalar com WinGet": "uninstall", "Revisar resíduos de aplicativos": "residuos"})
 GROUPS[6].update({"Vídeos e áudios": "midia", "Navegação privada com Tor": "tor", "Recuperar arquivos apagados": "winfr"})
+GROUPS[6].update({"Configurações do mouse": "main.cpl", "Privacidade do Windows e Office": "privacidade_windows"})
+GROUPS[5]["Aplicativos nativos"] = "apps_nativos"
 ACTIONS = {k: v for g in GROUPS.values() for k, v in g.items()}
 GROUPS[5].pop("Buscar pacote")
 DATA = ROOT / "Dados"

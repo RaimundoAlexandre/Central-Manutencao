@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QTimer, Qt
 from central import ACTIONS, STYLE, Window
 from desempenho import interpretar, TelaDesempenho
 from hardware import formatar, adaptadores_dxgi
@@ -91,3 +91,40 @@ with tempfile.TemporaryDirectory() as tmp, patch.object(limpeza,"perfil",return_
     with patch.object(limpeza,"remover_windows",side_effect=lambda item: item.caminho.unlink() is None):
         state,message=limpeza.cache_store()
         assert state=="Concluído" and not sample.exists() and personal.exists()
+
+# Etapa 1: políticas simuladas e lista de segurança, sem alterar o sistema.
+import apps_nativos as natives
+import privacidade_windows as privacy
+assert ACTIONS["Configurações do mouse"]=="main.cpl"
+assert ACTIONS["Aplicativos nativos"]=="apps_nativos"
+assert ACTIONS["Privacidade do Windows e Office"]=="privacidade_windows"
+sample={"Name":"Microsoft.BingWeather","PackageFullName":"Microsoft.BingWeather_1.0.0.0_x64__8wekyb3d8bbwe",
+        "NonRemovable":False,"IsFramework":False,"IsResourcePackage":False}
+protected={**sample,"Name":"Microsoft.WindowsStore","PackageFullName":"Microsoft.WindowsStore_1.0.0.0_x64__8wekyb3d8bbwe"}
+assert list(natives.elegiveis([sample,protected,{**sample,"NonRemovable":True}]))==[sample["PackageFullName"]]
+assert not natives.elegiveis([{**sample,"IsFramework":True},{**sample,"PackageFullName":"bad';command"}])
+with patch.object(natives,"listar",return_value=natives.elegiveis([sample])), patch.object(natives,"ps") as command:
+    try:natives.remover([protected["PackageFullName"]])
+    except ValueError:pass
+    else:raise AssertionError("Pacote protegido aceito")
+    command.assert_not_called()
+ctx=("S-1-5-21-123",False,22631)
+assert 0 not in privacy.opcoes("windows",ctx) and 0 in privacy.opcoes("windows",(ctx[0],True,22631))
+with tempfile.TemporaryDirectory() as tmp, patch.object(privacy,"DATA",Path(tmp)), patch.object(privacy,"contexto",return_value=ctx):
+    values={k:None for k in privacy.FIELDS}
+    with patch.object(privacy,"ler",side_effect=values.__getitem__),patch.object(privacy,"gravar",side_effect=lambda k,v:values.__setitem__(k,v)):
+        privacy.alterar("office",3)
+        assert values["office"]==3 and privacy.anterior("office",ctx)["original"] is None
+        privacy.alterar("office",1)
+        privacy.alterar("office",None,True)
+        assert values["office"] is None and privacy.anterior("office",ctx) is None
+        try:privacy.alterar("windows",0)
+        except ValueError:pass
+        else:raise AssertionError("Telemetria zero aceita no Pro")
+        dlg=privacy.TelaPrivacidade(w);dlg.resultado(privacy.consultar());dlg.close()
+dlg=natives.TelaAppsNativos(w);dlg.resultado(natives.elegiveis([sample,protected]))
+assert dlg.lista.count()==1 and not dlg.remove.isEnabled()
+dlg.lista.item(0).setCheckState(Qt.Checked)
+assert dlg.remove.isEnabled()
+dlg.close()
+print("Etapa 1: escopo, proteção de pacotes, reversão e interface verificados.")
