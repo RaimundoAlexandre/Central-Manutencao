@@ -4,10 +4,15 @@ from ctypes import wintypes as w
 import os, sqlite3, stat, time, hashlib
 from pathlib import Path
 from contextlib import closing
+import ntfs_indice as ntfs
+from threading import RLock
 
 LIMIT=1000
 SCHEMA=2
 INTERVAL=900
+JOURNAL_INTERVAL=60
+# Consultas da prévia e a promoção do índice precisam coordenar handles no Windows.
+_PREVIEW_LOCK=RLock()
 
 def volumes():
     kernel=c.WinDLL("kernel32",use_last_error=True)
@@ -48,6 +53,60 @@ def estado(path):
     except sqlite3.Error:
         return None
 
+def _checkpoint(root):
+    try:
+        with ntfs.volume(root) as v:return v.checkpoint()
+    except (OSError,ntfs.Unsupported):
+        return None
+
+def _save_checkpoint(db,checkpoint):
+    db.execute("CREATE TABLE IF NOT EXISTS usn_state(journal TEXT NOT NULL, next_usn INTEGER NOT NULL)")
+    db.execute("DELETE FROM usn_state")
+    if checkpoint:
+        db.execute("INSERT INTO usn_state VALUES(?,?)",(str(checkpoint.journal),checkpoint.next))
+
+def _load_checkpoint(db):
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='usn_state'").fetchone():return None
+    r=db.execute("SELECT journal,next_usn FROM usn_state").fetchone()
+    if r is None:return None
+    return ntfs.Checkpoint(int(r[0]),0,r[1],0)
+
+def intervalo(path):
+    try:
+        with closing(_connect_read(path)) as db:
+            return JOURNAL_INTERVAL if _load_checkpoint(db) else INTERVAL
+    except (OSError,sqlite3.Error,ValueError):return INTERVAL
+
+def _journal_refresh(root,dest,stop,valid,notice):
+    """Aplica somente mudanças seguras, sem modificar a imagem anterior até commit."""
+    with closing(sqlite3.connect(dest,timeout=10)) as db:
+        previous=_load_checkpoint(db)
+        if previous is None:raise ntfs.Unsupported("Índice ainda não possui ponto USN")
+        with ntfs.volume(root) as v:
+            checkpoint,changes=v.changes(previous,stop)
+            # Limita número de caminhos tocados e revalida o volume antes de gravar.
+            touched=ntfs.updates(v,changes,stop)
+            if stop.is_set():raise InterruptedError()
+            if not valid():raise RuntimeError("A unidade mudou durante a atualização.")
+            notice(f"Diário NTFS: {len(touched):,} caminhos alterados")
+            with db:
+                total,skipped=db.execute("SELECT total,skipped FROM meta").fetchone()
+                for path,row in touched:
+                    if stop.is_set():raise InterruptedError()
+                    if row is None:
+                        total-=db.execute("DELETE FROM entries WHERE path=?",(path,)).rowcount
+                    else:
+                        if db.execute("SELECT 1 FROM entries WHERE path=?",(path,)).fetchone() is None:total+=1
+                        db.execute("""INSERT INTO entries(name,path,folded,ext,size,modified)
+                            VALUES(?,?,?,?,?,?) ON CONFLICT(path) DO UPDATE SET name=excluded.name,
+                            folded=excluded.folded, ext=excluded.ext, size=excluded.size, modified=excluded.modified""",row)
+                if not valid():raise RuntimeError("A unidade mudou durante a atualização.")
+                if stop.is_set():raise InterruptedError()
+                db.execute("UPDATE meta SET created=?,total=?",(time.time(),total))
+                _save_checkpoint(db,checkpoint)
+            return total,skipped
+
+
 def _schema(db):
     db.executescript("""
     CREATE TABLE entries(id INTEGER PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL UNIQUE,
@@ -67,7 +126,7 @@ def _schema(db):
     PRAGMA user_version=2;
     """)
 
-def _scan(root,db,table,stop,progress):
+def _scan(root,db,table,stop,progress,snapshot=None):
     root=Path(root);stack=[root];batch=[];count=skipped=0
     insert=f"INSERT INTO {table}(name,path,folded,ext,size,modified) VALUES(?,?,?,?,?,?)"
     while stack:
@@ -86,6 +145,7 @@ def _scan(root,db,table,stop,progress):
                             batch.append((entry.name,entry.path,entry.name.casefold(),Path(entry.name).suffix.casefold(),info.st_size,info.st_mtime));count+=1
                             if len(batch)>=4096:
                                 db.executemany(insert,batch);batch.clear();progress(count)
+                                if snapshot and count%16384==0:snapshot(count,skipped)
                     except OSError:skipped+=1
         except OSError:
             if folder==root:raise
@@ -93,7 +153,7 @@ def _scan(root,db,table,stop,progress):
     if batch:db.executemany(insert,batch)
     return count,skipped
 
-def _refresh(root,dest,stop,progress,valid):
+def _refresh(root,dest,stop,progress,valid,checkpoint=None):
     """Varre metadados em tabela temporária; modifica apenas registros alterados.
     Leitores continuam consultando a versão anterior até o commit."""
     with closing(sqlite3.connect(dest,timeout=10)) as db:
@@ -118,24 +178,43 @@ def _refresh(root,dest,stop,progress,valid):
                 if not valid():raise RuntimeError("A unidade mudou durante a indexação.")
                 db.execute("DELETE FROM meta")
                 db.execute("INSERT INTO meta VALUES(?,?,?)",(time.time(),*result))
+                _save_checkpoint(db,checkpoint)
         except (sqlite3.OperationalError,InterruptedError):
             if stop.is_set():return None
             raise
         finally:db.set_progress_handler(None,0)
         return result
 
-def montar(root,dest,stop,progress=lambda n:None,valid=lambda:True):
+def montar(root,dest,stop,progress=lambda n:None,valid=lambda:True,*,auto=False,notice=lambda s:None):
     """Cria uma vez, depois faz sincronização incremental transacional."""
     root=Path(root);dest=Path(dest);dest.parent.mkdir(parents=True,exist_ok=True)
     if stop.is_set():return None
-    if estado(dest) is not None:return _refresh(root,dest,stop,progress,valid)
+    previous=estado(dest)
+    if previous is not None:
+        try:
+            return _journal_refresh(root,dest,stop,valid,notice)
+        except InterruptedError:return None
+        except (OSError,ntfs.Unsupported,ValueError):
+            # Se o diário não garante equivalência, não afirmar um índice atualizado.
+            if auto and time.time()-previous[0]<INTERVAL:
+                notice("USN indisponível ou alteração estrutural; reconciliação completa será feita no próximo intervalo.")
+                return None
+            notice("Reconciliação convencional de arquivos")
+            return _refresh(root,dest,stop,progress,valid,_checkpoint(root))
     tmp=dest.with_suffix(".building")
-    tmp.unlink(missing_ok=True)
+    with _PREVIEW_LOCK:
+        for p in (tmp,Path(str(tmp)+"-wal"),Path(str(tmp)+"-shm"),Path(str(tmp)+"-journal")):p.unlink(missing_ok=True)
     db=sqlite3.connect(tmp)
     try:
+        checkpoint=_checkpoint(root)
+        db.execute("PRAGMA journal_mode=WAL")
         _schema(db)
         db.execute("DROP TRIGGER entries_ai")
-        result=_scan(root,db,"entries",stop,progress)
+        def snapshot(n,skipped):
+            db.execute("DELETE FROM meta")
+            db.execute("INSERT INTO meta VALUES(?,?,?)",(time.time(),n,skipped))
+            db.commit()
+        result=_scan(root,db,"entries",stop,progress,snapshot)
         if result is None or stop.is_set():return None
         progress(result[0])
         db.set_progress_handler(lambda:1 if stop.is_set() else 0,10000)
@@ -147,17 +226,24 @@ def montar(root,dest,stop,progress=lambda n:None,valid=lambda:True):
         finally:db.set_progress_handler(None,0)
         db.execute("""CREATE TRIGGER entries_ai AFTER INSERT ON entries BEGIN
           INSERT INTO files(rowid,folded) VALUES(new.id,new.folded); END""")
+        db.execute("DELETE FROM meta")
         db.execute("INSERT INTO meta VALUES (?,?,?)",(time.time(),*result))
-        db.commit();db.execute("PRAGMA journal_mode=WAL");db.close();db=None
-        if stop.is_set():return None
-        if not valid():raise RuntimeError("A unidade mudou durante a indexação.")
-        tmp.replace(dest)
+        _save_checkpoint(db,checkpoint)
+        db.commit()
+        # Nenhum leitor parcial pode manter o .building aberto na promoção.
+        with _PREVIEW_LOCK:
+            db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            db.close();db=None
+            if stop.is_set():return None
+            if not valid():raise RuntimeError("A unidade mudou durante a indexação.")
+            tmp.replace(dest)
         return result
     finally:
-        if db is not None:db.close()
-        tmp.unlink(missing_ok=True)
+        with _PREVIEW_LOCK:
+            if db is not None:db.close()
+            for p in (tmp,Path(str(tmp)+"-wal"),Path(str(tmp)+"-shm"),Path(str(tmp)+"-journal")):p.unlink(missing_ok=True)
 
-def consultar(databases,query,limit=LIMIT,*,extension="",min_size=None,max_size=None,since=None,details=False):
+def consultar(databases,query,limit=LIMIT,*,extension="",min_size=None,max_size=None,since=None,details=False,partial=False):
     query=query.strip().casefold()
     result=[];total=skips=0;dates=[]
     for path in databases:
@@ -166,12 +252,14 @@ def consultar(databases,query,limit=LIMIT,*,extension="",min_size=None,max_size=
             if db.execute("PRAGMA user_version").fetchone()[0]!=SCHEMA:continue
             # Mesma fotografia para contadores e linhas, mesmo com atualização concorrente.
             db.execute("BEGIN")
-            date,n,skipped=db.execute("SELECT created,total,skipped FROM meta").fetchone()
+            meta=db.execute("SELECT created,total,skipped FROM meta").fetchone()
+            if meta is None:continue
+            date,n,skipped=meta
             dates.append(date);total+=n;skips+=skipped
             remaining=limit+1-len(result)
             if remaining<=0 or not (query or extension or min_size is not None or max_size is not None or since is not None):continue
             clauses=[];params=[];source="entries"
-            if len(query)>=3:
+            if len(query)>=3 and not partial:
                 source="files JOIN entries ON entries.id=files.rowid"
                 clauses.append("files MATCH ?");params.append('"'+query.replace('"','""')+'"')
             elif query:
@@ -184,3 +272,13 @@ def consultar(databases,query,limit=LIMIT,*,extension="",min_size=None,max_size=
             rows=db.execute(f"SELECT {fields} FROM {source} WHERE "+" AND ".join(clauses)+" LIMIT ?",(*params,remaining))
             result.extend(rows.fetchall())
     return result[:limit],len(result)>limit,total,skips,min(dates) if dates else None
+
+def consultar_parcial(destinations,query,**filters):
+    """Lê snapshots confirmados de construção, sem usar o FTS ainda incompleto."""
+    with _PREVIEW_LOCK:
+        try:
+            return consultar([Path(d).with_suffix(".building") for d in destinations],query,
+                             details=True,partial=True,**filters)
+        except sqlite3.Error:
+            # Schema ainda sendo criado, índice promovido ou cancelado.
+            return [],False,0,0,None

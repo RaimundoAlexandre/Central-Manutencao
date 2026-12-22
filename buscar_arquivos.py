@@ -4,6 +4,7 @@ from pathlib import Path
 from threading import Event
 from sistema import SYS
 import indice_arquivos as index
+import ntfs_indice as ntfs
 from desempenho import Tarefa
 from visual import texto
 from idioma import tr
@@ -24,13 +25,14 @@ class TelaBusca(QDialog):
         super().__init__(parent);self.setWindowTitle(tr("Buscar arquivos"));self.resize(1024,576)
         self.job=None;self.update_job=None;self.kind="";self.stop=Event();self.pending=False;self.closing=False
         self.selected_volumes={};self.ready=False;self.first=True
+        self.preview_stop=Event();self.preview_key=None;self.preview_rows=[];self.preview_more=False;self.preview_used=False
         self.icons={};self.provider=QFileIconProvider()
         layout=QVBoxLayout(self);layout.addWidget(texto("Buscar arquivos","heading"))
         row=QHBoxLayout();layout.addLayout(row)
         self.scope=QComboBox();row.addWidget(self.scope)
         self.query=QLineEdit();self.query.setPlaceholderText("Nome completo ou parcial do arquivo…");row.addWidget(self.query,1)
         self.refresh=QPushButton(tr("Atualizar índice"));self.refresh.clicked.connect(lambda:self.indexar());row.addWidget(self.refresh)
-        self.cancel=QPushButton(tr("Cancelar"));self.cancel.clicked.connect(self.stop.set);self.cancel.hide();row.addWidget(self.cancel)
+        self.cancel=QPushButton(tr("Cancelar"));self.cancel.clicked.connect(self.cancelar_indexacao);self.cancel.hide();row.addWidget(self.cancel)
         filters=QHBoxLayout();layout.addLayout(filters)
         self.extension=QComboBox();self.extension.setEditable(True);self.extension.setInsertPolicy(QComboBox.NoInsert)
         self.extension.addItems(["Todas",".pdf",".docx",".xlsx",".txt",".jpg",".png",".mp4",".mp3",".zip",".exe"])
@@ -51,7 +53,7 @@ class TelaBusca(QDialog):
         self.table.itemSelectionChanged.connect(self.estado);layout.addWidget(self.table,1)
         self.notice=texto("Consultando unidades…","sub");layout.addWidget(self.notice)
         self.index_notice=texto("A indexação começa automaticamente e permanece em segundo plano enquanto esta janela estiver aberta.","sub")
-        layout.addWidget(self.index_notice);self.progresso.connect(self.index_notice.setText);self.unidade_pronta.connect(self.mudou)
+        layout.addWidget(self.index_notice);self.progresso.connect(self.index_notice.setText);self.unidade_pronta.connect(self.atualizar_resultados)
         row=QHBoxLayout();layout.addLayout(row)
         self.buttons={}
         for key,label in (("open","Abrir"),("folder","Mostrar na pasta"),("copy","Copiar arquivo(s)"),("path","Copiar caminho")):
@@ -59,10 +61,13 @@ class TelaBusca(QDialog):
         row.addStretch();self.close_button=QPushButton(tr("Fechar"));self.close_button.clicked.connect(self.reject);row.addWidget(self.close_button)
         self.timer=QTimer(self);self.timer.setSingleShot(True);self.timer.setInterval(200);self.timer.timeout.connect(self.buscar)
         self.auto_timer=QTimer(self);self.auto_timer.setInterval(60000);self.auto_timer.timeout.connect(lambda:self.indexar(auto=True))
+        self.preview_timer=QTimer(self);self.preview_timer.setInterval(2500);self.preview_timer.timeout.connect(self.atualizar_resultados)
         self.query.textChanged.connect(self.mudou);self.scope.currentIndexChanged.connect(self.mudou);self.scope.currentIndexChanged.connect(lambda *_:self.indexar(auto=True))
         self.extension.currentTextChanged.connect(self.mudou);self.size_filter.currentIndexChanged.connect(self.mudou);self.date_filter.currentIndexChanged.connect(self.mudou)
         self.query.setFocus()
         self.estado()
+    def cancelar_indexacao(self):
+        self.stop.set();self.preview_stop.set();self.preview_timer.stop();self.auto_timer.stop()
     def showEvent(self,event):
         super().showEvent(event)
         if self.first:self.first=False;self.carregar()
@@ -81,8 +86,16 @@ class TelaBusca(QDialog):
         self.cancel.setVisible(bool(self.update_job))
     def mudou(self,*_):
         if self.closing:return
+        self.preview_stop.set();self.preview_key=None;self.preview_rows=[];self.preview_more=False;self.preview_used=False
         self.table.setRowCount(0);self.pending=True
         if not self.job:self.timer.start()
+    def atualizar_resultados(self):
+        if self.closing or not self.ready:return
+        if self.job:return
+        if not self.query.text().strip() and not any(v is not None and v!="" for v in self.filtros().values()):return
+        self.pending=True
+        self.timer.start()
+
     def executar(self,fn,kind):
         self.kind=kind;self.job=Tarefa(fn,self);self.estado()
         self.job.resultado.connect(self.resultado);self.job.finished.connect(self.fim);self.job.start()
@@ -92,30 +105,33 @@ class TelaBusca(QDialog):
         if not roots:return
         self.indexed_scope=set(roots)
         self.stop.clear()
+        if not auto:self.auto_timer.start()
         def build():
             live=index.volumes();done=0
             for root,identity in roots.items():
                 if self.stop.is_set():break
                 if live.get(root)!=identity:raise RuntimeError("A unidade mudou. Feche e abra a busca novamente.")
                 dest=index.database(root,identity);previous=index.estado(dest)
-                if auto and previous is not None and time.time()-previous[0]<index.INTERVAL:continue
+                if auto and previous is not None and time.time()-previous[0]<index.intervalo(dest):continue
                 self.progresso.emit(f"{'Atualizando' if previous else 'Criando'} índice de {root}…")
-                result=index.montar(root,dest,self.stop,lambda n:self.progresso.emit(f"Verificando {root}: {n:,} arquivos"),lambda:index.volumes().get(root)==identity)
+                result=index.montar(root,dest,self.stop,lambda n:self.progresso.emit(f"Verificando {root}: {n:,} arquivos"),lambda:index.volumes().get(root)==identity,auto=auto,notice=self.progresso.emit)
                 if result is not None:
                     done+=1
                     self.unidade_pronta.emit()
             return done,self.stop.is_set()
         self.update_job=Tarefa(build,self)
         self.update_job.resultado.connect(self.index_result);self.update_job.finished.connect(self.index_fim)
-        self.estado();self.update_job.start()
+        self.estado();self.preview_timer.start();self.update_job.start()
     def index_result(self,result):
         if isinstance(result,Exception):self.index_notice.setText(str(result)[:450]);return
         done,stopped=result
         if stopped:self.index_notice.setText("Indexação cancelada. O índice anterior foi preservado.")
         elif done:self.index_notice.setText(f"Índice atualizado • {done} unidade(s). Atualização automática ativa nesta janela.")
-        if done and not self.closing:self.mudou()
+        if done and not self.closing:
+            self.preview_stop.set();self.pending=True
+            if not self.job:self.timer.start()
     def index_fim(self):
-        self.update_job.deleteLater();self.update_job=None;self.estado();self.finalizar()
+        self.update_job.deleteLater();self.update_job=None;self.preview_timer.stop();self.estado();self.finalizar()
         if not self.closing and not self.stop.is_set() and set(self.roots()) != self.indexed_scope:self.indexar(auto=True)
     def filtros(self):
         ext=self.extension.currentText().strip().casefold()
@@ -128,13 +144,41 @@ class TelaBusca(QDialog):
         if self.job or not self.ready or self.closing:return
         roots=self.roots();query=self.query.text();filters=self.filtros()
         self.pending=False
+        # O filtro de data usa relógio móvel. A chave de prévia é estável por consulta.
+        stable_key=(tuple(roots.items()),query,filters["extension"],filters["min_size"],filters["max_size"],self.date_filter.currentData())
+        new_preview=self.preview_key!=stable_key
+        if new_preview:
+            self.preview_key=stable_key;self.preview_rows=[];self.preview_more=False;self.preview_used=False
+        cancel=Event();self.preview_stop=cancel
+        use_mft=not self.preview_used and bool(self.update_job)
+        old_preview=list(self.preview_rows);old_more=self.preview_more
         def run():
             live=index.volumes()
             if any(live.get(k)!=v for k,v in roots.items()):raise RuntimeError("Uma unidade foi desconectada ou trocada. Reabra a busca.")
             paths=self.paths(roots);started=time.perf_counter()
-            result=index.consultar(paths,query,details=True,**filters)
+            missing=[root for root,dest in zip(roots,paths) if index.estado(dest) is None]
+            result=index.consultar([dest for root,dest in zip(roots,paths) if root not in missing],query,details=True,**filters)
             elapsed=time.perf_counter()-started
-            return result,sum(index.estado(p) is not None for p in paths),len(paths),elapsed
+            cached=len(paths)-len(missing)
+            interim,interim_more,interim_total,_,_=index.consultar_parcial([index.database(r,roots[r]) for r in missing],query,**filters)
+            preview_rows=old_preview;preview_more=old_more;mft_attempted=False
+            if missing and use_mft and len(query.strip())>=3 and not interim and not cancel.is_set():
+                preview_rows=[];preview_more=False;mft_attempted=True
+                for root in missing:
+                    if cancel.is_set():break
+                    try:
+                        rows,more,used=ntfs.preview(root,query,filters,cancel,max(1,index.LIMIT-len(preview_rows)))
+                        preview_rows.extend(rows);preview_more|=more
+                    except (OSError,ntfs.Unsupported):continue
+                    if len(preview_rows)>=index.LIMIT:break
+            # Somente raízes ainda sem índice completo podem usar prévias antigas.
+            preview_rows=[r for r in preview_rows if Path(r[1]).anchor in missing]
+            full,more,total,skipped,date=result
+            unique={r[1]:r for r in full}
+            for row in (*interim,*preview_rows):unique.setdefault(row[1],row)
+            combined=list(unique.values())
+            return ((combined[:index.LIMIT],more or interim_more or preview_more or len(combined)>index.LIMIT,total+interim_total,skipped,date),
+                    cached,len(paths),elapsed,stable_key,preview_rows,preview_more,mft_attempted,bool(missing))
         self.executar(run,"search")
     def icone(self,name,path):
         ext=Path(name).suffix.casefold()
@@ -164,6 +208,12 @@ class TelaBusca(QDialog):
         elif self.kind=="search" and not self.pending:
             # Compatibilidade com as prévias/testes anteriores.
             (rows,more,total,skipped,date),cached,scopes,*timing=result
+            if len(timing)>=6:
+                _,key,preview_rows,preview_more,attempted,partial=timing
+                if key==self.preview_key:
+                    self.preview_rows=preview_rows;self.preview_more=preview_more
+                    self.preview_used|=attempted
+            else:partial=cached<scopes
             self.table.setUpdatesEnabled(False);self.table.blockSignals(True)
             try:
                 self.table.setRowCount(len(rows))
@@ -176,7 +226,8 @@ class TelaBusca(QDialog):
                     folder=QTableWidgetItem(str(Path(path).parent));folder.setToolTip(path);self.table.setItem(i,3,folder)
             finally:self.table.blockSignals(False);self.table.setUpdatesEnabled(True)
             self.estado()
-            if not cached:self.notice.setText("Preparando o índice. Os resultados serão exibidos após a primeira indexação.")
+            if partial or date is None:
+                self.notice.setText(f"{len(rows)}{'+' if more else ''} resultado(s) provisório(s) • {total:,} arquivos indexados • {cached}/{scopes} unidades completas. Aguarde ou atualize o índice para completar a pesquisa.")
             else:
                 stamp=time.strftime("%d/%m/%Y %H:%M",time.localtime(date))
                 elapsed=f" • {timing[0]:.3f} s".replace(".",",") if timing else ""
@@ -204,18 +255,21 @@ class TelaBusca(QDialog):
         try:
             live=index.volumes()
             if any(live.get(p.anchor)!=self.selected_volumes.get(p.anchor) or p.anchor not in live for p in paths):raise OSError("A unidade mudou. Reabra a busca.")
-            if any(not p.is_file() for p in paths):raise FileNotFoundError("Arquivo movido ou excluído. Atualize o índice.")
+            for p in paths:
+                row,_=ntfs.row_for(p)
+                if row is None or not ntfs.safe_parent(p.anchor,p.parent,{}):
+                    raise FileNotFoundError("Arquivo movido, redirecionado ou excluído. Atualize o índice.")
             if key=="copy":
                 mime=QMimeData();mime.setUrls([QUrl.fromLocalFile(str(p)) for p in paths])
                 QApplication.clipboard().setMimeData(mime);self.notice.setText(f"{len(paths)} arquivo(s) copiado(s). Cole no Explorador de Arquivos.")
             elif key=="path":QApplication.clipboard().setText(str(paths[0]));self.notice.setText("Caminho copiado.")
             elif key=="folder":subprocess.Popen([str(SYS.parent/"explorer.exe"),"/select,",str(paths[0])])
             elif key=="open":subprocess.Popen([str(SYS.parent/"explorer.exe"),str(paths[0])])
-        except OSError as exc:self.notice.setText(str(exc))
+        except (OSError,ntfs.Unsupported) as exc:self.notice.setText(str(exc))
     def reject(self):
-        self.closing=True;self.auto_timer.stop();self.timer.stop();self.stop.set()
+        self.closing=True;self.auto_timer.stop();self.timer.stop();self.preview_timer.stop();self.preview_stop.set();self.stop.set()
         if self.job or self.update_job:self.notice.setText("Encerrando consulta…")
         self.estado();self.finalizar()
     def closeEvent(self,event):
         if self.job or self.update_job:event.ignore();self.reject()
-        else:self.auto_timer.stop();self.timer.stop();super().closeEvent(event)
+        else:self.auto_timer.stop();self.timer.stop();self.preview_timer.stop();self.preview_stop.set();super().closeEvent(event)

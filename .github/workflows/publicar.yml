@@ -90,6 +90,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Falha nas novidades da versão' }
           .\.buildenv\Scripts\python.exe testar_manutencao_unificada.py
           if ($LASTEXITCODE -ne 0) { throw 'Falha na manutenção unificada' }
+          $env:WINOPTIMUS_TEST_NTFS_NATIVE = '1'
+          .\.buildenv\Scripts\python.exe testar_ntfs.py
+          if ($LASTEXITCODE -ne 0) { throw 'Falha no índice de arquivos NTFS' }
       - name: Verificar protocolo incremental
         if: steps.versao.outputs.existing == 'false'
         shell: pwsh
