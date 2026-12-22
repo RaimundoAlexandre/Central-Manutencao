@@ -291,8 +291,8 @@ with patch("sistema.package") as pacote:
         raise AssertionError("ID inválido aceito")
     pacote.assert_not_called()
 
-with tempfile.TemporaryDirectory() as tmp, patch.object(w, "confirm", return_value=True), patch.object(
-    w, "showtext"
+with tempfile.TemporaryDirectory() as tmp, patch.object(w, "confirm", return_value=True), patch(
+    "visual.resultado"
 ) as mostrar:
     central.DATA = Path(tmp)
     w.logfile = central.DATA / "historico.jsonl"
@@ -317,7 +317,7 @@ with tempfile.TemporaryDirectory() as tmp, patch.object(w, "confirm", return_val
             central.time.sleep(.005)
         assert not w.jobs and not w.busy
         pacote.assert_called_once_with("install", "A.Um")
-        assert "detalhe privado simulado" in mostrar.call_args.args[1]
+        assert "detalhe privado simulado" in mostrar.call_args.args[4]
         historico = w.logfile.read_text(encoding="utf8")
         assert "Interrompido" in historico and "B.Dois" in historico
         assert "detalhe privado simulado" not in historico

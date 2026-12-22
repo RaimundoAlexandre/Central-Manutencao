@@ -1119,7 +1119,7 @@ class Window(QWidget):
         if mode == "fila":
             estado, texto = r
             resumo = texto.split("\n\n", 1)[0]
-            self.complete(name, (estado, resumo), detalhes=texto)
+            self.complete(name, (estado, resumo), detalhes=texto, registrar_detalhes=False)
             if name == "Desinstalar com WinGet" and self.confirm("Analisar os resíduos dos aplicativos desinstalados?"):
                 self.dispatch(name, "residuos", residuos.analisar_detalhado)
             return
@@ -1351,9 +1351,9 @@ class Window(QWidget):
             cartoes.append((titulos.get(k,k), info))
         self.mostrar_cartoes("Hardware", cartoes)
 
-    def complete(self, name, result, detalhes=None):
+    def complete(self, name, result, detalhes=None, registrar_detalhes=True):
         state, msg = ("Erro", str(result)) if isinstance(result, Exception) else result
-        row = [time.strftime("%d/%m/%Y %H:%M:%S"), name, state, (msg + ("\n\n"+str(detalhes) if detalhes else ""))[:4000] or state]
+        row = [time.strftime("%d/%m/%Y %H:%M:%S"), name, state, (msg + ("\n\n"+str(detalhes) if detalhes and registrar_detalhes else ""))[:4000] or state]
         self.row(row)
         self.status.setText(name + " • " + state)
         self.status.setStyleSheet("color:" + cor_estado(state))

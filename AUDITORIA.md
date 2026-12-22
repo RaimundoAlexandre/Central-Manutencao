@@ -15,3 +15,11 @@ Escopo: revisão estática dos fluxos de manutenção, dados, atualização, bus
 - Pendente: GUI/Qt no Windows, chamadas nativas NTFS, SMART/WinFR, medição de desempenho real, migração de binários desde 1.3.4 e testes manuais dos fluxos administrativos. Nenhuma operação administrativa real foi executada nesta auditoria.
 - O protocolo de manifesto permanece 1; versões já distribuídas usam seu próprio atualizador durante a primeira migração. As novas proteções do atualizador passam a valer quando a nova versão está instalada.
 - O aplicativo portátil continua executando elevado e depende da integridade de sua pasta e das ferramentas escolhidas. Confirmação de origem e SHA-256 não equivalem a assinatura de código; não houve auditoria de vulnerabilidades de versões das dependências nem implantação de assinatura Authenticode. São pontos de segurança para uma etapa posterior, sem alterar a localização portátil ou o modelo de distribuição nesta revisão.
+
+
+## Continuação — verificação da compatibilidade e dependências
+- Código original da tag v1.3.4 conferido pelos IDs dos blobs Git. Teste local executou o atualizador original contra manifesto novo, comprovou download seletivo, integridade e preservação de Dados/Ferramentas; também recusou digest divergente. A ativação binária real continua sujeita à validação Windows.
+- Dependências mínimas elevadas a PyInstaller 6.22.1 e PySide6-Essentials 6.12.1, contemplando correções publicadas pelos mantenedores. O formato onedir é preservado. Referências: https://github.com/pyinstaller/pyinstaller/security/advisories/GHSA-9fxf-4qw3-ghmr e https://www.qt.io/blog/security-advisory-cve-2026-131915-qt (também CVE-2026-95611).
+- Auditoria automatizada pelo pip-audit, no ambiente exato usado para compilar, sem empacotar o auditor no programa. A publicação deve falhar caso a auditoria falhe. Isso não substitui auditoria de bibliotecas nativas.
+- Benchmark sintético local (Linux; 5.000 arquivos): indexação 0,043 s; consulta mediana 0,697 ms; P95 0,824 ms. Não representa velocidade em disco real ou MFT/USN no Windows.
+- Assinatura Authenticode adiada por decisão do proprietário; não há certificado disponível.
