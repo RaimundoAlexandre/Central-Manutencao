@@ -23,3 +23,5 @@ Escopo: revisão estática dos fluxos de manutenção, dados, atualização, bus
 - Auditoria automatizada pelo pip-audit, no ambiente exato usado para compilar, sem empacotar o auditor no programa. A publicação deve falhar caso a auditoria falhe. Isso não substitui auditoria de bibliotecas nativas.
 - Benchmark sintético local (Linux; 5.000 arquivos): indexação 0,043 s; consulta mediana 0,697 ms; P95 0,824 ms. Não representa velocidade em disco real ou MFT/USN no Windows.
 - Assinatura Authenticode adiada por decisão do proprietário; não há certificado disponível.
+
+- Qt 6.12 é a última série com suporte oficial ao Windows 10 (1809 ou posterior). A dependência foi limitada a essa série para não subir automaticamente a uma versão que abandone o Windows 10: https://doc.qt.io/qt-6.12/windows.html
