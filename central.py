@@ -676,7 +676,8 @@ class Window(QWidget):
             self.progress.raise_()
             return
         if cmd == "registro":
-            self.dispatch(name, "registro", registro.analisar)
+            if self.iniciar_registro(name):
+                self.dispatch(name, "registro", registro.analisar)
             return
         if cmd == "winsat":
             dlg = TelaDesempenho(self)
@@ -1088,11 +1089,28 @@ class Window(QWidget):
             return
         self.complete(name, r)
 
+    def iniciar_registro(self, nome):
+        dlg = QDialog(self)
+        dlg.setWindowTitle(tr(nome))
+        layout = QVBoxLayout(dlg)
+        layout.addWidget(label("Analisar registro do Windows", "heading"))
+        info = label("Verifica referências de aplicativos, inicialização e desinstaladores. Nenhuma referência será removida sem sua confirmação.", "sub")
+        info.setWordWrap(True); layout.addWidget(info)
+        footer = QHBoxLayout(); footer.addStretch()
+        footer.addWidget(button("Fechar", dlg.reject))
+        footer.addWidget(button("Iniciar análise", dlg.accept, style="blue"))
+        layout.addLayout(footer)
+        dlg.resize(460, dlg.sizeHint().height())
+        iniciar = dlg.exec() == QDialog.Accepted
+        dlg.deleteLater()
+        return iniciar
+
     def resumo_registro(self, nome, invalidas, total, falhas):
         dlg = QDialog(self)
         dlg.setWindowTitle(tr(nome))
         layout = QVBoxLayout(dlg)
         layout.addWidget(label("Resultado da análise do registro", "heading"))
+        layout.addWidget(label("Análise concluída em " + datetime.datetime.now().strftime("%d/%m/%Y às %H:%M:%S"), "sub"))
         if falhas:
             state, mensagem = "warning", "Análise parcial: algumas referências não puderam ser lidas."
         elif invalidas:

@@ -58,6 +58,8 @@ Pasta Prefetch|Prefetch folder|Carpeta Prefetch|Dossier Prefetch|Prefetch-Ordner
 Analisar armazenamento|Analyze storage|Analizar almacenamiento|Analyser le stockage|Speicher analysieren
 Limpeza seletiva|Selective cleanup|Limpieza selectiva|Nettoyage sélectif|Selektive Bereinigung
 Corrigir referências do registro|Fix registry references|Corregir registro|Corriger le registre|Registry-Einträge korrigieren
+Iniciar análise|Start scan|Iniciar análisis|Lancer l’analyse|Analyse starten
+Analisar registro do Windows|Scan Windows registry|Analizar registro de Windows|Analyser le registre Windows|Windows-Registrierung analysieren
 Otimizar discos|Optimize disks|Optimizar discos|Optimiser les disques|Datenträger optimieren
 Inicialização|Startup apps|Inicio automático|Démarrage|Autostart
 Planos de energia|Power plans|Planes de energía|Modes d’alimentation|Energiesparpläne

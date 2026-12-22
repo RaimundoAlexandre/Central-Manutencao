@@ -3,7 +3,7 @@ import datetime as dt
 import json
 import math
 import xml.etree.ElementTree as ET
-from sistema import SYS, DATA, run
+from sistema import SYS, DATA, run, read_json
 from PySide6.QtCore import QThread, Signal, Qt
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QGridLayout,
     QFrame, QPushButton, QProgressBar, QComboBox)
@@ -18,13 +18,16 @@ METRICAS = {"CPUMetrics/CompressionMetric": ("CpuScore", "Compressão"),
 
 def numero(valor):
     try:
-        n = float(valor)
+        n = float(valor.replace(",", ".") if isinstance(valor, str) else valor)
         return n if math.isfinite(n) and n > 0 else None
     except (TypeError, ValueError):
         return None
 
 def interpretar(path):
     root = ET.parse(path).getroot()
+    # Algumas versões do Windows incluem namespace no relatório.
+    for node in root.iter():
+        node.tag = node.tag.rsplit("}", 1)[-1]
     if root.find("IsFormal") is None:
         raise ValueError("O resultado não é uma avaliação completa.")
     scores = {k: numero(root.findtext("WinSPR/" + k))
@@ -36,7 +39,7 @@ def interpretar(path):
     for key, (component, label) in METRICAS.items():
         node = root.find("Metrics/" + key)
         if node is not None and numero(node.text) and node.get("units"):
-            metrics[component] = f"{label}: {float(node.text):,.1f} {node.get('units')}"
+            metrics[component] = f"{label}: {numero(node.text):,.1f} {node.get('units')}"
     return {"data": dt.datetime.fromtimestamp(path.stat().st_mtime).isoformat(timespec="seconds"),
             "scores": scores, "metrics": metrics}
 
@@ -48,27 +51,91 @@ def historico():
     except (ValueError, OSError, TypeError):
         return []
 
-def avaliar():
-    exe = SYS / "winsat.exe"
-    if not exe.is_file():
-        raise RuntimeError("WinSAT indisponível nesta edição do Windows.")
-    store = SYS.parent / "Performance/WinSAT/DataStore"
-    def arquivos():
-        return {p: (p.stat().st_mtime_ns, p.stat().st_size)
-                for p in store.glob("*Formal.Assessment*.WinSAT.xml") if p.is_file()}
-    before = arquivos()
-    run([exe, "formal", "-restart", "clean"], timeout=900)
-    candidates = sorted((p for p, signature in arquivos().items() if before.get(p) != signature),
-                        key=lambda p:p.stat().st_mtime_ns, reverse=True)
-    row = None
-    for p in candidates:
+def consultar_cim():
+    """Pontuações da última avaliação válida, sem inventar data ou métricas."""
+    raw = read_json("""
+        Get-CimInstance -ClassName Win32_WinSAT -Filter "TimeTaken='MostRecentAssessment'" |
+        Select-Object -First 1 WinSATAssessmentState, WinSPRLevel, CPUScore, MemoryScore, GraphicsScore, DiskScore |
+        ConvertTo-Json -Compress
+    """)
+    if not isinstance(raw, dict) or raw.get("WinSATAssessmentState") != 1:
+        raise ValueError("O Windows não possui uma avaliação válida para o hardware atual.")
+    names = {"SystemScore": "WinSPRLevel", "CpuScore": "CPUScore",
+             "MemoryScore": "MemoryScore", "GraphicsScore": "GraphicsScore", "DiskScore": "DiskScore"}
+    scores = {key: numero(raw.get(name)) for key,name in names.items()}
+    scores = {k: round(v, 2) for k,v in scores.items() if v is not None and v <= 9.9}
+    if "SystemScore" not in scores:
+        raise ValueError("O Windows não informou o índice geral.")
+    return {"data": "Última avaliação do Windows", "scores": scores, "metrics": {},
+            "consulta": True, "aviso": "Última avaliação válida do Windows • data da execução não informada."}
+
+def consultar():
+    """Usa CIM para validar as notas; XML acrescenta métricas quando coincidem."""
+    row = consultar_cim()
+    reports = arquivos()
+    for path in sorted(reports, key=lambda p: reports[p][0], reverse=True)[:20]:
         try:
-            row = interpretar(p)
-            break
+            xml = interpretar(path)
         except (ET.ParseError, ValueError, OSError):
             continue
+        if xml["scores"] and all(abs(xml["scores"].get(k, -1) - v) < 0.015
+                                 for k,v in row["scores"].items()):
+            row["metrics"] = xml["metrics"]
+            row["data"] = xml["data"]
+            row["aviso"] = "Última avaliação válida do Windows • métricas de relatório com notas correspondentes."
+            break
+    return row
+
+def arquivos():
+    store = SYS.parent / "Performance/WinSAT/DataStore"
+    result = {}
+    try:
+        for path in store.glob("*Formal.Assessment*.WinSAT.xml"):
+            try:
+                stat = path.stat()
+                result[path] = (stat.st_mtime_ns, stat.st_size)
+            except OSError:
+                pass
+    except OSError:
+        pass
+    return result
+
+def avaliar():
+    # Não elimina o último resultado válido da interface se o novo teste falhar.
+    try:
+        anterior = consultar()
+    except Exception:
+        anterior = None
+    exe = SYS / "winsat.exe"
+    before = arquivos()
+    erro = None
+    try:
+        if not exe.is_file():
+            raise RuntimeError("WinSAT indisponível nesta edição do Windows.")
+        run([exe, "formal", "-restart", "clean"], timeout=900)
+    except Exception as exc:
+        erro = str(exc)[:220]
+    after = arquivos()
+    candidates = sorted((p for p, signature in after.items() if before.get(p) != signature),
+                        key=lambda p: after[p][0], reverse=True)
+    row = None
+    if not erro:
+        for path in candidates:
+            try:
+                row = interpretar(path)
+                break
+            except (ET.ParseError, ValueError, OSError):
+                continue
     if row is None:
-        raise RuntimeError("Nenhum novo resultado válido foi criado pelo Windows. Conecte o computador à energia e tente novamente.")
+        try:
+            row = consultar()
+        except Exception:
+            if anterior is None:
+                raise RuntimeError(erro or "O Windows não retornou uma avaliação válida.") from None
+            row = anterior
+        row["aviso"] = ("Novo teste falhou; exibindo a avaliação disponível. " + erro if erro else
+                         "Última avaliação válida do Windows. Não foi possível confirmar uma nova execução pelo relatório.")
+        return row
     rows = historico() + [row]
     try:
         DATA.mkdir(parents=True, exist_ok=True)
@@ -99,6 +166,8 @@ class TelaDesempenho(QDialog):
         self.resize(620, 480)
         self.job = None
         self.rows = historico()
+        self.current = None
+        self.initial_read = False
         layout = QVBoxLayout(self)
         layout.addWidget(texto("Índice de desempenho do Windows", "heading"))
         layout.addWidget(texto("Avaliação nativa WinSAT • escala histórica até 9,9; não é um benchmark de jogos modernos.", "sub"))
@@ -130,46 +199,71 @@ class TelaDesempenho(QDialog):
     def refresh(self):
         self.history.blockSignals(True)
         self.history.clear()
-        for row in reversed(self.rows):
-            self.history.addItem(row["data"].replace("T", " "))
-        if not self.rows:
+        rows = self.rows + ([self.current] if self.current else [])
+        for row in reversed(rows):
+            name = row["data"].replace("T", " ")
+            if row.get("consulta") and name != "Última avaliação do Windows":
+                name = "Relatório correspondente • " + name
+            self.history.addItem(name)
+        if not rows:
             self.history.addItem("Sem histórico")
         self.history.blockSignals(False)
         self.render(0)
 
     def render(self, index):
-        if not self.rows or index < 0:
+        rows = self.rows + ([self.current] if self.current else [])
+        if not rows or not 0 <= index < len(rows):
             return
-        pos = len(self.rows)-1-index
-        row = self.rows[pos]; scores = row["scores"]
-        prior = self.rows[pos-1]["scores"] if pos else {}
+        pos = len(rows)-1-index
+        row = rows[pos]; scores = row["scores"]
+        prior = rows[pos-1]["scores"] if pos and not row.get("consulta") else {}
         def fmt(key):
             v = numero(scores.get(key))
             if v is None: return "Não disponível"
             old = numero(prior.get(key))
-            change = f"  ({v-old:+.1f})" if old is not None else ""
-            return f"{v:.1f} / 9,9{change}"
+            change = f"  ({v-old:+.2f})".replace(".", ",") if old is not None else ""
+            return f"{v:.2f}".rstrip("0").rstrip(".").replace(".", ",") + " / 9,9" + change
         self.score.setText(fmt("SystemScore"))
         for key,(score, metric) in self.cards.items():
             score.setText(fmt(key))
             metric.setText(row["metrics"].get(key, "Métrica adicional indisponível"))
         self.status.setText(row.get("aviso") or ("Comparação com a avaliação anterior." if prior else "Primeira avaliação registrada."))
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self.initial_read:
+            self.initial_read = True
+            self.executar(consultar, self.concluir_consulta, "Consultando a última avaliação do Windows…")
+
+    def executar(self, fn, slot, mensagem):
+        self.start.setEnabled(False); self.close_button.setEnabled(False); self.history.setEnabled(False)
+        self.progress.show(); self.status.setText(mensagem)
+        self.job = Tarefa(fn, self)
+        self.job.resultado.connect(slot)
+        self.job.finished.connect(self.finalizar)
+        self.job.start()
+
+    def concluir_consulta(self, result):
+        if isinstance(result, Exception):
+            self.status.setText("Nenhuma avaliação válida pôde ser consultada. Inicie uma avaliação para tentar novamente.")
+        else:
+            self.current = result
+            self.refresh()
+
     def iniciar(self):
         if self.job or not confirmar(self, "O teste usa intensamente o processador e o disco por alguns minutos. Salve seu trabalho, feche tarefas pesadas e conecte o computador à energia.", "Iniciar avaliação"):
             return
-        self.start.setEnabled(False); self.close_button.setEnabled(False); self.history.setEnabled(False)
-        self.progress.show(); self.status.setText("Avaliação em andamento. Aguarde o resultado do Windows…")
-        self.job = Tarefa(avaliar, self)
-        self.job.resultado.connect(self.concluir)
-        self.job.finished.connect(self.finalizar)
-        self.job.start()
+        self.executar(avaliar, self.concluir, "Avaliação em andamento. Aguarde o resultado do Windows…")
 
     def concluir(self, result):
         if isinstance(result, Exception):
             self.status.setText("Não foi possível avaliar: " + str(result)[:300])
         else:
-            self.rows = (self.rows + [result])[-30:]
+            if result.get("consulta"):
+                self.current = result
+            else:
+                self.current = None
+                self.rows = (self.rows + [result])[-30:]
             self.refresh()
 
     def finalizar(self):

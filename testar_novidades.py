@@ -1,9 +1,10 @@
-"""Verificações pontuais para a 1.3.4; sem executar WinSAT nem alterar o registro."""
+"""Verificações pontuais para a 1.3.5; sem executar WinSAT nem alterar o registro."""
 import os, tempfile
 from pathlib import Path
 from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QTimer
 from central import ACTIONS, STYLE, Window
 from desempenho import interpretar, TelaDesempenho
 from hardware import formatar, adaptadores_dxgi
@@ -24,13 +25,42 @@ with tempfile.TemporaryDirectory() as tmp:
     app=QApplication([]); app.setStyleSheet(STYLE); w=Window(False)
     with patch.object(desempenho,"historico",return_value=[result]):
         dialog=TelaDesempenho(w)
-        assert "8.1" in dialog.score.text()
+        assert "8,1" in dialog.score.text()
         assert "Não disponível" in dialog.cards["GraphicsScore"][0].text()
         dialog.close()
+    with patch.object(w, "dispatch") as dispatch:
+        def fechar():
+            app.activeModalWidget().reject()
+        QTimer.singleShot(0, fechar)
+        w.start("Corrigir referências do registro")
+        dispatch.assert_not_called()
+        QTimer.singleShot(0, lambda: app.activeModalWidget().accept())
+        w.start("Corrigir referências do registro")
+        dispatch.assert_called_once()
     w.close()
+# Exemplo de pontuações CIM com precisão decimal.
+cim = {"WinSATAssessmentState":1, "WinSPRLevel":8.15, "CPUScore":9.2,
+       "MemoryScore":9.2, "GraphicsScore":9.9, "DiskScore":8.15, "D3DScore":9.9}
+with patch.object(desempenho, "read_json", return_value=cim), patch.object(desempenho, "arquivos", return_value={}):
+    cached = desempenho.consultar()
+    assert cached["scores"] == {"SystemScore":8.15, "CpuScore":9.2, "MemoryScore":9.2, "GraphicsScore":9.9, "DiskScore":8.15}
+    assert cached["consulta"] and not cached["metrics"]
+    with patch.object(desempenho, "run", return_value=""), patch.object(desempenho, "historico", return_value=[]):
+        # Sem XML novo: não perde os dados nem inventa histórico.
+        fallback=desempenho.avaliar()
+        assert fallback["consulta"] and fallback["scores"]==cached["scores"]
+    dialog=TelaDesempenho(w)
+    dialog.concluir_consulta(cached)
+    assert dialog.score.text()=="8,15 / 9,9"
+    assert dialog.cards["CpuScore"][0].text()=="9,2 / 9,9"
+    dialog.close()
+with patch.object(desempenho, "read_json", return_value={**cim,"WinSATAssessmentState":2}):
+    try: desempenho.consultar_cim()
+    except ValueError: pass
+    else: raise AssertionError("Avaliação de hardware incompatível aceita")
 assert formatar(8*2**30,"GiB")=="8.00 GiB"
 assert formatar(34,"tipo")=="DDR5"
 assert formatar(None,"MHz")=="Não disponível"
 # Valida a ABI do DXGI no Windows; adaptadores podem não existir na VM.
 assert isinstance(adaptadores_dxgi(),list)
-print("Novidades da 1.3.4 verificadas.")
+print("Novidades da 1.3.5 verificadas.")
