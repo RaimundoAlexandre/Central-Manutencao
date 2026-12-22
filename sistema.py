@@ -3,7 +3,8 @@ from pathlib import Path
 import psutil
 
 ASSETS = Path(__file__).resolve().parent
-ROOT = Path(sys.executable).parent if getattr(sys, "frozen", False) else ASSETS
+from estrutura import pasta_app
+ROOT = pasta_app()
 SYS = Path(os.getenv("SystemRoot", "C:/Windows")) / "System32"
 DRIVE = SYS.drive or "C:"
 PS = SYS / "WindowsPowerShell/v1.0/powershell.exe"
@@ -591,8 +592,8 @@ def diagnosticar_windows():
     resultado.insert(0, "Imagem do Windows • " + resumo.get(estado, "Diagnóstico inconclusivo."))
     try:
         saida = launch(ACTIONS["Verificar SFC"])[1]
-        resultado.append("Arquivos protegidos • confira o resultado do SFC:\n" +
-                         (saida[-1600:] or "Sem resposta conclusiva."))
+        status, resumo_sfc = resultado_sfc(saida)
+        resultado.append("Arquivos protegidos • " + status + ": " + resumo_sfc)
     except Exception as erro:
         resultado.append("Verificação do SFC não concluída:\n" + str(erro)[-1600:])
     return estado, "\n\n".join(resultado)
@@ -628,3 +629,33 @@ def diagnosticar_rede():
     else:
         linhas.append("Configuração local detectada. Use Ping para testar o destino desejado.")
     return "Consultado", "\n".join(linhas)
+
+def resultado_sfc(texto):
+    import unicodedata
+    t=" ".join("".join(c for c in unicodedata.normalize("NFKD",texto.lower()) if not unicodedata.combining(c)).split())
+    if any(x in t for x in ("did not find any integrity violations","nao encontrou nenhuma violacao de integridade","nao encontrou violacoes de integridade")):
+        return "Sistema íntegro", "Nenhuma violação foi identificada nos arquivos protegidos."
+    if any(x in t for x in ("but was unable to fix some of them","nao conseguiu corrigir alguns","nao foi possivel corrigir alguns")):
+        return "Reparo necessário", "Foram encontrados arquivos corrompidos que não puderam ser corrigidos."
+    if any(x in t for x in ("successfully repaired them","corrigiu-os com exito","reparou-os com sucesso","corrigiu com exito")):
+        return "Reparo concluído", "O SFC informou que corrigiu os arquivos identificados."
+    if any(x in t for x in ("found integrity violations","found corrupt files","encontrou violacoes de integridade","encontrou arquivos corrompidos")):
+        return "Reparo necessário", "O SFC identificou violações ou arquivos corrompidos; revise os detalhes."
+    if any(x in t for x in ("could not perform the requested operation","nao pode executar a operacao solicitada","nao conseguiu executar a operacao solicitada")):
+        return "Falha", "O SFC não conseguiu concluir a operação."
+    return "Inconclusivo", "Não foi possível interpretar com segurança o resultado do SFC."
+
+def verificar_integridade(nome):
+    if nome in ("Verificar DISM", "Reparar DISM"):
+        detalhes=""
+        if nome=="Reparar DISM":
+            _,detalhes=launch("restore")
+        estado=ps("(Repair-WindowsImage -Online -ScanHealth).ImageHealthState.ToString()").strip()
+        status, msg={"Healthy":("Sistema íntegro","Nenhuma corrupção detectada na imagem do Windows."),
+                     "Repairable":("Reparo necessário","A imagem possui danos reparáveis."),
+                     "NonRepairable":("Reparo necessário","A imagem possui danos que o DISM não consegue reparar.")}.get(estado,("Inconclusivo","O Windows não informou um estado reconhecido."))
+        return status,msg,estado+("\n"+detalhes if detalhes else "")
+    cmd="!sfc.exe /scannow" if nome=="Reparar SFC" else "!sfc.exe /verifyonly"
+    raw=launch(cmd)[1]
+    estado,resumo=resultado_sfc(raw)
+    return estado,resumo,raw

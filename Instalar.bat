@@ -25,7 +25,10 @@ if not exist dist\WinOptimus\Ferramentas mkdir dist\WinOptimus\Ferramentas
 copy /Y "Ferramentas\Leia.txt" "dist\WinOptimus\Ferramentas\Leia.txt" >nul || goto erro
 copy /Y "Ferramentas\Licencas\LICENCAS_TERCEIROS.txt" "dist\WinOptimus\Ferramentas\LICENCAS_TERCEIROS.txt" >nul || goto erro
 "%P%" licencas_build.py "dist\WinOptimus\Licencas" || goto erro
-echo [5/5] Gerando instalador independente...
+echo [5/5] Preparando atualizacao incremental e instalador...
+if exist release\incremental rmdir /s /q release\incremental
+"%P%" organizar_build.py || goto erro
+"%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /reference:System.Windows.Forms.dll /win32icon:central.ico /out:dist\WinOptimus\WinOptimus.exe Launcher.cs || goto erro
 "%ISCC%" "/DAppVersion=%APPVER%" WinOptimus.iss || goto erro
 "%P%" -c "import hashlib,pathlib; p=pathlib.Path('release/WinOptimus-Setup.exe'); h=hashlib.file_digest(p.open('rb'),'sha256').hexdigest() if hasattr(hashlib,'file_digest') else hashlib.sha256(p.read_bytes()).hexdigest(); pathlib.Path(str(p)+'.sha256').write_text(h+'  '+p.name+'\n', encoding='ascii')" || goto erro
 echo [OK] Instalador e SHA-256 gerados em release.

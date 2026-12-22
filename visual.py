@@ -10,9 +10,9 @@ def cor_estado(estado):
     s = str(estado).casefold()
     if s == "erro" or s == "falha":
         return CORES["erro"]
-    if any(p in s for p in ("parcial", "interromp", "atenção", "sem reparo", "cancel")):
+    if any(p in s for p in ("parcial", "interromp", "atenção", "sem reparo", "cancel", "necessário", "inconclusivo")):
         return CORES["aviso"]
-    if s in ("executado", "salvo", "concluído", "iniciado", "solicitado", "relatório"):
+    if s in ("executado", "salvo", "concluído", "iniciado", "solicitado", "relatório", "sistema íntegro", "reparo concluído"):
         return CORES["sucesso"]
     return CORES["info"]
 
@@ -57,3 +57,28 @@ def confirmar(parent, mensagem, acao="Continuar"):
     resultado = dlg.exec() == QDialog.Accepted
     dlg.deleteLater()
     return resultado
+
+def resultado(parent, titulo, estado, mensagem, detalhes=None):
+    dlg=QDialog(parent)
+    dlg.setWindowTitle(titulo)
+    layout=QVBoxLayout(dlg)
+    layout.setContentsMargins(20,18,20,18)
+    h=texto(estado if estado not in ("Executado","Concluído") else "Concluído com sucesso","heading")
+    h.setStyleSheet("color:"+cor_estado(estado))
+    layout.addWidget(h)
+    layout.addWidget(texto(mensagem))
+    if detalhes:
+        area=QPlainTextEdit()
+        area.setReadOnly(True);area.setPlainText(str(detalhes));area.hide()
+        bt=QPushButton("Ver detalhes técnicos")
+        def toggle():
+            area.setVisible(not area.isVisible())
+            bt.setText("Ocultar detalhes técnicos" if area.isVisible() else "Ver detalhes técnicos")
+            dlg.adjustSize()
+        bt.clicked.connect(toggle)
+        layout.addWidget(bt);layout.addWidget(area)
+    b=QPushButton(tr("Fechar"));b.setObjectName("blue");b.clicked.connect(dlg.accept)
+    layout.addWidget(b,0,Qt.AlignRight)
+    dlg.resize(370,dlg.sizeHint().height())
+    dlg.exec()
+    dlg.deleteLater()

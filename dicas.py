@@ -1,10 +1,10 @@
 DICAS = dict(
     line.split("|", 1)
     for line in """Hardware|Exibe o inventário e permite copiar ou exportar os dados.
-Verificar SFC|Confere os arquivos protegidos sem repará-los.
-Reparar SFC|Verifica e tenta restaurar arquivos protegidos do Windows.
-Verificar DISM|Procura corrupção na imagem do Windows.
-Reparar DISM|Verifica a imagem e tenta reparar danos corrigíveis.
+Verificar SFC|SFC: confere os arquivos protegidos sem repará-los.
+Reparar SFC|SFC: verifica e tenta restaurar arquivos protegidos do Windows.
+Verificar DISM|DISM: procura corrupção na imagem do Windows.
+Reparar DISM|DISM: verifica a imagem e tenta reparar danos corrigíveis.
 Verificar disco|Executa uma verificação online da unidade do sistema.
 Memória RAM|Abre o diagnóstico de memória com opção de reiniciar.
 Confiabilidade|Mostra falhas e eventos de estabilidade ao longo do tempo.
@@ -80,7 +80,7 @@ DICAS["Limpeza seletiva"] = "Analisa temporários, caches e relatórios antigos 
 
 DICAS.update({
     "Corrigir referências do registro": "Identifica referências inválidas de aplicativos, inicialização e desinstaladores. Revise cada item antes de removê-lo.",
-    "Otimizar memória RAM": "Exibe consumo por processo e recomendações; não força a liberação de memória.",
+    "Otimizar memória RAM": "Agrupa o consumo por aplicativo e permite solicitar o fechamento normal dos selecionados.",
     "Reparar barra de tarefas": "Reinicia a interface do Explorer da sessão atual após confirmação.",
     "Atualizar ícones": "Solicita ao Windows a atualização dos ícones exibidos.",
     "Consultar senhas Wi-Fi": "Consulta o perfil Wi-Fi escolhido. Não salva as senhas no histórico.",

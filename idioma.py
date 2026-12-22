@@ -166,7 +166,8 @@ Revise a ação antes de continuar.|Review the action before continuing.|Revise 
 
 
 def tr(s):
-    if IDIOMA=="pt": return s
+    if IDIOMA=="pt":
+        return {"Verificar DISM":"Verificar imagem do Windows","Reparar DISM":"Reparar imagem do Windows","Verificar SFC":"Verificar arquivos do sistema","Reparar SFC":"Reparar arquivos do sistema","Gráficos e HAGS":"Configurações gráficas"}.get(s,s)
     prefixo=s[:len(s)-len(s.lstrip())]
     return prefixo+T.get(s.strip(),{}).get(IDIOMA,s.strip())
 

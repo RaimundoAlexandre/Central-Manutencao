@@ -1,10 +1,11 @@
 """Diálogo leve de atualização, independente das tarefas de manutenção."""
-import shutil
+import time
 from threading import Event
 from PySide6.QtCore import QThread, Signal, QTimer, Qt
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QLabel, QPushButton, QProgressBar,
                                QPlainTextEdit, QMessageBox)
-from atualizador import consultar, baixar, executar_apos_fechar, Cancelada
+from atualizador import consultar_incremental, baixar_incremental, Cancelada
+from aplicar_incremental import start_helper
 from versao import VERSION
 from sistema import ROOT
 from idioma import tr
@@ -12,7 +13,7 @@ from idioma import tr
 
 class Tarefa(QThread):
     resultado = Signal(object)
-    progresso = Signal(int, int)
+    progresso = Signal(object, object)
 
     def __init__(self, release=None, parent=None):
         super().__init__(parent)
@@ -21,7 +22,7 @@ class Tarefa(QThread):
 
     def run(self):
         try:
-            r = consultar() if self.release is None else baixar(self.release, self.progresso.emit, self.cancelar)
+            r = consultar_incremental(ROOT) if self.release is None else baixar_incremental(self.release, ROOT, self.progresso.emit, self.cancelar)
             self.resultado.emit(r)
         except Exception as e:
             self.resultado.emit(e)
@@ -65,7 +66,7 @@ class Tela(QDialog):
             return
         if self.release and self.instalador is None:
             if QMessageBox.question(self, tr("Atualizar agora"),
-                    tr("O WinOptimus será fechado e reaberto automaticamente após a instalação. Continuar?")) != QMessageBox.Yes:
+                    tr("O WinOptimus será fechado e reaberto automaticamente após a atualização. Continuar?")) != QMessageBox.Yes:
                 return
         self.status.setStyleSheet("color:#91bdf9")
         self.status.setText(tr("Baixando atualização…") if self.release else tr("Consultando GitHub…"))
@@ -74,6 +75,7 @@ class Tela(QDialog):
         self.acao.setEnabled(False)
         self.fechar.setText(tr("Cancelar") if self.release else tr("Aguarde…"))
         self.fechar.setEnabled(self.release is not None)
+        self.inicio = time.monotonic()
         self.worker = Tarefa(self.release, self)
         self.worker.progresso.connect(self.progresso)
         self.worker.resultado.connect(self.receber)
@@ -82,7 +84,9 @@ class Tela(QDialog):
 
     def progresso(self, atual, total):
         self.barra.setRange(0, 100)
-        self.barra.setValue(atual * 100 // total)
+        self.barra.setValue(min(100, atual * 100 // max(1, total)))
+        velocidade=atual/max(.1,time.monotonic()-self.inicio)/2**20
+        self.status.setText(f"{atual/2**20:.1f} / {total/2**20:.1f} MiB • {velocidade:.1f} MiB/s")
 
     def receber(self, r):
         self.resultado_pendente = r
@@ -152,13 +156,12 @@ def verificar_atualizacoes(parent):
             falhar("Operações em andamento. Tente atualizar novamente.")
             return
         try:
-            executar_apos_fechar(tela.instalador, tela.release, ROOT)
+            start_helper(tela.instalador, tela.release.tag, tela.release.sha256)
         except Exception as e:
             falhar(str(e))
             return
         parent.close()
     def falhar(msg):
-        shutil.rmtree(tela.instalador.parent, ignore_errors=True)
         parent.setEnabled(True)
         if hasattr(parent, "timer"):
             parent.timer.start()

@@ -150,6 +150,7 @@ class Window(QWidget):
         super().__init__()
         self.setObjectName("root")
         self.setWindowTitle(f"WinOptimus {VERSION}")
+        self.setWindowFlag(Qt.WindowMaximizeButtonHint, False)
         self.setWindowIcon(QIcon(str(ASSETS / "central.ico")))
         self.resize(1280, 720)
         self.progress = None
@@ -225,8 +226,12 @@ class Window(QWidget):
                 card.addWidget(label(f"WinOptimus   •   {VERSION}", "heading"))
                 card.addWidget(label("Criador   •   Raimundo Alexandre"))
                 card.addWidget(
-                    label("Manutenção e diagnóstico portátil para Windows", "sub")
+                    label("Manutenção, diagnóstico e gerenciamento de programas do Windows.", "sub")
                 )
+                gratis = label("Distribuição oficial gratuita. Não pague por cópias apresentadas como oficiais. Código próprio: MIT.", "sub")
+                gratis.setWordWrap(True)
+                card.addWidget(gratis)
+                card.addWidget(button("Baixar instalador oficial", lambda: QDesktopServices.openUrl(QUrl("https://github.com/RaimundoAlexandre/Central-Manutencao/releases/latest/download/WinOptimus-Setup.exe")), style="blue"), 0, Qt.AlignLeft)
                 card.addWidget(button("Verificar atualizações", lambda: verificar_atualizacoes(self), style="blue"), 0, Qt.AlignLeft)
                 url = "https://github.com/RaimundoAlexandre"
                 card.addWidget(
@@ -268,7 +273,10 @@ class Window(QWidget):
             l.addStretch()
         self.status = label("Pronto", "sub")
         self.status.setWordWrap(True)
-        area.addWidget(self.status)
+        self.status.hide()
+        self.atividade = button("Ver operação em andamento", lambda: self.progress.show() if self.progress else None)
+        self.atividade.hide()
+        area.addWidget(self.atividade)
         self.go(0)
         self.reflow()
         if live:
@@ -310,6 +318,7 @@ class Window(QWidget):
     def action(self, name, icon=None, style=""):
         b = button(name, lambda: self.start(name), icon, style)
         b.setToolTip(DICAS[name])
+        b.setProperty("acao", name)
         return b
 
     def grid(self, l, names, i):
@@ -337,6 +346,9 @@ class Window(QWidget):
             cols = max(1, min(3, (espaco + g.spacing()) // (minimo + g.spacing())))
             for b in bs:
                 g.removeWidget(b)
+            for c in range(3):
+                g.setColumnStretch(c, 1 if c < cols else 0)
+                g.setColumnMinimumWidth(c, 0)
             for j, b in enumerate(bs):
                 g.addWidget(b, j // cols, j % cols)
         k = max(1, min(5, (largura + 6) // 154))
@@ -567,7 +579,7 @@ class Window(QWidget):
             try:
                 salvar_favoritos(self.arquivo_favoritos, self.favoritos)
             except OSError:
-                self.status.setText("Favoritos alterados apenas nesta sessão.")
+                QMessageBox.warning(self, "WinOptimus", "Favoritos alterados apenas nesta sessão.")
         if aceito and dlg.escolha:
             self.start(dlg.escolha)
         dlg.deleteLater()
@@ -630,7 +642,7 @@ class Window(QWidget):
         self.progress.layout().addWidget(self.parar)
 
     def selecionar_operacoes(self, name, modo, registros):
-        dlg = Seletor(self, name, registros, pacotes=True, remoto=False)
+        dlg = Seletor(self, name, registros, pacotes=True, remoto=False, app_icons=modo!="verificar")
         if dlg.exec():
             self.revisar_fila(name, modo, dlg.selecionados())
         dlg.deleteLater()
@@ -665,7 +677,7 @@ class Window(QWidget):
             self.dispatch(name, "registro", registro.analisar)
             return
         if cmd == "ram":
-            self.dispatch(name, "", manutencao.memoria)
+            self.dispatch(name, "ram", manutencao.memoria_aplicativos)
             return
         if cmd == "explorer":
             if self.confirm("Reiniciar o Explorer? Salve o trabalho e interrompa operações de cópia antes de continuar. As janelas do Explorer poderão fechar."):
@@ -745,6 +757,11 @@ class Window(QWidget):
         if cmd == "diagnostico_rede":
             self.dispatch(name, "", diagnosticar_rede)
             return
+        if name in ("Verificar DISM", "Verificar SFC", "Reparar DISM", "Reparar SFC"):
+            if name.startswith("Reparar") and not self.confirm("O Windows irá verificar e tentar corrigir os danos identificados. Continuar?"):
+                return
+            self.dispatch(name, "integridade", lambda: verificar_integridade(name))
+            return
         if cmd == "diagnostico":
             self.dispatch(name, cmd, diagnosticar_windows)
             return
@@ -786,7 +803,7 @@ class Window(QWidget):
             if not ok:
                 return
             if not re.fullmatch(r"[A-Za-z0-9:][A-Za-z0-9.:-]{0,252}", host):
-                self.status.setText("Endereço inválido.")
+                QMessageBox.warning(self, "WinOptimus", "Endereço inválido.")
                 return
             cmd = "!" + cmd + ".exe " + host
         if cmd == "shutdown":
@@ -827,7 +844,8 @@ class Window(QWidget):
         self.busy = True
         self.status.setText(name + " • Em andamento…")
         self.progress = QDialog(self)
-        self.progress.setWindowTitle(name)
+        self.progress.setWindowTitle(tr(name))
+        self.atividade.show()
         layout = QVBoxLayout(self.progress)
         self.progress.setFixedWidth(405)
         description = label(DICAS.get(name, "Processando…"))
@@ -848,6 +866,12 @@ class Window(QWidget):
             )
         )
         layout.addWidget(button("Ocultar", self.progress.hide))
+        elapsed = label("Tempo decorrido: 00:00", "sub")
+        layout.addWidget(elapsed)
+        inicio = time.monotonic()
+        timer = QTimer(self.progress)
+        timer.timeout.connect(lambda: elapsed.setText("Tempo decorrido: " + time.strftime("%M:%S",time.gmtime(time.monotonic()-inicio))))
+        timer.start(1000)
         self.progress.show()
         self.pending = (name, mode)
         self.worker(fn, self.handle)
@@ -858,6 +882,7 @@ class Window(QWidget):
         self.progress.close()
         self.progress.deleteLater()
         self.progress = None
+        self.atividade.hide()
         self.status.setText("Pronto")
         if mode in ("wifi-list", "wifi-secret"):
             if isinstance(r, Exception):
@@ -900,11 +925,30 @@ class Window(QWidget):
             else:
                 self.mostrar_cartoes(name, detalhes_smart + nativos)
             return
+        if mode == "integridade" and not isinstance(r, Exception):
+            estado, resumo, raw = r
+            self.complete(name, (estado, resumo), detalhes=raw)
+            if estado == "Reparo necessário":
+                acao = "Reparar DISM" if name == "Verificar DISM" else "Reparar SFC"
+                if name.startswith("Verificar") and self.confirm("Deseja iniciar o reparo agora?"):
+                    self.start(acao)
+            return
+        if mode == "ram" and not isinstance(r, Exception):
+            if not r:
+                self.showtext(name, "Nenhum aplicativo de usuário com janela visível encontrado. O Windows gerencia a memória automaticamente.")
+                return
+            dlg = Seletor(self, name, [("Aplicativos", g["nome"] + f"  •  {g['mem']/2**20:.0f} MiB", str(i), g["exe"]) for i,g in enumerate(r)], pacotes=True, remoto=False)
+            dlg.abrir.setText("Revisar fechamento")
+            sel = [r[int(i)] for i in dlg.selecionados()] if dlg.exec() else []
+            dlg.deleteLater()
+            if sel and self.confirm("Solicitar o fechamento normal dos aplicativos selecionados? Salve seus trabalhos antes de continuar. Nenhum processo será encerrado à força."):
+                self.dispatch(name, "", lambda: manutencao.fechar_aplicativos(sel))
+            return
         if mode == "programas" and not isinstance(r, Exception):
             if not r:
                 self.showtext(name, "Nenhum programa registrado encontrado.")
                 return
-            dlg = Seletor(self, name, manutencao.registros_programas(r), remoto=False)
+            dlg = Seletor(self, name, manutencao.registros_programas(r), remoto=False, app_icons=True)
             dlg.abrir.setText("Abrir desinstalador do Windows")
             if dlg.exec():
                 self.complete(name, launch("appwiz.cpl"))
@@ -949,12 +993,12 @@ class Window(QWidget):
                 "Reparar a imagem do Windows com DISM e verificar novamente? Pode usar o Windows Update."
             ):
                 self.dispatch(name, "diagnostico-pos", reparar_imagem)
-            elif self.confirm("Executar reparo SFC dos arquivos protegidos? O Windows corrige somente o que identificar como necessário."):
+            elif "Arquivos protegidos • Reparo necessário" in texto and self.confirm("Executar reparo SFC dos arquivos protegidos? O Windows corrige somente o que identificar como necessário."):
                 self.dispatch(name, "", lambda: launch(ACTIONS["Reparar SFC"]))
             return
         if mode == "diagnostico-pos":
             self.complete(name, r)
-            if self.confirm("Executar SFC para reparar arquivos protegidos após o DISM?"):
+            if "Arquivos protegidos • Reparo necessário" in r[1] and self.confirm("Executar SFC para reparar arquivos protegidos após o DISM?"):
                 self.dispatch(name, "", lambda: launch(ACTIONS["Reparar SFC"]))
             return
         if mode == "info":
@@ -965,7 +1009,7 @@ class Window(QWidget):
             if not r:
                 self.showtext(name, "Nenhum pacote selecionável encontrado. Tente outro nome ou confira o WinGet.")
                 return
-            registros = [("WinGet", " • ".join(f), f[1], " • ".join(f)) for f in r]
+            registros = [("WinGet", f[0] + "  •  " + f[2] + (" → " + f[3] if mode == "packages:upgrade" and len(f)>3 else ""), f[1], "Identificador: " + f[1] + "\n" + " • ".join(f[2:])) for f in r]
             self.selecionar_operacoes(name, mode.split(":")[1], registros)
             return
         if mode == "power":
@@ -1128,15 +1172,22 @@ class Window(QWidget):
             with self.logfile.open("a", encoding="utf8") as f:
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")
         except OSError:
-            self.status.setText(
-                name + " • " + state + " • Histórico apenas nesta sessão"
-            )
-        if state not in ("Solicitado", "Iniciado"):
-            self.showtext(name, detalhes or msg or "O comando terminou sem saída de texto.")
+            QMessageBox.warning(self,"WinOptimus","Não foi possível salvar o histórico. O resultado permanece nesta sessão.")
+        if state not in ("Solicitado", "Iniciado") or name == "Otimizar memória RAM":
+            from visual import resultado
+            if name == "Esvaziar lixeira" and state == "Executado" and not msg:
+                msg = "A lixeira foi esvaziada."
+            if detalhes or len(msg) <= 350:
+                resultado(self, tr(name), state, msg or "Operação concluída pelo Windows.", detalhes)
+            else:
+                self.showtext(name, msg)
 
 
 if __name__ == "__main__":
     admin()
+    if len(sys.argv) == 8 and sys.argv[1] == "--apply-incremental":
+        from aplicar_incremental import apply
+        sys.exit(apply(sys.argv[2:]))
     app = QApplication(sys.argv)
     # Impede instalação/atualização concorrente e duas instâncias ativas.
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -1156,4 +1207,7 @@ if __name__ == "__main__":
     screen = app.primaryScreen().availableGeometry()
     win.resize(min(1280, screen.width() - 20), min(720, screen.height() - 50))
     win.show()
+    if len(sys.argv) == 4 and sys.argv[1] == "--update-probe":
+        from aplicar_incremental import probe
+        probe(win, app, sys.argv[2], sys.argv[3])
     sys.exit(app.exec())

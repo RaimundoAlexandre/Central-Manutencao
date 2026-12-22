@@ -3,7 +3,10 @@ import json
 import unicodedata
 from idioma import tr
 
-from PySide6.QtCore import Qt, QSaveFile, QIODevice, QFileInfo, QSize
+from PySide6.QtCore import Qt, QSaveFile, QIODevice, QFileInfo, QSize, QUrl, QBuffer, QByteArray
+from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest, QNetworkReply
+from PySide6.QtGui import QImageReader
+from sistema import ASSETS, DATA
 from PySide6.QtGui import QIcon, QPixmap, QPainter, QColor, QFont
 import hashlib
 import os
@@ -55,16 +58,29 @@ def icones_locais():
                         try:
                             with winreg.OpenKey(root, winreg.EnumKey(root, i)) as app:
                                 nome = winreg.QueryValueEx(app, "DisplayName")[0]
-                                raw = winreg.QueryValueEx(app, "DisplayIcon")[0]
-                                path = Path(os.path.expandvars(re.sub(r",\s*-?\d+$", "", str(raw)).strip('"')))
-                                # Não consultar compartilhamentos, caminhos relativos ou unidades de rede.
-                                if not path.is_absolute() or not path.drive or path.drive.startswith("\\"):
-                                    continue
-                                if ctypes.windll.kernel32.GetDriveTypeW(path.anchor) != 3:
-                                    continue
-                                if path.suffix.lower() not in (".exe", ".ico") or not path.is_file():
-                                    continue
-                                icons[normalizar(str(nome))] = str(path)
+                                def value(key):
+                                    try: return str(winreg.QueryValueEx(app,key)[0])
+                                    except OSError: return ""
+                                raw=value("DisplayIcon")
+                                raw=re.sub(r",\s*-?\d+$","",raw).strip().strip('"')
+                                candidates=[Path(os.path.expandvars(raw))]
+                                loc=value("InstallLocation").strip().strip('"')
+                                if loc:
+                                    base=Path(os.path.expandvars(loc))
+                                    short=re.sub(r"\s+[0-9].*$","",str(nome)).strip()
+                                    candidates.extend([base/(short+".exe"),base/(short.replace(" ","")+".exe")])
+                                # Fallback explícito para WinRAR, inclusive versões registradas.
+                                if normalizar(str(nome)).startswith("winrar"):
+                                    candidates.append(Path(os.getenv("ProgramFiles","C:/Program Files"))/"WinRAR/WinRAR.exe")
+                                for path in candidates:
+                                    if not path.is_absolute() or not path.drive or path.drive.startswith("\\"):
+                                        continue
+                                    if ctypes.windll.kernel32.GetDriveTypeW(path.anchor)!=3:
+                                        continue
+                                    if path.suffix.lower() not in (".exe",".ico") or not path.is_file():
+                                        continue
+                                    icons[normalizar(str(nome))]=str(path)
+                                    break
                         except (OSError, ValueError, TypeError):
                             continue
             except OSError:
@@ -75,6 +91,10 @@ def icone_pacote(nome, ident, locais, provider):
     nome = nome.split("  •  ")[0]
     match = normalizar(nome)
     path = locais.get(match)
+    if not path:
+        # Versões e arquitetura no nome registrado, sem associação por substring arbitrária.
+        keys=[k for k in locais if k.startswith(match+" ") and re.match(r"^(?:[0-9v(]|64-bit|32-bit|x64|x86)", k[len(match)+1:])]
+        if len(keys)==1: path=locais[keys[0]]
     if path:
         icon = provider.icon(QFileInfo(path))
         if not icon.isNull():
@@ -93,8 +113,31 @@ def icone_pacote(nome, ident, locais, provider):
     return QIcon(pix)
 
 
+# Fontes oficiais; falhas de rede ou ausência de favicon mantêm o monograma.
+DOMINIOS = {
+    "google.chrome":"www.google.com","mozilla.firefox":"www.mozilla.org","brave.brave":"brave.com",
+    "7zip.7zip":"www.7-zip.org","rarlab.winrar":"www.rarlab.com","microsoft.powertoys":"learn.microsoft.com",
+    "videolan.vlc":"www.videolan.org","obsproject.obsstudio":"obsproject.com","audacity.audacity":"www.audacityteam.org",
+    "microsoft.visualstudiocode":"code.visualstudio.com","git.git":"git-scm.com","python.python.3.12":"www.python.org",
+    "thedocumentfoundation.libreoffice":"www.libreoffice.org","notepad++.notepad++":"notepad-plus-plus.org",
+    "discord.discord":"discord.com","telegram.telegramdesktop":"desktop.telegram.org","valve.steam":"store.steampowered.com",
+    "opera.opera":"www.opera.com","vivaldi.vivaldi":"vivaldi.com","voidtools.everything":"www.voidtools.com",
+    "rufus.rufus":"rufus.ie","blenderfoundation.blender":"www.blender.org","gimp.gimp":"www.gimp.org",
+    "kde.krita":"krita.org","inkscape.inkscape":"inkscape.org","spotify.spotify":"www.spotify.com",
+    "obsidian.obsidian":"obsidian.md","signal.signal":"signal.org","openwhispersystems.signal":"signal.org",
+    "github.githubdesktop":"desktop.github.com","openjs.nodejs.lts":"nodejs.org","docker.dockerdesktop":"www.docker.com",
+}
+def ler_icone(raw):
+    if len(raw)>256*1024 or not raw.startswith((b"\x89PNG\r\n\x1a\n",b"\0\0\1\0")): return QIcon()
+    buf=QBuffer();buf.setData(QByteArray(raw));buf.open(QIODevice.ReadOnly)
+    reader=QImageReader(buf)
+    size=reader.size()
+    if not size.isValid() or size.width()>512 or size.height()>512: return QIcon()
+    img=reader.read()
+    return QIcon(QPixmap.fromImage(img)) if not img.isNull() else QIcon()
+
 class Seletor(QDialog):
-    def __init__(self, parent, titulo, registros, pacotes=False, favoritos=None, remoto=True, mais=None):
+    def __init__(self, parent, titulo, registros, pacotes=False, favoritos=None, remoto=True, mais=None, app_icons=False):
         super().__init__(parent)
         self.setWindowTitle(tr(titulo))
         self.resize(620, 470)
@@ -120,7 +163,13 @@ class Seletor(QDialog):
             layout.addWidget(self.somente)
         self.lista = QListWidget()
         self.lista.setAlternatingRowColors(True)
-        self.icones = icones_locais() if pacotes and remoto else {}
+        self.lista.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.lista.setTextElideMode(Qt.ElideRight)
+        self.app_icons = app_icons or (pacotes and remoto)
+        self.icones = icones_locais() if self.app_icons else {}
+        self.network = QNetworkAccessManager(self) if self.app_icons else None
+        self.ico_pendentes = {}
+        self.ico_falhas = set()
         self.icon_provider = QFileIconProvider()
         self.lista.setIconSize(QSize(32, 32))
         layout.addWidget(self.lista)
@@ -166,12 +215,55 @@ class Seletor(QDialog):
             item = QListWidgetItem()
             item.setData(Qt.UserRole, (grupo, nome, chave, dica))
             item.setToolTip(dica)
-            if self.pacotes and self.remoto:
+            if self.app_icons:
                 item.setIcon(icone_pacote(nome, chave, self.icones, self.icon_provider))
+                self.icone_online(item,nome,chave)
+            elif self.favoritos is not None:
+                from sistema import PAGES
+                if grupo in PAGES:
+                    i=PAGES.index(grupo)
+                    item.setIcon(QIcon(str(ASSETS/"icones"/f"{[0,1,2,3,4,9,5,6,7,8][i]}.svg")))
             if self.pacotes:
                 item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
                 item.setCheckState(Qt.Unchecked)
             self.lista.addItem(item)
+    def icone_online(self,item,nome,chave):
+        # Solicita favicon oficial somente para itens sem ícone no Windows.
+        match=normalizar(nome.split("  •  ")[0])
+        if match in self.icones or any(k.startswith(match+" ") for k in self.icones): return
+        host=DOMINIOS.get(chave.casefold())
+        if not host: return
+        cache=DATA/"icones"/(hashlib.sha256(chave.casefold().encode()).hexdigest()+".png")
+        try:
+            if cache.is_file() and cache.stat().st_size<256*1024:
+                ico=ler_icone(cache.read_bytes())
+                if not ico.isNull(): item.setIcon(ico);return
+        except OSError: pass
+        if chave in self.ico_falhas: return
+        if chave in self.ico_pendentes:
+            self.ico_pendentes[chave].append(item);return
+        self.ico_pendentes[chave]=[item]
+        req=QNetworkRequest(QUrl("https://"+host+"/favicon.ico"))
+        req.setAttribute(QNetworkRequest.RedirectPolicyAttribute,QNetworkRequest.SameOriginRedirectPolicy)
+        req.setTransferTimeout(5000)
+        reply=self.network.get(req)
+        reply.readyRead.connect(lambda: reply.abort() if reply.bytesAvailable()>256*1024 else None)
+        def done():
+            itens=self.ico_pendentes.pop(chave,[])
+            try:
+                if reply.error()!=QNetworkReply.NoError or reply.bytesAvailable()>256*1024: return
+                ico=ler_icone(bytes(reply.readAll()))
+                if ico.isNull(): return
+                for it in itens: it.setIcon(ico)
+                try:
+                    cache.parent.mkdir(parents=True,exist_ok=True)
+                    ico.pixmap(48,48).save(str(cache),"PNG")
+                except OSError: pass
+            finally:
+                self.ico_falhas.add(chave)
+                reply.deleteLater()
+        reply.finished.connect(done)
+
     def adicionar_mais(self):
         lote,self.mais=self.mais[:25],self.mais[25:]
         self.adicionar(lote)
@@ -191,7 +283,7 @@ class Seletor(QDialog):
         for item in self.itens():
             grupo, nome, chave, dica = item.data(Qt.UserRole)
             favorito = chave in (self.favoritos or set())
-            item.setText(("★  " if favorito else "") + nome + "   •   " + grupo)
+            item.setText(("★  " if favorito else "") + (tr(nome) if self.favoritos is not None else nome) + ("   •   " + grupo if self.grupo.count()>2 else ""))
             texto = normalizar(" ".join((grupo, nome, chave, dica)))
             mostrar = (not self.grupo.currentIndex() or grupo == self.grupo.currentText())
             mostrar &= favorito or not self.somente.isChecked()
@@ -208,7 +300,8 @@ class Seletor(QDialog):
         item = self.lista.currentItem()
         valido = item is not None and not item.isHidden()
         dados = item.data(Qt.UserRole) if valido else None
-        self.detalhe.setText(dados[3] if dados else "Nenhum resultado para estes filtros.")
+        self.detalhe.setText((tr(dados[1]) + "\n" + (dados[3] if dados[3]!=dados[2] else "Aplicativo do catálogo WinGet")) if dados else "Nenhum resultado para estes filtros.")
+        self.detalhe.setToolTip(dados[2] if dados else "")
         if self.pacotes:
             n = len(self.selecionados())
             self.abrir.setText(f"Revisar seleção ({n})")

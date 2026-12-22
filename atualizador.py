@@ -200,3 +200,53 @@ try {{
     subprocess.Popen([str(ps), "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",
                       "-EncodedCommand", encoded], creationflags=subprocess.CREATE_NO_WINDOW,
                      close_fds=True, cwd=str(root))
+
+# A partir de 1.3.3, o instalador completo não é usado pelo atualizador.
+@dataclass(frozen=True)
+class IncrementalRelease:
+    tag: str
+    notas: str
+    tamanho: int
+    manifesto: bytes
+    sha256: str
+
+def consultar_incremental(root):
+    from incremental import MANIFEST, MAX_MANIFEST, parse, plan
+    try:
+        d=json.loads(_ler(API, 4*1024**2))
+        if d.get("draft") or d.get("prerelease"): raise AtualizacaoErro("Versão estável indisponível.")
+        tag=d["tag_name"]
+        if versao_numerica(tag)<=versao_numerica(VERSION): return None
+        base=f"https://github.com/{REPO}/releases/download/{quote(tag,safe='')}/"
+        a=next((a for a in d["assets"] if a.get("name")==MANIFEST and a.get("state")=="uploaded"),None)
+        if not a or a.get("browser_download_url")!=base+MANIFEST:
+            raise AtualizacaoErro("Não há manifesto incremental compatível. Nenhum arquivo foi alterado.")
+        digest=a.get("digest") or ""
+        if not re.fullmatch(r"sha256:[0-9a-fA-F]{64}",digest):
+            raise AtualizacaoErro("O GitHub não forneceu o hash autenticado do manifesto.")
+        raw=_ler(base+MANIFEST,MAX_MANIFEST)
+        sha=hashlib.sha256(raw).hexdigest()
+        if sha!=digest[7:].lower(): raise AtualizacaoErro("Integridade do manifesto inválida.")
+        m=parse(raw,tag)
+        needed=plan(root,m)
+        size=sum({f["blob"]:f["packed"] for f in needed}.values())
+        return IncrementalRelease(tag,str(d.get("body") or "")[:20000],size,raw,sha)
+    except AtualizacaoErro: raise
+    except (OSError,ValueError,KeyError,TypeError) as e:
+        raise AtualizacaoErro("Não foi possível verificar a atualização incremental: "+str(e)) from e
+
+def baixar_incremental(release, root, progresso, cancelar):
+    from incremental import stage
+    base=f"https://github.com/{REPO}/releases/download/{quote(release.tag,safe='')}/"
+    def fetch(f, report):
+        data=bytearray()
+        with _abrir(base+"file-"+f["blob"]+".bin") as r:
+            while True:
+                if cancelar.is_set(): raise Cancelada("Download cancelado.")
+                b=r.read(256*1024)
+                if not b: break
+                data.extend(b)
+                report(len(data))
+                if len(data)>f["packed"]: raise AtualizacaoErro("Tamanho incorreto do arquivo.")
+        return bytes(data)
+    return stage(root,release.manifesto,fetch,progresso,cancelar)

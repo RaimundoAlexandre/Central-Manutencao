@@ -37,8 +37,9 @@ jobs:
           $tag = "v$version"
           "tag=$tag" >> $env:GITHUB_OUTPUT
           "version=$version" >> $env:GITHUB_OUTPUT
-          gh release view $tag --json tagName 2>$null | Out-Null
+          $existing = gh release view $tag --json isDraft 2>$null
           if ($LASTEXITCODE -eq 0) {
+            if (($existing | ConvertFrom-Json).isDraft) { throw "Release incompleta existente; revise antes de publicar." }
             "existing=true" >> $env:GITHUB_OUTPUT
             Write-Host 'A versão já foi publicada. Os arquivos existentes serão preservados.'
           } else {
@@ -79,6 +80,28 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Falha de sintaxe' }
           .\.buildenv\Scripts\python.exe -c "from central import QApplication, Window, STYLE; from selecao import Seletor; app=QApplication([]); app.setStyleSheet(STYLE); w=Window(False); [w.go(i) for i in range(len(w.nav))]; s=Seletor(w,'WinGet',[('Navegadores','Exemplo','Exemplo.App','Descrição')],pacotes=True); assert not s.lista.item(0).icon().isNull(); w.close(); s.close()"
           if ($LASTEXITCODE -ne 0) { throw 'A interface não iniciou corretamente' }
+      - name: Verificar protocolo incremental
+        if: steps.versao.outputs.existing == 'false'
+        shell: pwsh
+        run: |
+          .\.buildenv\Scripts\python.exe testar_incremental.py
+          if ($LASTEXITCODE -ne 0) { throw 'Falha na atualização incremental' }
+          .\.buildenv\Scripts\python.exe -c "from pathlib import Path; from incremental import verify_slot; p=Path('dist/WinOptimus/App/A'); verify_slot(p,(p/'WinOptimus-manifest.json').read_bytes())"
+          if ($LASTEXITCODE -ne 0) { throw 'Manifesto não corresponde à compilação' }
+      - name: Validar migração e ativação real no Windows
+        if: steps.versao.outputs.existing == 'false'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          $previous = if ('${{ steps.versao.outputs.version }}' -eq '1.3.3') { 'v1.3.2' } else { (gh release view --json tagName --jq .tagName).Trim() }
+          gh release download $previous --dir old-release --pattern 'WinOptimus-Setup.exe*'
+          if ($LASTEXITCODE -ne 0) { throw 'Instalador anterior indisponível' }
+          $expected=(Get-Content old-release/WinOptimus-Setup.exe.sha256).Split(' ')[0]
+          if ((Get-FileHash old-release/WinOptimus-Setup.exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Instalador anterior inválido' }
+          .\.buildenv\Scripts\python.exe testar_migracao.py
+          if ($LASTEXITCODE -ne 0) { throw 'Migração não validada' }
       - uses: actions/upload-artifact@v4
         if: steps.versao.outputs.existing == 'false'
         with:
@@ -86,13 +109,14 @@ jobs:
           path: |
             release/WinOptimus-Setup.exe
             release/WinOptimus-Setup.exe.sha256
+            release/incremental/*
           if-no-files-found: error
           retention-days: 3
   publicar:
     needs: gerar
     if: needs.gerar.outputs.existing == 'false'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
@@ -117,5 +141,18 @@ jobs:
             echo "A versão já existe; não será sobrescrita."
             exit 0
           fi
-          gh release create "$TAG" release/WinOptimus-Setup.exe release/WinOptimus-Setup.exe.sha256 \
-            --target "$GITHUB_SHA" --title "WinOptimus $VERSION" --notes-file NOTAS_RELEASE.md --latest
+          gh release create "$TAG" release/WinOptimus-Setup.exe release/WinOptimus-Setup.exe.sha256 release/incremental/WinOptimus-manifest.json \
+            --target "$GITHUB_SHA" --title "WinOptimus $VERSION" --notes-file NOTAS_RELEASE.md --draft
+          find release/incremental -name 'file-*.bin' -print0 | xargs -0 -r -n 30 gh release upload "$TAG"
+          release_id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .id)
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases/$release_id/assets?per_page=100" > release/assets.json
+          python - <<'PYVERIFY'
+          import json,hashlib,pathlib
+          files=[*pathlib.Path("release").glob("WinOptimus-Setup.exe*"),*pathlib.Path("release/incremental").iterdir()]
+          assets={a["name"]:a for page in json.load(open("release/assets.json")) for a in page}
+          for p in files:
+              a=assets[p.name]
+              assert a["size"]==p.stat().st_size, p.name
+              assert a["digest"]=="sha256:"+hashlib.sha256(p.read_bytes()).hexdigest(), p.name
+          PYVERIFY
+          gh release edit "$TAG" --draft=false --latest

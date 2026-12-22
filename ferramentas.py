@@ -4,7 +4,8 @@ import sys
 import json
 from pathlib import Path
 
-ROOT = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
+from estrutura import pasta_app
+ROOT = pasta_app()
 CONFIG = ROOT / "Dados" / "ferramentas.json"
 TOOLS = {
     "chip": ("3DP Chip", ("3DP_Chip.exe", "3DP Chip.exe", "3DP_Chip_Lite.exe"), "https://www.3dpchip.com/3dp/chip_down_lite.php?pl=pt_br"),

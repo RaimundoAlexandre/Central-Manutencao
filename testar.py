@@ -31,9 +31,9 @@ for width, height in ((1280, 720), (1024, 650), (850, 600)):
                 page.verticalScrollBar().maximum(),
             )
         for item in page.findChildren(QPushButton):
-            if item.text() in ACTIONS:
+            if item.property("acao") in ACTIONS:
                 item.click()
-                assert seen[-1] == item.text()
+                assert seen[-1] == item.property("acao")
 assert set(seen) == set(ACTIONS) - {"Buscar pacote"}
 print(len(ACTIONS), "ações verificadas sem executar comandos.")
 w.resize(1280, 720)

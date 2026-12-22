@@ -1,6 +1,6 @@
 ; Compilado localmente pelo Inno Setup 6.3+ ou 7.
 #ifndef AppVersion
-#define AppVersion "1.3.2"
+#define AppVersion "1.3.3"
 #endif
 [Setup]
 AppId={{A58BFE8A-8BFA-43CD-BB32-6798609B7801}
@@ -26,7 +26,7 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 ShowLanguageDialog=auto
-AppMutex=Local\WinOptimus.RaimundoAlexandre,WinOptimus.RaimundoAlexandre
+AppMutex=Local\WinOptimus.RaimundoAlexandre,WinOptimus.RaimundoAlexandre,Local\WinOptimus.Update.RaimundoAlexandre
 SetupMutex=WinOptimus.Setup.RaimundoAlexandre
 CloseApplications=yes
 RestartApplications=no
@@ -45,11 +45,10 @@ Name: "german"; MessagesFile: "compiler:Languages\German.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 [Files]
 Source: "dist\WinOptimus\WinOptimus.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "dist\WinOptimus\_internal\*"; DestDir: "{app}\_internal"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "dist\WinOptimus\App\*"; DestDir: "{app}\App"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; Never overwrite a user-provided copy of a tool during an upgrade.
 Source: "dist\WinOptimus\Ferramentas\Leia.txt"; DestDir: "{app}\Ferramentas"; Flags: ignoreversion
 Source: "dist\WinOptimus\Ferramentas\LICENCAS_TERCEIROS.txt"; DestDir: "{app}\Ferramentas"; Flags: ignoreversion
-Source: "dist\WinOptimus\Licencas\*"; DestDir: "{app}\Licencas"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
 Name: "{userprograms}\WinOptimus"; Filename: "{app}\WinOptimus.exe"; WorkingDir: "{app}"
@@ -59,7 +58,7 @@ Filename: "{app}\WinOptimus.exe"; Description: "{cm:LaunchProgram,WinOptimus}"; 
 [Code]
 var
   Backup: String;
-  SavedExe, SavedInternal, CreatedBackup, Success: Boolean;
+  SavedExe, SavedInternal, SavedApp, CreatedBackup, Success: Boolean;
 
 function IsUpdate: Boolean;
 begin
@@ -84,7 +83,7 @@ begin
     Result := 'A instalação original do WinOptimus não foi encontrada.';
     Exit;
   end;
-  if DirExists(OldInternal) and not FileExists(OldExe) then begin
+  if (DirExists(OldInternal) or DirExists(Target + '\App')) and not FileExists(OldExe) then begin
     Result := 'O destino contém uma pasta _internal sem WinOptimus.exe. Escolha uma pasta exclusiva para o aplicativo.';
     Exit;
   end;
@@ -113,6 +112,11 @@ begin
           RaiseException('Não foi possível preservar os arquivos anteriores. Feche os aplicativos em execução.');
         SavedInternal := True;
       end;
+      if DirExists(Target + '\App') then begin
+        if not RenameFile(Target + '\App', Backup + '\App') then
+          RaiseException('Não foi possível preservar a versão anterior.');
+        SavedApp := True;
+      end;
     end;
   end;
   if CurStep = ssDone then begin
@@ -130,6 +134,12 @@ begin
   if CreatedBackup and not Success then begin
     Target := ExpandConstant('{app}');
     Restored := True;
+    if SavedApp then begin
+      if DirExists(Target + '\App') then
+        DelTree(Target + '\App', True, True, True);
+      if not RenameFile(Backup + '\App', Target + '\App') then
+        Restored := False;
+    end;
     if SavedInternal then begin
       if DirExists(Target + '\_internal') then
         DelTree(Target + '\_internal', True, True, True);
