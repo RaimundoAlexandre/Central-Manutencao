@@ -42,7 +42,7 @@ significa código escrito, não homologação visual ou execução real no Windo
 | 26 | Programas: Instalar aplicativos, Gerenciar aplicativos e Aplicativos nativos. Inventário, atualização/desinstalação WinGet com reconsulta, revisão de resíduos. Painel detalhado com ícones e seleção/atualização de todos ainda pendentes. Desinstalador clássico para não reconhecidos preservado. |
 | 27 | Filtro Bloatware/Utilitários/Todos, lista de permissão preservada, descrição e seleção coletiva. A prévia em duas colunas e ícones oficiais ainda precisa implementação visual. |
 | 29 | Tabela de rotas e rastreamento por saltos/latência com exportação CSV; consultas não alteram a rede. |
-| 30 | Consulta de partições, capacidade e estado; mapa gráfico e alterações de partição ainda pendentes. Formatar/excluir/redimensionar só serão habilitados após proteção de identidade/alvo e testes em disco virtual. O gerenciador clássico permanece como acesso avançado mediante confirmação. |
+| 30 | Consulta de partições, capacidade e estado; mapa gráfico em escala por disco, somente leitura, com distinção de partições do sistema e intervalos não listados. Validação visual no Windows e alterações de partição ainda pendentes. Formatar/excluir/redimensionar só serão habilitados após proteção de identidade/alvo e testes em disco virtual. O gerenciador clássico permanece como acesso avançado mediante confirmação. |
 
 ## Referências de implementação e validação
 
@@ -51,7 +51,7 @@ significa código escrito, não homologação visual ou execução real no Windo
 - [Get-ScheduledTask](https://learn.microsoft.com/powershell/module/scheduledtasks/get-scheduledtask), [Get-WindowsOptionalFeature](https://learn.microsoft.com/powershell/module/dism/get-windowsoptionalfeature), [Get-MpComputerStatus](https://learn.microsoft.com/powershell/module/defender/get-mpcomputerstatus).
 - [SystemParametersInfo](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-systemparametersinfoa): velocidade do mouse, sessão interativa verificada.
 - [DirectX oficial](https://www.microsoft.com/en-us/download/details.aspx?id=35): bibliotecas legadas não mudam a versão do DirectX do Windows.
-- Testes locais: sintaxe de todos os módulos, consistência ACTIONS/DICAS, 4 testes de consultas simuladas, 7 testes incrementais e simulação da manutenção unificada.
+- Testes locais: sintaxe de todos os módulos, consistência ACTIONS/DICAS, 6 testes de consultas simuladas, 7 testes incrementais e simulação da manutenção unificada.
 - Sem compilação remota, PySide6 não disponível neste ambiente. Testes Qt, integração real Windows 10/11 e testes de alterações administrativas pendentes. Os scripts de regressão Windows foram ajustados ao novo catálogo e confirmações, mas não executados.
 - Arquivos do atualizador, versão e recuperação original comparados byte a byte com a revisão anterior. A compatibilidade real 1.3.4 do novo candidato ainda exige validação definitiva antes da release.
 - O código usa o executável empacotado pelo PyInstaller; uma compilação de distribuição será necessária quando a versão final for produzida, mas nenhuma foi feita nesta etapa.

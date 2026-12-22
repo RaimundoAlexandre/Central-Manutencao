@@ -54,6 +54,49 @@ def consultar(nome):
         raise RuntimeError("Resposta inválida do Windows.")
     return dados
 
+def mapa_discos():
+    """Obtém geometria de discos e partições sem abrir ou alterar unidades."""
+    dados = read_json("""
+    $particoes=@(Get-Partition)
+    $discos=@(Get-Disk | Sort-Object Number | ForEach-Object {
+        $d=$_
+        [ordered]@{Number=$d.Number;Name=$d.FriendlyName;Size=$d.Size;
+            Partitions=@($particoes | Where-Object DiskNumber -eq $d.Number |
+            Sort-Object Offset | Select-Object PartitionNumber,DriveLetter,Type,Offset,Size,IsSystem,IsBoot)}
+    })
+    ConvertTo-Json -InputObject $discos -Depth 5 -Compress
+    """)
+    if not isinstance(dados,list) or any(not isinstance(d,dict) for d in dados):
+        raise RuntimeError("Resposta inválida para o mapa de discos.")
+    return dados
+
+
+def segmentos_disco(disco):
+    """Retorna segmentos em bytes, sem estimar espaço livre dentro de partições.
+
+    Intervalos não listados podem incluir metadados GPT/MBR: não são rotulados
+    como utilizáveis. Geometrias ambíguas ou inconsistentes são recusadas.
+    """
+    total=disco.get("Size")
+    particoes=disco.get("Partitions")
+    if type(total) is not int or total<=0 or not isinstance(particoes,list):
+        raise ValueError("Geometria indisponível.")
+    segmentos=[]
+    fim=0
+    if any(not isinstance(p,dict) or type(p.get("Offset")) is not int or type(p.get("Size")) is not int for p in particoes):
+        raise ValueError("Geometria de partição inválida.")
+    for p in sorted(particoes,key=lambda x:x["Offset"]):
+        inicio=p["Offset"];tamanho=p["Size"]
+        if inicio<fim or tamanho<=0 or inicio+tamanho>total:
+            raise ValueError("Geometria de partição inconsistente.")
+        if inicio>fim:
+            segmentos.append((fim,inicio-fim,None))
+        segmentos.append((inicio,tamanho,p))
+        fim=inicio+tamanho
+    if fim<total:
+        segmentos.append((fim,total-fim,None))
+    return segmentos
+
 def formatar(chave, valor):
     if valor is None or valor == "": return "Não informado"
     if isinstance(valor, bool): return "Sim" if valor else "Não"

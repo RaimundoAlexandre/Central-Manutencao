@@ -12,7 +12,7 @@ Eventos|Consulta registros do Windows e dos aplicativos.
 Informações do sistema|Abre o resumo de hardware, BIOS e software no MSInfo32.
 DirectX • diagnóstico|Verifica DirectX, vídeo, áudio e drivers.
 Ativação|Consulta o prazo de ativação do Windows.
-Segurança|Abre as proteções do Windows.
+Segurança|Consulta antivírus, firewall e ameaças; permite iniciar verificações e atualizar definições.
 Verificação rápida|Solicita uma análise rápida pelo Microsoft Defender.
 Ponto de restauração|Solicita uma cópia das configurações protegidas do sistema.
 Versão do Windows|Mostra edição, versão e compilação pelo winver.
@@ -23,8 +23,8 @@ Pasta Prefetch|Abre os dados de inicialização para inspeção, sem excluir arq
 Limpeza de disco|Escolha uma unidade e as categorias de arquivos a limpar.
 Esvaziar lixeira|Exclui permanentemente o conteúdo da Lixeira após confirmação.
 Cache da Store|Limpa o cache local da Microsoft Store sem abrir ou redefinir o aplicativo.
-Otimizar discos|Abre a otimização nativa para SSDs e HDs.
-Inicialização|Gerencia aplicativos que iniciam com o Windows.
+Otimizar discos|Analisa ou otimiza unidades NTFS fixas conforme o tipo de mídia, após confirmação.
+Inicialização|Consulta os aplicativos registrados para iniciar com o Windows.
 Planos de energia|Consulta e troca o plano ativo ou abre os ajustes avançados.
 Tela e suspensão|Define os tempos de suspensão e desligamento da tela.
 Diagnóstico energético|Analisa o consumo por cerca de um minuto e gera um relatório HTML.
@@ -32,30 +32,30 @@ Modo de Jogo|Abre o controle de prioridade de jogos do Windows.
 Xbox Game Bar|Abre as opções da barra de jogos.
 Gráficos e HAGS|Ajusta a preferência de GPU e o agendamento quando disponível.
 Hibernação|Ativa ou desativa a hibernação. Pode afetar a Inicialização Rápida.
-Adaptadores de rede|Abre as conexões de rede do Windows.
+Adaptadores de rede|Consulta os adaptadores, velocidade, estado e endereço MAC.
 Informações de rede|Consulta IP, MAC, DNS, adaptadores e salva um relatório.
 Políticas de grupo|Gerencia políticas locais de atualizações, banda e horário ativo. Também oferece acesso ao editor completo.
 Estatísticas|Consulta contadores de tráfego e erros por adaptador.
 Limpar cache DNS|Descarta resoluções de nomes armazenadas localmente.
 Ping|Testa o tempo de resposta e a perda de pacotes de um destino.
-Rotas de rede|Lista os saltos até um endereço usando tracert.
+Rotas de rede|Consulta a tabela de rotas e rastreia saltos até um destino.
 Conexões ativas|Mostra portas, conexões e identificadores de processos.
 Propriedades avançadas|Consulta e ajusta duplex, Jumbo e buffers permitidos pelo driver.
 Gerenciador de tarefas|Examina processos em execução e uso de recursos.
-Dispositivos|Consulta o hardware e gerencia drivers no Windows.
-Gerenciar discos|Abre a administração de volumes e partições.
+Dispositivos|Consulta hardware e estado dos dispositivos presentes.
+Gerenciar discos|Consulta partições e exibe um mapa visual dos discos; operações avançadas ficam na ferramenta nativa.
 Recursos|Exibe processos, memória, disco e rede em detalhe.
-Serviços|Abre a administração dos serviços do Windows.
-Agendador|Exibe e configura tarefas programadas.
-Windows Update|Abre as opções de atualização do sistema.
-Recursos opcionais|Ativa ou desativa componentes do Windows.
+Serviços|Consulta estado e modo de inicialização dos serviços.
+Agendador|Consulta tarefas programadas e seus estados.
+Windows Update|Consulta correções registradas; opções avançadas ficam no Windows.
+Recursos opcionais|Consulta o estado dos componentes opcionais.
 Agendar desligamento|Programa o desligamento após o número de minutos escolhido.
 Cancelar desligamento|Cancela o desligamento pendente do Windows.
 3DP Chip|Abre a ferramenta local ou oferece o download oficial.
 Instalador DirectX|Abre o instalador local ou oferece o download oficial da Microsoft.
 Painel de Controle|Abre a central clássica de configurações.
 Propriedades do sistema|Acessa memória virtual, variáveis de ambiente e nome do PC.
-Som|Gerencia dispositivos clássicos de reprodução e gravação.
+Som|Consulta os dispositivos de áudio e seus estados.
 Desinstalar programas|Abre a lista clássica para alterar ou remover aplicativos.
 Programas instalados|Lista os programas reconhecidos pelo WinGet.
 Instalar com WinGet|Busca e instala os programas selecionados após confirmação.
@@ -93,7 +93,7 @@ DICAS.update({
 })
 
 DICAS.update({
-    "Configurações do mouse": "Abre as propriedades do mouse do Windows.",
+    "Configurações do mouse": "Consulta e ajusta a velocidade do ponteiro mediante confirmação.",
     "Privacidade do Windows e Office": "Controla políticas de diagnóstico e assistentes legados, com reversão.",
     "Aplicativos nativos": "Remove aplicativos opcionais da conta atual, preservando componentes essenciais.",
 })

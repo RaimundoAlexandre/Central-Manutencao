@@ -1,15 +1,39 @@
 """Consultas nativas em tabelas Qt, sem executar alterações ao abrir a janela."""
 import csv
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QRectF
+from PySide6.QtGui import QPainter, QColor
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QTableWidget,
     QTableWidgetItem, QAbstractItemView, QHeaderView, QLineEdit, QLabel,
-    QTabWidget, QWidget, QComboBox, QFileDialog, QMessageBox)
-from componentes import button, label
+    QTabWidget, QWidget, QComboBox, QFileDialog, QMessageBox, QScrollArea)
+from componentes import button, label, box
 from desempenho import Tarefa
 from sistema import ps, launch
 from visual import confirmar, resultado
 
-from consultas_windows import CONSULTAS, FALLBACK, consultar, formatar, otimizar, rastrear
+from consultas_windows import CONSULTAS, FALLBACK, consultar, formatar, otimizar, rastrear, mapa_discos, segmentos_disco
+
+class BarraDisco(QWidget):
+    """Desenha a geometria real em escala; a legenda mantém partições pequenas legíveis."""
+    def __init__(self,total,segmentos):
+        super().__init__()
+        self.total=total
+        self.segmentos=segmentos
+        self.setFixedHeight(30)
+
+    @staticmethod
+    def cor(particao):
+        """Distingue partições do sistema, regiões listadas e intervalos."""
+        if particao is None:
+            return "#4b5563"
+        return "#9878d5" if particao.get("IsSystem") or particao.get("IsBoot") else "#4b91e3"
+
+    def paintEvent(self,event):
+        painter=QPainter(self)
+        for inicio,tamanho,p in self.segmentos:
+            painter.fillRect(QRectF(self.width()*inicio/self.total,0,
+                self.width()*tamanho/self.total,self.height()),QColor(self.cor(p)))
+        painter.end()
+
 
 class TelaIntegrada(QDialog):
     """Painel pesquisável; operações administrativas ainda não validadas ficam no atalho avançado."""
@@ -33,6 +57,16 @@ class TelaIntegrada(QDialog):
                 b=button(title,lambda a=modo:self.otimizar(a));row.addWidget(b);self.acoes.append(b)
         if nome in FALLBACK:
             row.addWidget(button("Ferramenta avançada do Windows",self.avancado))
+        if nome=="Gerenciar discos":
+            pg=QWidget();col=QVBoxLayout(pg);self.tabs.addTab(pg,"Mapa dos discos")
+            col.addWidget(label("Azul: partição • Roxo: sistema/inicialização • Cinza: intervalo sem partição listada","sub"))
+            aviso=label("O mapa não indica espaço livre dentro das partições nem garante que os intervalos possam ser utilizados.","sub")
+            aviso.setWordWrap(True);col.addWidget(aviso)
+            scroll=QScrollArea();scroll.setWidgetResizable(True)
+            self.map_widget=QWidget();self.map_layout=QVBoxLayout(self.map_widget)
+            scroll.setWidget(self.map_widget);col.addWidget(scroll,1)
+            self.map_button=button("Consultar mapa",lambda:self.executar(mapa_discos,"mapa"),style="blue")
+            col.addWidget(self.map_button)
         if nome=="Windows Update":
             body.addWidget(label("Lista de correções registradas pelo Windows; não representa todo o histórico de atualizações.","sub"))
         if nome=="Rotas de rede":
@@ -69,15 +103,29 @@ class TelaIntegrada(QDialog):
         q=self.busca.text().casefold()
         for i in range(self.table.rowCount()):
             self.table.setRowHidden(i,not any(q in self.table.item(i,j).text().casefold() if self.table.item(i,j) else False for j in range(self.table.columnCount())))
+        self.estado()
+
+    def unidade_selecionada(self):
+        """Recusa seleção vazia, filtrada ou sem identidade utilizável."""
+        i=self.table.currentRow()
+        if not 0<=i<len(self.dados) or self.table.isRowHidden(i) or not self.table.selectedItems():
+            return None
+        dado=self.dados[i]
+        if not dado.get("UniqueId") or not dado.get("DriveLetter") or dado.get("FileSystem")!="NTFS":
+            return None
+        return dado
+
     def estado(self,*_):
         self.consulta.setEnabled(not self.job);self.fechar.setEnabled(not self.job)
-        for b in self.acoes:b.setEnabled(not self.job and (self.nome!="Otimizar discos" or self.table.currentRow()>=0))
+        for b in self.acoes:b.setEnabled(not self.job and (self.nome!="Otimizar discos" or self.unidade_selecionada() is not None))
+        if hasattr(self,"map_button"):self.map_button.setEnabled(not self.job)
         if hasattr(self,"tracebutton"):self.tracebutton.setEnabled(not self.job)
     def executar(self,fn,modo):
         if self.job:return
         self.modo=modo;self.job=Tarefa(fn,self);self.status.setText("Em andamento…");self.estado()
         self.job.resultado.connect(self.concluido);self.job.finished.connect(self.fim);self.job.start()
     def preencher(self,table,rows):
+        table.clearSelection()
         table.setRowCount(len(rows))
         for i,row in enumerate(rows):
             for j,v in enumerate(row):
@@ -94,11 +142,36 @@ class TelaIntegrada(QDialog):
         elif self.modo in ("Firewall","Ameaças"):
             self.preencher(self.seguranca_tables[self.modo],[[formatar(k,d.get(k)) for k in CONSULTAS[self.modo][1]] for d in r])
             self.status.setText(f"{len(r)} registro(s) encontrados.")
+        elif self.modo=="mapa":
+            self.preencher_mapa(r)
+            self.status.setText(f"{len(r)} disco(s) encontrados.")
         elif self.modo=="trace":
             self.preencher(self.traces,r);self.status.setText(f"{len(r)} salto(s).")
         else:
             self.status.setText("Comando concluído pelo Windows. Consulte os detalhes.")
             resultado(self,self.nome,"Executado","O comando retornou sem erro.",str(r))
+    def preencher_mapa(self,discos):
+        """Reconstrói o mapa em cartões sem oferecer alterações de partição."""
+        while self.map_layout.count():
+            item=self.map_layout.takeAt(0)
+            if item.widget():item.widget().deleteLater()
+        for d in discos:
+            card=box(self.map_layout)
+            titulo=label(f"Disco {d.get('Number','?')} • {d.get('Name') or 'Sem nome'} • {formatar('Size',d.get('Size'))}","section")
+            titulo.setWordWrap(True);card.addWidget(titulo)
+            try:segmentos=segmentos_disco(d)
+            except ValueError:
+                card.addWidget(label("Geometria indisponível; consulte a tabela de partições.","warning"))
+                continue
+            card.addWidget(BarraDisco(d["Size"],segmentos))
+            for _,tamanho,p in segmentos:
+                if p is None:nome="Intervalo sem partição listada"
+                else:
+                    letra=p.get("DriveLetter")
+                    nome=f"Partição {p.get('PartitionNumber','?')}"+(f" • {letra}:" if letra else "")+f" • {p.get('Type') or 'Tipo não informado'}"
+                linha=label(f"{nome} — {formatar('Size',tamanho)}","sub")
+                linha.setWordWrap(True);card.addWidget(linha)
+        self.map_layout.addStretch()
     def fim(self):
         self.job.deleteLater();self.job=None;self.estado()
     def manutencao_ativa(self):
@@ -112,11 +185,12 @@ class TelaIntegrada(QDialog):
             try:launch(FALLBACK[self.nome])
             except Exception as err:resultado(self,self.nome,"Erro",str(err))
     def otimizar(self,analisar):
-        i=self.table.currentRow()
-        if self.job or self.manutencao_ativa() or not 0<=i<len(self.dados):return
-        letra=str(self.dados[i].get("DriveLetter","")).upper()
+        dado=self.unidade_selecionada()
+        if self.job or self.manutencao_ativa() or dado is None:return
+        letra=str(dado["DriveLetter"]).upper()
+        identidade=dado["UniqueId"]
         if confirmar(self,("Analisar " if analisar else "Otimizar conforme o tipo da mídia ")+letra+":?","Iniciar"):
-            self.executar(lambda:otimizar(letra,self.dados[i].get("UniqueId"),analisar),"operacao")
+            self.executar(lambda:otimizar(letra,identidade,analisar),"operacao")
     def defender(self,titulo,script):
         if not self.job and not self.manutencao_ativa() and confirmar(self,titulo+"?","Iniciar"):
             self.executar(lambda:ps(script,3600),"operacao")

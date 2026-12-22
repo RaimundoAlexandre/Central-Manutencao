@@ -38,4 +38,21 @@ class Consultas(unittest.TestCase):
         self.assertEqual(c.formatar("ReceivedBytes",1024),"1.00 KiB")
         self.assertEqual(c.formatar("Enabled",False),"Não")
 
+    def test_mapa_preserva_geometria(self):
+        """Não confunde intervalos sem partição com espaço livre no sistema de arquivos."""
+        p={"Offset":10,"Size":60,"PartitionNumber":1}
+        d={"Size":100,"Partitions":[p]}
+        self.assertEqual(c.segmentos_disco(d),[(0,10,None),(10,60,p),(70,30,None)])
+        self.assertEqual(c.segmentos_disco({"Size":100,"Partitions":[]}),[(0,100,None)])
+        with patch.object(c,"read_json",return_value=[d]) as read:
+            self.assertEqual(c.mapa_discos(),[d])
+            self.assertIn("Get-Disk",read.call_args.args[0])
+
+    def test_mapa_geometria_invalida(self):
+        """Não desenha proporções falsas quando a geometria não é coerente."""
+        for partes in ([{"Offset":-1,"Size":10}], [{"Offset":95,"Size":10}],
+            [{"Offset":1,"Size":50},{"Offset":25,"Size":40}], [{"Offset":"1","Size":10}]):
+            with self.assertRaises(ValueError):
+                c.segmentos_disco({"Size":100,"Partitions":partes})
+
 if __name__=="__main__":unittest.main()
