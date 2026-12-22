@@ -33,3 +33,10 @@ Escopo: revisão estática dos fluxos de manutenção, dados, atualização, bus
 - Benchmark no runner Windows, 5.000 arquivos sintéticos: indexação convencional 0,262 s; consulta mediana 1,945 ms; P95 2,112 ms; índice 1.941.504 bytes. Não representa a velocidade de toda uma unidade nem o desempenho em máquinas de usuários.
 - Candidato compilado (307 arquivos, 271 blobs); manifesto verificado. Instalador oficial da 1.3.4 validado pelo SHA-256, preparação pelo protocolo original e ativação usando o auxiliar binário original aprovadas. Dados e ferramentas preservados.
 - Ainda não executados: SMART/WinFR em equipamento real, testes manuais de operações administrativas, teste em Windows 10 de consumidor e medição em discos de usuários. Sem assinatura Authenticode conforme decisão do proprietário. Sem nova publicação; a release futura deverá repetir as verificações com sua versão definitiva.
+
+## Modularização da interface
+- `central.py` passa a ser apenas o ponto de entrada (38 linhas); `janela.py` agrega os módulos.
+- Estilo e paleta em `tema.py`; componentes reutilizáveis em `componentes.py`; navegação em `navegacao.py`; monitoramento em `dashboard.py`; histórico em `historico.py`; detalhes em `detalhes.py`; diálogos em `visual.py`; operações em `operacoes.py`.
+- Comparação AST confirmou equivalência dos 32 métodos originais (recompondo a montagem da interface), 6 componentes, estilo, seções e bloco de inicialização. O ponto de entrada, a versão e o protocolo incremental permanecem os mesmos.
+- Execução Windows: https://github.com/RaimundoAlexandre/Central-Manutencao/actions/runs/51181332960 — todas as etapas aprovadas: dependências, composição modular, regressão da interface e mecanismos, candidato compilado e migração com o instalador real da 1.3.4.
+- Comentários explicativos adicionados após a validação, com equivalência AST da versão testada; convenções futuras documentadas no AGENTS.md. Nenhuma versão publicada. A inspeção manual em um computador do usuário continua pendente.

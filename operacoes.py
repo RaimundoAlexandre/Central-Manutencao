@@ -26,6 +26,7 @@ from sistema import (ACTIONS, DRIVE, SYS, VERIFICACOES, activate, advanced,
     integridade_windows, inventory, launch, limpar_componentes, package,
     package_batch, package_rows, plans, run, verificar_defender, verificar_lote)
 
+# Apresenta pacotes para seleção, sem iniciar instalação automaticamente.
 def catalogo(self, name, rows):
     instalados = {r[1].casefold() for r in rows}
     registros = []
@@ -47,6 +48,7 @@ def catalogo(self, name, rows):
             self.revisar_fila(name, "install", ids)
     dlg.deleteLater()
 
+# Atualiza o indicador de progresso com a etapa real da fila.
 def mostrar_etapa(self, indice, total, nome):
     if not self.busy or self.pending[1] not in ("fila","sequencia"):
         return
@@ -65,6 +67,7 @@ def mostrar_etapa(self, indice, total, nome):
     if indice + 1 == total and self.pending[1]=="fila":
         self.parar.setEnabled(False)
 
+# Exibe as operações selecionadas e aguarda confirmação antes de executar.
 def revisar_fila(self, name, modo, ids):
     itens = list(dict.fromkeys(ids))
     if not itens:
@@ -89,12 +92,14 @@ def revisar_fila(self, name, modo, ids):
     self.parar.setVisible(len(itens) > 1)
     self.progress.layout().addWidget(self.parar)
 
+# Transforma a seleção do usuário em uma fila para revisão.
 def selecionar_operacoes(self, name, modo, registros):
     dlg = Seletor(self, name, registros, pacotes=True, remoto=False, app_icons=modo!="verificar")
     if dlg.exec():
         self.revisar_fila(name, modo, dlg.selecionados())
     dlg.deleteLater()
 
+# Encaminha cada ação pela regra correspondente e mantém as confirmações de segurança.
 def start(self, name):
     cmd = ACTIONS[name]
     if cmd == "mrt.exe" and not (SYS / cmd).is_file():
@@ -337,6 +342,7 @@ def start(self, name):
         return
     self.dispatch(name, "", lambda: launch(cmd))
 
+# Marca a janela como ocupada e inicia o worker com progresso indeterminado.
 def dispatch(self, name, mode, fn):
     self.busy = True
     self.status.hide()
@@ -378,6 +384,7 @@ def dispatch(self, name, mode, fn):
     self.pending = (name, mode)
     self.worker(fn, self.handle)
 
+# Interpreta o resultado na thread da interface; confirma etapas destrutivas antes de despachá-las.
 def handle(self, r):
     name, mode = self.pending
     self.busy = False

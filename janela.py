@@ -12,6 +12,7 @@ import visual
 import detalhes
 import operacoes
 
+# A janela agrega os módulos; os métodos mantêm o mesmo contrato de chamada.
 class Window(QWidget):
     andamento = Signal(int, int, str)
 
@@ -44,6 +45,7 @@ class Window(QWidget):
     dispatch = operacoes.dispatch
     handle = operacoes.handle
 
+    # Inicializa estado e conexões antes de montar os widgets; live=False evita consultas reais em testes.
     def __init__(self, live=True):
         super().__init__()
         self.setObjectName("root")
@@ -70,6 +72,7 @@ class Window(QWidget):
             self.tick()
 
 
+    # Mantém referência ao QThread e encaminha resultados à thread da interface.
     def worker(self, fn, slot):
         j = Job(fn, self)
         self.jobs.add(j)
@@ -78,12 +81,14 @@ class Window(QWidget):
         j.start()
 
 
+    # Libera a referência e agenda a destruição segura do worker.
     def finished(self):
         j = self.sender()
         self.jobs.discard(j)
         j.deleteLater()
 
 
+    # Bloqueia o fechamento enquanto houver operação ativa; não interrompe comandos do Windows.
     def closeEvent(self, e):
         if self.jobs or self.busy:
             e.ignore()
@@ -93,6 +98,7 @@ class Window(QWidget):
                 QTimer.singleShot(500, self.close)
 
 
+    # Reorganiza a grade quando o tamanho da janela muda.
     def resizeEvent(self, e):
         super().resizeEvent(e)
         self.reflow()

@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel,
                                QPushButton, QPlainTextEdit, QDialogButtonBox, QFileDialog, QMessageBox, QFrame, QApplication)
 
 
+# Mapeia o estado da operação para a cor semântica do tema.
 def cor_estado(estado):
     s = str(estado).casefold()
     if s == "erro" or s == "falha":
@@ -21,6 +22,7 @@ def cor_estado(estado):
         return CORES["sucesso"]
     return CORES["info"]
 
+# Prepara rótulos de texto com estilo padronizado.
 def texto(s, nome=""):
     lbl = QLabel(tr(s))
     lbl.setObjectName(nome)
@@ -28,6 +30,7 @@ def texto(s, nome=""):
     lbl.setTextFormat(Qt.PlainText)
     return lbl
 
+# Exibe uma confirmação explícita para operações que exigem autorização.
 def confirmar(parent, mensagem, acao="Continuar"):
     dlg = QDialog(parent)
     dlg.setWindowTitle("WinOptimus • " + tr("Confirmar operação"))
@@ -64,6 +67,7 @@ def confirmar(parent, mensagem, acao="Continuar"):
     dlg.deleteLater()
     return resultado
 
+# Apresenta o estado final e os detalhes opcionais da operação.
 def resultado(parent, titulo, estado, mensagem, detalhes=None):
     dlg=QDialog(parent)
     dlg.setWindowTitle(titulo)
@@ -101,6 +105,7 @@ def resultado(parent, titulo, estado, mensagem, detalhes=None):
     dlg.deleteLater()
 
 
+# Exibe texto de saída e oferece exportação somente quando solicitada.
 def showtext(self, name, s, export=False):
     dlg = QDialog(self)
     dlg.setWindowTitle(tr(name))
@@ -148,5 +153,6 @@ def showtext(self, name, s, export=False):
     dlg.resize(min(760, self.width()-40), min(530, max(260, 155 + 19 * (s.count("\n") + len(s) // 70))))
     dlg.exec()
 
+# Usa o diálogo de confirmação padronizado da interface.
 def confirm(self, s, acao="Continuar"):
     return confirmar(self, s, acao)

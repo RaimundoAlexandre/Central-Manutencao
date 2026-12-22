@@ -10,6 +10,7 @@ from idioma import tr
 from sistema import DATA, GROUPS, PAGES
 from visual import cor_estado
 
+# Monta a tabela e carrega o histórico disponível.
 def history(self, l):
     self.table = QTableWidget(0, 3)
     t = self.table
@@ -59,6 +60,7 @@ def history(self, l):
     except OSError:
         pass
 
+# Aplica os filtros à tabela sem modificar o arquivo persistido.
 def filtrar_historico(self,*_):
     q=self.history_query.text().casefold()
     group=self.history_group.currentData()
@@ -68,6 +70,7 @@ def filtrar_historico(self,*_):
         matches=not q or q in " ".join(item.text() for item in items).casefold()
         self.table.setRowHidden(i,not(matches and (group is None or items[1].text() in GROUPS[group])))
 
+# Insere o resultado no topo e limita a quantidade de linhas na interface.
 def row(self, row):
     t = self.table
     t.insertRow(0)
@@ -81,6 +84,7 @@ def row(self, row):
         t.removeRow(500)
     self.filtrar_historico()
 
+# Registra o resultado com limite de texto e permite omitir detalhes sensíveis.
 def complete(self, name, result, detalhes=None, registrar_detalhes=True):
     state, msg = ("Erro", str(result)) if isinstance(result, Exception) else result
     row = [time.strftime("%d/%m/%Y %H:%M:%S"), name, state, (msg + ("\n\n"+str(detalhes) if detalhes and registrar_detalhes else ""))[:4000] or state]

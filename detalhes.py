@@ -9,6 +9,7 @@ from componentes import label, box, button
 from hardware import TelaHardware
 from idioma import tr
 
+# Explica o escopo e solicita autorização antes da análise do registro.
 def iniciar_registro(self, nome):
     dlg = QDialog(self)
     dlg.setWindowTitle(tr(nome))
@@ -25,6 +26,7 @@ def iniciar_registro(self, nome):
     dlg.deleteLater()
     return iniciar
 
+# Apresenta a quantidade de referências encontradas antes da etapa de revisão.
 def resumo_registro(self, nome, invalidas, total, falhas):
     dlg = QDialog(self)
     dlg.setWindowTitle(tr(nome))
@@ -54,11 +56,13 @@ def resumo_registro(self, nome, invalidas, total, falhas):
     dlg.deleteLater()
     return revisar
 
+# Abre a tela especializada de inventário do hardware.
 def hardware_detalhes(self, componente):
     dlg = TelaHardware(self, componente)
     dlg.exec()
     dlg.deleteLater()
 
+# Organiza os dados em cartões e oferece exportação mediante solicitação.
 def mostrar_cartoes(self,nome,cartoes):
     dlg=QDialog(self)
     dlg.setWindowTitle(tr(nome))
@@ -114,6 +118,7 @@ def mostrar_cartoes(self,nome,cartoes):
     dlg.exec()
     dlg.deleteLater()
 
+# Encaminha o resultado de inventário para a apresentação apropriada.
 def details(self, r):
     titulos={"CPU":"Processador","GPU":"Placa de vídeo","RAM":"Memória RAM","Windows":"Sistema operacional"}
     campos = {"Windows": ("Edição", "Arquitetura", "Versão"),

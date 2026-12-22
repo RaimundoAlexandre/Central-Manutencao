@@ -31,6 +31,7 @@ SECOES = {
         ("Utilitários", ("Gerar QR Code", "Buscar arquivos", "Identificar arquivos bloqueados", "Vídeos e áudios", "Navegação privada com Tor", "Recuperar arquivos apagados"))],
 }
 
+# Cria a barra lateral, páginas e atalhos; consultas ao sistema são iniciadas pela janela.
 def montar_interface(self, live):
     main = QHBoxLayout(self)
     main.setContentsMargins(0, 0, 12, 0)
@@ -157,6 +158,7 @@ def montar_interface(self, live):
     self.go(0)
     self.reflow()
 
+# Sincroniza página, título e estado dos botões de navegação.
 def go(self, i):
     self.stack.setCurrentIndex(i)
     self.title.setText(tr("Painel de controle" if not i else PAGES[i]))
@@ -164,12 +166,14 @@ def go(self, i):
     for j, b in enumerate(self.nav):
         b.setChecked(i == j)
 
+# Vincula o identificador da ação ao despachante e à dica técnica.
 def action(self, name, icon=None, style=""):
     b = button(name, lambda: self.start(name), icon, style)
     b.setToolTip(DICAS[name])
     b.setProperty("acao", name)
     return b
 
+# Monta os cartões com rótulos acessíveis e registra a grade para redimensionamento.
 def grid(self, l, names, i):
     g = QGridLayout()
     g.setSpacing(8)
@@ -211,6 +215,7 @@ def grid(self, l, names, i):
         bs.append(b)
     self.grids.append((g, bs))
 
+# Recalcula a distribuição dos cartões sem reconstruir as páginas.
 def reflow(self):
     # Use a largura do conteúdo e as medidas reais dos botões, inclusive
     # quando a fonte do Windows ou a escala de exibição for maior.
@@ -231,6 +236,7 @@ def reflow(self):
         self.stats.removeWidget(frame)
         self.stats.addWidget(frame, j // k, j % k)
 
+# Abre o seletor de ferramentas e favoritos.
 def buscar(self):
     registros = [(PAGES[i], n, n, DICAS[n]) for i, grupo in GROUPS.items() for n in grupo]
     anterior = self.favoritos.copy()

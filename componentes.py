@@ -5,12 +5,14 @@ from PySide6.QtWidgets import QLabel, QFrame, QHBoxLayout, QVBoxLayout, QPushBut
 from sistema import ASSETS
 from idioma import tr
 
+# Centraliza tradução, estilo e renderização de texto não interpretado como HTML.
 def label(s, style=""):
     x = QLabel(tr(s))
     x.setObjectName(style)
     x.setTextFormat(Qt.PlainText)
     return x
 
+# Cria um cartão com espaçamento padronizado e retorna seu layout.
 def box(layout, h=False, style="card", weight=0):
     w = QFrame()
     w.setObjectName(style)
@@ -20,6 +22,7 @@ def box(layout, h=False, style="card", weight=0):
     layout.addWidget(w, weight)
     return l
 
+# Conecta o callback sem repassar o argumento checked do Qt.
 def button(title, fn, icon=None, style=""):
     b = QPushButton(tr(title))
     b.setObjectName(style)
@@ -30,6 +33,7 @@ def button(title, fn, icon=None, style=""):
     b.clicked.connect(lambda checked=False: fn())
     return b
 
+# Executa tarefas fora da interface e devolve exceções como resultados.
 class Job(QThread):
     result = Signal(object)
 
@@ -44,6 +48,7 @@ class Job(QThread):
             r = e
         self.result.emit(r)
 
+# Mantém uma janela limitada de amostras para o gráfico de monitoramento.
 class Curve(QWidget):
     def __init__(self):
         super().__init__()
@@ -69,6 +74,7 @@ class Curve(QWidget):
             p.drawPolyline(QPolygonF(pts))
         p.end()
 
+# Representa um valor percentual sem criar componentes adicionais.
 class Gauge(QWidget):
     def __init__(self):
         super().__init__()

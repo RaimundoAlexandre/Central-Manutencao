@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QSizePolicy, QVB
 from componentes import Curve, Gauge, box, label
 from sistema import DRIVE, gpu
 
+# Cria os cartões e guarda referências aos widgets atualizados posteriormente.
 def dashboard(self, l):
     l.addWidget(label("Hardware e monitoramento", "section"))
     self.stats = QGridLayout()
@@ -65,6 +66,7 @@ def dashboard(self, l):
         right.addWidget(x)
     right.addWidget(self.action("Hardware", 1, "blue"))
 
+# Aplica os dados de inventário recebidos do worker.
 def got_hw(self, r):
     if isinstance(r, Exception):
         self.os.setText("Dados indisponíveis")
@@ -72,10 +74,12 @@ def got_hw(self, r):
     self.hw = r
     self.os.setText(r["Windows"])
 
+# Atualiza a amostra dos sensores após consulta em segundo plano.
 def got_sensor(self, r):
     self.reading = False
     self.sensor = r if isinstance(r, dict) else {}
 
+# Atualiza métricas e limita consultas mais caras para evitar sobreposição.
 def tick(self):
     if self.stack.currentIndex() != 0:
         return
