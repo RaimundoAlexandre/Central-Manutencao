@@ -3,10 +3,15 @@ import json
 import unicodedata
 from idioma import tr
 
-from PySide6.QtCore import Qt, QSaveFile, QIODevice
+from PySide6.QtCore import Qt, QSaveFile, QIODevice, QFileInfo, QSize
+from PySide6.QtGui import QIcon, QPixmap, QPainter, QColor, QFont
+import hashlib
+import os
+import re
+from pathlib import Path
 from PySide6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-    QListWidgetItem, QPushButton, QComboBox, QCheckBox,
+    QListWidgetItem, QPushButton, QComboBox, QCheckBox, QFileIconProvider,
 )
 
 CATALOGO = {
@@ -33,6 +38,59 @@ CATALOGO_EXTRA = {
 def normalizar(texto):
     return "".join(c for c in unicodedata.normalize("NFD", texto.casefold())
                    if not unicodedata.combining(c))
+
+def icones_locais():
+    """Ícones reais dos programas instalados; nunca baixa imagens da Internet."""
+    if os.name != "nt":
+        return {}
+    import ctypes
+    import winreg
+    icons = {}
+    chave = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"
+    for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        for view in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
+            try:
+                with winreg.OpenKey(hive, chave, 0, winreg.KEY_READ | view) as root:
+                    for i in range(winreg.QueryInfoKey(root)[0]):
+                        try:
+                            with winreg.OpenKey(root, winreg.EnumKey(root, i)) as app:
+                                nome = winreg.QueryValueEx(app, "DisplayName")[0]
+                                raw = winreg.QueryValueEx(app, "DisplayIcon")[0]
+                                path = Path(os.path.expandvars(re.sub(r",\s*-?\d+$", "", str(raw)).strip('"')))
+                                # Não consultar compartilhamentos, caminhos relativos ou unidades de rede.
+                                if not path.is_absolute() or not path.drive or path.drive.startswith("\\"):
+                                    continue
+                                if ctypes.windll.kernel32.GetDriveTypeW(path.anchor) != 3:
+                                    continue
+                                if path.suffix.lower() not in (".exe", ".ico") or not path.is_file():
+                                    continue
+                                icons[normalizar(str(nome))] = str(path)
+                        except (OSError, ValueError, TypeError):
+                            continue
+            except OSError:
+                continue
+    return icons
+
+def icone_pacote(nome, ident, locais, provider):
+    nome = nome.split("  •  ")[0]
+    match = normalizar(nome)
+    path = locais.get(match)
+    if path:
+        icon = provider.icon(QFileInfo(path))
+        if not icon.isNull():
+            return icon
+    # Monograma próprio e neutro para apps ainda não instalados.
+    paleta = ("#315c8a", "#466c78", "#605b95", "#785478", "#356e60", "#835d45")
+    cor = paleta[hashlib.sha256(ident.encode()).digest()[0] % len(paleta)]
+    pix = QPixmap(36, 36); pix.fill(Qt.transparent)
+    p = QPainter(pix); p.setRenderHint(QPainter.Antialiasing)
+    p.setPen(Qt.NoPen); p.setBrush(QColor(cor)); p.drawRoundedRect(1,1,34,34,8,8)
+    p.setPen(QColor("#ffffff")); font = QFont("Segoe UI", 11, QFont.DemiBold); p.setFont(font)
+    partes = nome.split()
+    iniciais = ((partes[0][0] + partes[1][0]) if len(partes) > 1 else nome[:2]).upper() if nome else "?"
+    p.drawText(pix.rect(), Qt.AlignCenter, iniciais)
+    p.end()
+    return QIcon(pix)
 
 
 class Seletor(QDialog):
@@ -62,6 +120,9 @@ class Seletor(QDialog):
             layout.addWidget(self.somente)
         self.lista = QListWidget()
         self.lista.setAlternatingRowColors(True)
+        self.icones = icones_locais() if pacotes and remoto else {}
+        self.icon_provider = QFileIconProvider()
+        self.lista.setIconSize(QSize(32, 32))
         layout.addWidget(self.lista)
         self.detalhe = QLabel()
         self.detalhe.setTextFormat(Qt.PlainText)
@@ -105,6 +166,8 @@ class Seletor(QDialog):
             item = QListWidgetItem()
             item.setData(Qt.UserRole, (grupo, nome, chave, dica))
             item.setToolTip(dica)
+            if self.pacotes and self.remoto:
+                item.setIcon(icone_pacote(nome, chave, self.icones, self.icon_provider))
             if self.pacotes:
                 item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
                 item.setCheckState(Qt.Unchecked)

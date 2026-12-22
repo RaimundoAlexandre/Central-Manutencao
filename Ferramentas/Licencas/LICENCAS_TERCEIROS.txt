@@ -1,4 +1,4 @@
-WinOptimus 1.3.1 — componentes opcionais de terceiros
+WinOptimus 1.3.2 — componentes opcionais de terceiros
 A licença MIT aplica-se ao código próprio. Nenhum executável opcional
 é redistribuído neste pacote ou no instalador gerado por Instalar.bat.
 O usuário pode obter os componentes diretamente dos respectivos projetos,

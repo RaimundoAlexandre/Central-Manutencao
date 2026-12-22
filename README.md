@@ -1,4 +1,4 @@
-# WinOptimus 1.3.1
+# WinOptimus 1.3.2
 
 **Instalação atual:** leia LEIA-ME.txt. As instruções abaixo referentes à versão 1.3 são históricas.
 
@@ -119,3 +119,7 @@ compilação e não foi realizada compilação remota.
 As dependências Python são instaladas pelo BAT durante a compilação. Binários
 Windows e ações administrativas não foram executados neste ambiente Linux;
 foram conferidos sintaxe Python, abertura das páginas e seleção do catálogo.
+
+### 1.3.2 — atualização automática
+
+O workflow Publicar WinOptimus gera o instalador no Windows, verifica o SHA-256 e publica a nova versão quando versao.py muda em main. Também pode ser acionado manualmente. Versões publicadas não são sobrescritas.

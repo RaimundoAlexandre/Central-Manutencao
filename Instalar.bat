@@ -4,6 +4,7 @@ pushd "%~dp0" || exit /b 1
 echo [1/5] Preparando Python...
 set "PY=py -3"
 py -3 -V >nul 2>&1 || set "PY=python"
+if defined WINOPTIMUS_CI set "PY=python"
 %PY% -c "import sys;assert sys.version_info>=(3,10) and sys.maxsize>2**32" || goto erro
 if not defined ISCC (echo Inno Setup nao encontrado. Use Gerar-instalador.vbs. & goto erro)
 if not exist "%ISCC%" (echo Compilador Inno Setup nao encontrado. & goto erro)

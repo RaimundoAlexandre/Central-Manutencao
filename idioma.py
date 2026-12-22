@@ -137,6 +137,33 @@ O WinOptimus será fechado e reaberto automaticamente após a instalação. Cont
 """.splitlines():
     p,*v=linha.split("|"); T[p]=dict(zip(("en","es","fr","de"),v))
 
+for linha in """Sistema e hardware|System and hardware|Sistema y hardware|Système et matériel|System und Hardware
+Integridade e recuperação|Integrity and recovery|Integridad y recuperación|Intégrité et récupération|Integrität und Wiederherstellung
+Segurança e eventos|Security and events|Seguridad y eventos|Sécurité et événements|Sicherheit und Ereignisse
+Arquivos e armazenamento|Files and storage|Archivos y almacenamiento|Fichiers et stockage|Dateien und Speicher
+Registro|Registry|Registro|Registre|Registrierung
+Desempenho e reparo|Performance and repair|Rendimiento y reparación|Performances et réparation|Leistung und Reparatur
+Energia|Power|Energía|Énergie|Energie
+Jogos e gráficos|Gaming and graphics|Juegos y gráficos|Jeux et graphismes|Spiele und Grafik
+Informações e conexões|Information and connections|Información y conexiones|Informations et connexions|Informationen und Verbindungen
+Diagnóstico e ajustes|Diagnostics and settings|Diagnóstico y ajustes|Diagnostic et réglages|Diagnose und Einstellungen
+Instalação e atualizações|Installation and updates|Instalación y actualizaciones|Installation et mises à jour|Installation und Updates
+Aplicativos e desinstalação|Apps and uninstall|Aplicaciones y desinstalación|Applications et désinstallation|Apps und Deinstallation
+Administração do Windows|Windows administration|Administración de Windows|Administration Windows|Windows-Verwaltung
+Drivers e desligamento|Drivers and shutdown|Controladores y apagado|Pilotes et arrêt|Treiber und Herunterfahren
+Utilitários|Utilities|Utilidades|Utilitaires|Dienstprogramme
+Outras ferramentas|Other tools|Otras herramientas|Autres outils|Weitere Werkzeuge
+Confirmar operação|Confirm operation|Confirmar operación|Confirmer l’opération|Vorgang bestätigen
+Executar|Run|Ejecutar|Exécuter|Ausführen
+Download oficial|Official download|Descarga oficial|Téléchargement officiel|Offizieller Download
+Localizar executável|Locate executable|Localizar ejecutable|Localiser l’exécutable|Programmdatei suchen
+Verificar novamente|Check again|Comprobar de nuevo|Vérifier de nouveau|Erneut prüfen
+Ferramenta disponível|Tool available|Herramienta disponible|Outil disponible|Werkzeug verfügbar
+Ferramenta não encontrada|Tool not found|Herramienta no encontrada|Outil introuvable|Werkzeug nicht gefunden
+Revise a ação antes de continuar.|Review the action before continuing.|Revise la acción antes de continuar.|Vérifiez l’action avant de continuer.|Prüfen Sie den Vorgang vor dem Fortfahren.
+""".splitlines():
+    p,*v=linha.split("|"); T[p]=dict(zip(("en","es","fr","de"),v))
+
 
 def tr(s):
     if IDIOMA=="pt": return s

@@ -19,20 +19,34 @@ from PySide6.QtWidgets import *
 from PySide6.QtCore import *
 from PySide6.QtGui import *
 from functools import partial
+from visual import confirmar, cor_estado, CORES
 
 STYLE = """
 QWidget{color:#e5e7eb;font:13px 'Segoe UI';}
 QWidget#root,QWidget#page,QDialog,QMessageBox,QInputDialog,QFileDialog{background:#121418}
 QFrame#side,QFrame#card{background:#1c2128;border-radius:10px}
-QLabel#heading{font-size:18px;font-weight:600}
+QLabel#heading{font-size:19px;font-weight:600;color:#f1f5fb}
+QLabel#section{font-size:14px;font-weight:600;color:#b8cbe3;padding-top:3px}
+QLabel#success{color:#82d9bb;font-weight:600}
+QLabel#warning{color:#f3c479;font-weight:600}
+QLabel#error{color:#fa8484;font-weight:600}
+QLabel#info{color:#91bdf9;font-weight:600}
+QLabel#brand{font-size:16px;font-weight:600;color:#f1f5fb}
 QLabel#metric{font-size:22px;font-weight:bold;color:#86bbff}
 QLabel#sub{color:#a7b7ca;font-size:12px}
 QPushButton,QComboBox,QLineEdit,QSpinBox{background:#232c38;border:1px solid #354150;border-radius:6px;padding:7px 10px}
+QPushButton:disabled{color:#8290a3;background:#1b222c;border-color:#2a3441}
+QPushButton#danger{background:#973d46;border:1px solid #b75b64;font-weight:600}
+QPushButton#danger:hover{background:#b34a55}
+QPushButton#action{text-align:left;padding:7px 12px}
 QPushButton:hover{background:#294672;border-color:#598bd1}
 QPushButton#nav{background:transparent;text-align:left;border:none;padding:8px 10px}
 QPushButton#nav:hover,QPushButton#nav:checked{background:#253b59;color:#91c2ff}
 QPushButton#blue{background:#2563cd;border:none;font-weight:600}
 QPushButton#blue:hover{background:#397fee}
+QListWidget::item{padding:6px 5px;min-height:30px}
+QProgressBar{border:1px solid #354150;border-radius:6px;background:#19202a;text-align:center}
+QProgressBar::chunk{background:#3879d1;border-radius:5px}
 QTableWidget,QPlainTextEdit,QAbstractItemView{background:#191f27;alternate-background-color:#202731;border:none;selection-background-color:#275088}
 QHeaderView::section{background:#263342;color:#e5e7eb;border:none;padding:8px}
 QScrollArea{border:none;background:transparent}
@@ -40,6 +54,24 @@ QScrollBar:vertical{width:9px;background:#171c22}
 QScrollBar::handle:vertical{background:#425470;border-radius:4px;min-height:24px}
 QToolTip{background:#28374c;color:white}
 """
+
+SECOES = {
+    1: [("Sistema e hardware", ("Hardware", "Informações do sistema", "Versão do Windows", "DirectX • diagnóstico", "Ativação")),
+        ("Integridade e recuperação", ("Verificar SFC", "Reparar SFC", "Verificar DISM", "Reparar DISM", "Verificar disco", "Memória RAM", "Saúde dos discos", "Ponto de restauração")),
+        ("Segurança e eventos", ("Segurança", "Verificação rápida", "Remover malware", "Confiabilidade", "Eventos"))],
+    2: [("Arquivos e armazenamento", ("Arquivos temporários", "Pasta temporária", "Temporários Windows", "Limpeza de disco", "Esvaziar lixeira", "Cache da Store", "Pasta Prefetch", "Analisar armazenamento", "Limpeza seletiva")),
+        ("Registro", ("Corrigir referências do registro",))],
+    3: [("Desempenho e reparo", ("Otimizar discos", "Inicialização", "Verificar e Reparar Windows", "Manutenção personalizada", "Otimizar memória RAM", "Reparar barra de tarefas", "Atualizar ícones")),
+        ("Energia", ("Planos de energia", "Tela e suspensão", "Diagnóstico energético", "Hibernação")),
+        ("Jogos e gráficos", ("Modo de Jogo", "Xbox Game Bar", "Gráficos e HAGS"))],
+    4: [("Informações e conexões", ("Informações de rede", "Adaptadores de rede", "Estatísticas", "Conexões ativas", "Consultar senhas Wi-Fi")),
+        ("Diagnóstico e ajustes", ("Diagnosticar rede", "Ping", "Rastrear rota", "Limpar cache DNS", "Propriedades avançadas"))],
+    5: [("Instalação e atualizações", ("Instalar com WinGet", "Atualizar com WinGet", "Programas instalados")),
+        ("Aplicativos e desinstalação", ("Detalhes dos aplicativos", "Desinstalar programas", "Desinstalar com WinGet", "Revisar resíduos de aplicativos"))],
+    6: [("Administração do Windows", ("Gerenciador de tarefas", "Dispositivos", "Gerenciar discos", "Recursos", "Serviços", "Agendador", "Windows Update", "Recursos opcionais", "Painel de Controle", "Propriedades do sistema", "Som", "Políticas de grupo")),
+        ("Drivers e desligamento", ("3DP Chip", "Instalador DirectX", "Agendar desligamento", "Cancelar desligamento")),
+        ("Utilitários", ("Gerar QR Code", "Vídeos e áudios", "Navegação privada com Tor", "Recuperar arquivos apagados"))],
+}
 
 
 def label(s, style=""):
@@ -136,7 +168,7 @@ class Window(QWidget):
         logo = label("")
         logo.setPixmap(self.windowIcon().pixmap(40, 40))
         side.addWidget(logo)
-        side.addWidget(label("WinOptimus"))
+        side.addWidget(label("WinOptimus", "brand"))
         self.arquivo_favoritos = DATA / "favoritos.json"
         self.favoritos = ler_favoritos(self.arquivo_favoritos, ACTIONS)
         buscar = button("Buscar e favoritos", self.buscar)
@@ -207,21 +239,19 @@ class Window(QWidget):
                     Qt.AlignLeft,
                 )
             else:
-                hint = {
-                    4: "Duplex, Jumbo e buffers ficam em Propriedades avançadas. Consulte Informações de rede antes de alterar os ajustes.",
-                    3: "Escolha o recurso para abrir os controles do Windows.",
-                    2: "Selecione as categorias no Windows. Confira Downloads antes de excluir.",
-                    8: "Arquivos locais da distribuição portátil.",
-                }
-                text = label(
-                    hint.get(
-                        i, "Escolha uma operação. Os resultados ficam no histórico."
-                    ),
-                    "sub",
-                )
-                text.setWordWrap(True)
-                l.addWidget(text)
-                self.grid(l, GROUPS[i], [0, 1, 2, 3, 4, 9, 5, 6, 7, 8][i])
+                icone = [0, 1, 2, 3, 4, 9, 5, 6, 7, 8][i]
+                usados = set()
+                for titulo, nomes in SECOES.get(i, ()):
+                    nomes = [n for n in nomes if n in GROUPS[i] and n not in usados]
+                    if nomes:
+                        l.addWidget(label(titulo, "section"))
+                        self.grid(l, nomes, icone)
+                        usados.update(nomes)
+                restantes = [n for n in GROUPS[i] if n not in usados]
+                if restantes:
+                    if usados:
+                        l.addWidget(label("Outras ferramentas", "section"))
+                    self.grid(l, restantes, icone)
                 if i == 8:
                     card=box(l)
                     card.addWidget(label("Idioma","heading"))
@@ -288,8 +318,8 @@ class Window(QWidget):
         l.addLayout(g)
         bs = []
         for n in names:
-            b = self.action(n, i)
-            b.setFixedHeight(54)
+            b = self.action(n, i, "action")
+            b.setFixedHeight(44)
             bs.append(b)
         self.grids.append((g, bs))
 
@@ -315,7 +345,7 @@ class Window(QWidget):
             self.stats.addWidget(frame, j // k, j % k)
 
     def dashboard(self, l):
-        l.addWidget(label("Hardware e monitoramento"))
+        l.addWidget(label("Hardware e monitoramento", "section"))
         self.stats = QGridLayout()
         l.addLayout(self.stats)
         for n in ["CPU", "GPU", "Memória RAM", "Armazenamento", "Rede"]:
@@ -335,7 +365,7 @@ class Window(QWidget):
                 v.addWidget(x)
             self.metrics.append((f, a, d, c))
         fast = box(l)
-        fast.addWidget(label("Acesso rápido e otimização"))
+        fast.addWidget(label("Acesso rápido e otimização", "section"))
         self.grid(
             fast,
             [
@@ -351,11 +381,11 @@ class Window(QWidget):
         bottom = QHBoxLayout()
         l.addLayout(bottom)
         left = box(bottom, weight=1)
-        left.addWidget(label("Ferramentas administrativas"))
+        left.addWidget(label("Ferramentas administrativas", "section"))
         for n in ["Gerenciador de tarefas", "Dispositivos", "Gerenciar discos"]:
             left.addWidget(self.action(n, 5))
         right = box(bottom, weight=1)
-        right.addWidget(label("Sistema"))
+        right.addWidget(label("Sistema", "section"))
         self.os = label("Consultando Windows…", "sub")
         self.os.setWordWrap(True)
         self.up = label("", "sub")
@@ -423,7 +453,7 @@ class Window(QWidget):
                 d.setToolTip(details[j])
                 d.setText(
                     d.fontMetrics().elidedText(
-                        details[j], Qt.ElideRight, max(60, min(120, f.width() - 24))
+                        details[j], Qt.ElideRight, max(60, f.width() - 28)
                     )
                 )
         except Exception as e:
@@ -473,13 +503,7 @@ class Window(QWidget):
             cell = QTableWidgetItem(v)
             cell.setData(Qt.UserRole, row[3])
             if j == 2:
-                cell.setForeground(
-                    QColor(
-                        "#fa8484"
-                        if v == "Erro"
-                        else "#82d9bb" if v in ("Executado", "Salvo") else "#93bcff"
-                    )
-                )
+                cell.setForeground(QColor(cor_estado(v)))
             t.setItem(0, j, cell)
         if t.rowCount() > 500:
             t.removeRow(500)
@@ -532,20 +556,7 @@ class Window(QWidget):
         dlg.exec()
 
     def confirm(self, s, acao="Continuar"):
-        m = QMessageBox(self)
-        m.setWindowTitle("Confirmar operação")
-        m.setTextFormat(Qt.PlainText)
-        if s.count("\n") > 12 or len(s) > 650:
-            titulo, _, itens = s.partition("\n\n")
-            m.setText(titulo + " Confira a lista em Mostrar detalhes.")
-            m.setDetailedText(itens or s)
-        else:
-            m.setText(s)
-        ok = m.addButton(acao, QMessageBox.AcceptRole)
-        no = m.addButton("Cancelar", QMessageBox.RejectRole)
-        m.setDefaultButton(no)
-        m.exec()
-        return m.clickedButton() == ok
+        return confirmar(self, s, acao)
 
     def buscar(self):
         registros = [(PAGES[i], n, n, DICAS[n]) for i, grupo in GROUPS.items() for n in grupo]
@@ -786,16 +797,10 @@ class Window(QWidget):
                 return
             cmd = f"!shutdown.exe /s /t {n*60}"
         if cmd in ("chip", "directx"):
-            file = ferramentas_ext.obter(self, cmd)
+            file = ferramentas_ext.obter(self, cmd, confirmar_execucao=True)
             if file is None:
                 return
             folder = file.parent
-            if not self.confirm(
-                "Executar como administrador? Verifique a procedência e a assinatura digital.\n"
-                + str(file)
-            ):
-                return
-
             def external():
                 sp.Popen([file], cwd=folder)
                 return "Iniciado", str(file)
@@ -1089,13 +1094,35 @@ class Window(QWidget):
 
     def details(self, r):
         titulos={"CPU":"Processador","GPU":"Placa de vídeo","RAM":"Memória RAM","Windows":"Sistema operacional"}
-        self.mostrar_cartoes("Hardware",[(titulos.get(k,k),{"Informações":str(v).replace(" | "," • ").replace("\\n","\n")}) for k,v in r.items()])
+        campos = {"Windows": ("Edição", "Arquitetura", "Versão"),
+                  "CPU": ("Modelo", "Núcleos", "Processadores lógicos", "Frequência máxima")}
+        cartoes = []
+        for k, v in r.items():
+            valor = str(v).replace("\\n", "\n")
+            partes = valor.split(" | ")
+            if k in campos and len(partes) == len(campos[k]):
+                info = dict(zip(campos[k], partes))
+            elif k == "GPU":
+                info = {}
+                placas = re.split(r", (?=[^,]+ \| driver )", valor)
+                for idx, placa in enumerate(placas, 1):
+                    modelo, sep, driver = placa.partition(" | driver ")
+                    info[f"Adaptador {idx}"] = modelo
+                    if sep: info[f"Driver {idx}"] = driver
+            elif k in ("RAM", "Discos", "Rede"):
+                prefixo = {"RAM":"Módulo", "Discos":"Unidade", "Rede":"Adaptador"}[k]
+                info = {f"{prefixo} {i+1}": v for i,v in enumerate(valor.split(", "))}
+            else:
+                info = {"Informações": valor}
+            cartoes.append((titulos.get(k,k), info))
+        self.mostrar_cartoes("Hardware", cartoes)
 
     def complete(self, name, result, detalhes=None):
         state, msg = ("Erro", str(result)) if isinstance(result, Exception) else result
         row = [time.strftime("%d/%m/%Y %H:%M:%S"), name, state, msg[:4000] or state]
         self.row(row)
         self.status.setText(name + " • " + state)
+        self.status.setStyleSheet("color:" + cor_estado(state))
         try:
             DATA.mkdir(exist_ok=True)
             with self.logfile.open("a", encoding="utf8") as f:

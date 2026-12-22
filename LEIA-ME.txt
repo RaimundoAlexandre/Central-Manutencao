@@ -1,4 +1,4 @@
-WINOPTIMUS 1.3.1 — ETAPA 1
+WINOPTIMUS 1.3.2 — MELHORIAS VISUAIS
 Criador: Raimundo Alexandre Galdino | Código próprio: MIT
 
 PARA VOCÊ, DESENVOLVEDOR:
@@ -24,12 +24,11 @@ No aplicativo, entre em Sobre > Verificar atualizações.
 O programa consulta releases estáveis do repositório oficial,
 compara versões e, com sua confirmação, baixa o instalador, confere o
 SHA-256, fecha a interface, aplica e reabre o WinOptimus.
-Se a v1.3.1 ainda não estiver publicada, a mensagem informa que não há
-release estável; após publicá-la, a consulta informa que já está atualizado.
+A publicação da 1.3.2 permite testar a atualização a partir da 1.3.1.
 
 PUBLICAÇÃO NO GITHUB (depois de gerar e validar o instalador):
 https://github.com/RaimundoAlexandre/Central-Manutencao/releases/new
-Tag: v1.3.1 (use v1.3.2 quando as melhorias visuais forem autorizadas).
+Tag: v1.3.2. O GitHub Actions gera e publica os arquivos quando a versão muda na main.
 Anexe os dois arquivos de release: WinOptimus-Setup.exe e
 WinOptimus-Setup.exe.sha256. Não renomeie esses arquivos.
 Publique como release estável, não como rascunho ou pré-release.
@@ -43,7 +42,7 @@ são removidos pela atualização. O instalador preserva o executável e
 _internal anteriores em .winoptimus-rollback antes de substituir.
 Em falha normal de instalação tenta restaurar esses componentes; se a
 energia for interrompida ou a restauração falhar, preserve essa pasta de
-recuperação e não apague Dados. A geração não envolve compilação remota.
+recuperação e não apague Dados. A geração local continua disponível; o GitHub Actions também gera a versão pública.
 
 FERRAMENTAS:
 Os executáveis opcionais não acompanham o instalador público.
@@ -53,5 +52,4 @@ o executável ou abrir a página oficial. Não baixa automaticamente.
 Tor Browser e Windows File Recovery continuam opcionais.
 Consulte Ferramentas/Licencas/LICENCAS_TERCEIROS.txt antes de publicar.
 
-ETAPA 2: melhorias visuais NÃO implementadas nesta versão.
-A publicação da v1.3.2 depende da aprovação da v1.3.1.
+Versão 1.3.2: melhorias visuais e geração/publicação automatizadas.

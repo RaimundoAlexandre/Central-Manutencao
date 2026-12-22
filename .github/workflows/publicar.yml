@@ -1,0 +1,121 @@
+name: Publicar WinOptimus
+on:
+  push:
+    branches: [main]
+    paths: ['versao.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: winoptimus-publicacao
+  cancel-in-progress: false
+jobs:
+  gerar:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 20
+    outputs:
+      tag: ${{ steps.versao.outputs.tag }}
+      version: ${{ steps.versao.outputs.version }}
+      existing: ${{ steps.versao.outputs.existing }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Identificar versão
+        id: versao
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = (python -c "from versao import VERSION; print(VERSION)").Trim()
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Versão inválida' }
+          $tag = "v$version"
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+          gh release view $tag --json tagName 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            "existing=true" >> $env:GITHUB_OUTPUT
+            Write-Host 'A versão já foi publicada. Os arquivos existentes serão preservados.'
+          } else {
+            "existing=false" >> $env:GITHUB_OUTPUT
+          }
+          exit 0
+      - name: Localizar Inno Setup
+        if: steps.versao.outputs.existing == 'false'
+        shell: pwsh
+        run: |
+          $paths = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe")
+          $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+          if ($cmd) { $paths = @($cmd.Source) + $paths }
+          $iscc = $paths | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Falha ao instalar Inno Setup' }
+            $iscc = $paths | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+          }
+          if (-not $iscc) { throw 'ISCC.exe não encontrado' }
+          "ISCC=$iscc" >> $env:GITHUB_ENV
+      - name: Gerar instalador e SHA-256
+        if: steps.versao.outputs.existing == 'false'
+        shell: cmd
+        env:
+          WINOPTIMUS_CI: "1"
+        run: call Instalar.bat
+      - name: Verificar integridade e abertura da interface
+        if: steps.versao.outputs.existing == 'false'
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          $exe = 'release/WinOptimus-Setup.exe'
+          $hash = (Get-Content "$exe.sha256").Split(' ')[0]
+          if ((Get-FileHash $exe -Algorithm SHA256).Hash.ToLower() -ne $hash) { throw 'SHA-256 incompatível' }
+          .\.buildenv\Scripts\python.exe -m compileall -q central.py visual.py ferramentas.py selecao.py tela_atualizacao.py
+          if ($LASTEXITCODE -ne 0) { throw 'Falha de sintaxe' }
+          .\.buildenv\Scripts\python.exe -c "from central import QApplication, Window, STYLE; from selecao import Seletor; app=QApplication([]); app.setStyleSheet(STYLE); w=Window(False); [w.go(i) for i in range(len(w.nav))]; s=Seletor(w,'WinGet',[('Navegadores','Exemplo','Exemplo.App','Descrição')],pacotes=True); assert not s.lista.item(0).icon().isNull(); w.close(); s.close()"
+          if ($LASTEXITCODE -ne 0) { throw 'A interface não iniciou corretamente' }
+      - uses: actions/upload-artifact@v4
+        if: steps.versao.outputs.existing == 'false'
+        with:
+          name: WinOptimus-release
+          path: |
+            release/WinOptimus-Setup.exe
+            release/WinOptimus-Setup.exe.sha256
+          if-no-files-found: error
+          retention-days: 3
+  publicar:
+    needs: gerar
+    if: needs.gerar.outputs.existing == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: WinOptimus-release
+          path: release
+      - name: Publicar release estável
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.gerar.outputs.tag }}
+          VERSION: ${{ needs.gerar.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd release
+          sha256sum -c WinOptimus-Setup.exe.sha256
+          cd ..
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "A versão já existe; não será sobrescrita."
+            exit 0
+          fi
+          gh release create "$TAG" release/WinOptimus-Setup.exe release/WinOptimus-Setup.exe.sha256 \
+            --target "$GITHUB_SHA" --title "WinOptimus $VERSION" --notes-file NOTAS_RELEASE.md --latest

@@ -113,23 +113,81 @@ def download(parent, key):
     if not QDesktopServices.openUrl(QUrl(TOOLS[key][2])):
         QMessageBox.warning(parent, TOOLS[key][0], "Não foi possível abrir a página oficial.")
 
-def obter(parent, key):
-    """Quando disponível, não mostrar aviso nem botão de download."""
-    from PySide6.QtWidgets import QMessageBox
+def obter(parent, key, confirmar_execucao=False):
+    """Mostra a ação correta; downloads só aparecem quando não há executável."""
+    from PySide6.QtCore import Qt, QEvent, QObject
+    from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QFrame,
+                                   QPushButton, QLineEdit)
+    from visual import texto
+    from idioma import tr
     found = localizar(key)
-    if found:
+    if found and not confirmar_execucao:
         return found
-    name, names, _ = TOOLS[key]
-    box = QMessageBox(parent)
-    box.setWindowTitle(name)
-    box.setText("Ferramenta não encontrada ou executável inválido.")
-    box.setInformativeText("Se já tiver o programa, localize o executável original. Caso contrário, acesse o download oficial.")
-    locate = box.addButton("Localizar executável", QMessageBox.ActionRole)
-    get = box.addButton("Download oficial", QMessageBox.ActionRole)
-    box.addButton(QMessageBox.Cancel)
-    box.exec()
-    if box.clickedButton() == locate:
-        return selecionar(parent, key)
-    if box.clickedButton() == get:
-        download(parent, key)
-    return None
+    nome, _, _ = TOOLS[key]
+    dlg = QDialog(parent)
+    dlg.setWindowTitle(nome)
+    l = QVBoxLayout(dlg)
+    l.setContentsMargins(20, 18, 20, 18)
+    l.setSpacing(12)
+    l.addWidget(texto(nome, "heading"))
+    descricao = {"chip": "Identifique os componentes do computador e os drivers disponíveis.",
+                 "directx": "Instale as bibliotecas adicionais do DirectX quando necessário.",
+                 "smart": "Consulte informações de saúde dos discos com o Smartmontools."}
+    l.addWidget(texto(descricao.get(key, "Ferramenta opcional do WinOptimus."), "sub"))
+    card = QFrame(); card.setObjectName("card"); l.addWidget(card)
+    c = QVBoxLayout(card); c.setContentsMargins(14, 12, 14, 12); c.setSpacing(8)
+    estado = texto(""); c.addWidget(estado)
+    caminho = QLineEdit(); caminho.setReadOnly(True); c.addWidget(caminho)
+    aviso = texto(""); c.addWidget(aviso)
+    executar = QPushButton(tr("Executar" if confirmar_execucao else "Continuar"))
+    executar.setObjectName("blue")
+    localizar_btn = QPushButton(tr("Localizar executável"))
+    baixar = QPushButton(tr("Download oficial")); baixar.setObjectName("blue")
+    rever = QPushButton(tr("Verificar novamente"))
+    for b in (executar, baixar, localizar_btn, rever):
+        l.addWidget(b); b.setAutoDefault(False)
+    fechar = QPushButton(tr("Cancelar")); fechar.setDefault(True); l.addWidget(fechar)
+    def mostrar():
+        estado.setText(("✓  " if found else "⚠  ") + tr("Ferramenta disponível" if found else "Ferramenta não encontrada"))
+        estado.setStyleSheet("color: #82d9bb; font-weight: 600" if found else "color: #f3c479; font-weight: 600")
+        caminho.setVisible(found is not None)
+        if found:
+            caminho.setText(str(found)); caminho.setToolTip(str(found)); caminho.setCursorPosition(0)
+        aviso.setText(("Será executada como administrador. Confira a procedência e a assinatura digital."
+                        if confirmar_execucao else "A ferramenta será utilizada na consulta.")
+                       if found else "Localize uma cópia existente ou abra a página oficial.")
+        executar.setVisible(found is not None)
+        for b in (localizar_btn, baixar, rever): b.setVisible(found is None)
+        dlg.adjustSize()
+    def atualizar():
+        nonlocal found
+        found = localizar(key)
+        mostrar()
+    def escolher():
+        nonlocal found
+        p = selecionar(dlg, key)
+        if p:
+            found = p
+            mostrar()
+    def aceitar():
+        nonlocal found
+        if not found or not _valid(found):
+            atualizar()
+            return
+        dlg.accept()
+    executar.clicked.connect(aceitar)
+    fechar.clicked.connect(dlg.reject)
+    baixar.clicked.connect(lambda: download(dlg, key))
+    localizar_btn.clicked.connect(escolher)
+    rever.clicked.connect(atualizar)
+    class Revalidar(QObject):
+        def eventFilter(self, obj, event):
+            if event.type() == QEvent.WindowActivate and found is None:
+                atualizar()
+            return False
+    filtro = Revalidar(dlg); dlg.installEventFilter(filtro)
+    dlg.setMinimumWidth(430)
+    mostrar()
+    resultado = found if dlg.exec() == QDialog.Accepted else None
+    dlg.deleteLater()
+    return resultado
