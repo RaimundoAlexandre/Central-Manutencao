@@ -12,9 +12,6 @@ import psutil
 def recuperar(parent):
     exe = Path(os.getenv("LOCALAPPDATA", "")) / "Microsoft/WindowsApps/winfr.exe"
     if not exe.is_file():
-        exe = next((Path(d.strip('"')) / "winfr.exe" for d in os.environ.get("PATH", "").split(os.pathsep)
-                    if Path(d.strip('"')).is_absolute() and (Path(d.strip('"')) / "winfr.exe").is_file()), exe)
-    if not exe.is_file():
         if QMessageBox.question(parent, "Windows File Recovery",
                 "Instale o Windows File Recovery oficial da Microsoft gratuitamente pela Store. Abrir a página?") == QMessageBox.Yes:
             QDesktopServices.openUrl(QUrl("https://apps.microsoft.com/detail/9n26s50ln705"))

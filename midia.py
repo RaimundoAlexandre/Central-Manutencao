@@ -119,6 +119,22 @@ def midia(parent):
                 args += ["-x","--audio-format","mp3","--audio-quality",qualidade.currentText()+"K"]
             if capa.isChecked(): args += ["--embed-metadata","--embed-thumbnail"]
             args += ["--",url]
+        # A aplicação está elevada; nunca executar binários encontrados sem
+        # mostrar seus caminhos e obter confirmação específica.
+        ferramentas = [ff] if local else [yt, ff, probe, deno]
+        aviso = QMessageBox(dlg)
+        aviso.setIcon(QMessageBox.Warning)
+        aviso.setWindowTitle("Confirmar ferramentas externas")
+        aviso.setTextFormat(Qt.PlainText)
+        aviso.setText("Os seguintes executáveis serão utilizados com privilégios administrativos. Confira a procedência e a assinatura digital.")
+        aviso.setInformativeText("\n".join(str(p) for p in ferramentas))
+        aviso.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
+        aviso.setDefaultButton(QMessageBox.No)
+        if aviso.exec() != QMessageBox.Yes:
+            return
+        if not all(ferramentas_ext._valid(p) for p in ferramentas):
+            QMessageBox.warning(dlg, "Ferramentas", "Um executável deixou de ser válido.")
+            atualizar(); return
         texto.clear(); iniciar.setEnabled(False); parar.setEnabled(True)
         env = QProcessEnvironment.systemEnvironment()
         if not local:

@@ -6,13 +6,8 @@ import os
 from sistema import ROOT
 
 
-def _exe():
-    from ferramentas import localizar
-    return localizar("smart")
-
-
-def consultar():
-    exe=_exe()
+def consultar(exe=None):
+    # Só usa a ferramenta externa aprovada explicitamente nesta consulta.
     if not exe:
         return []
     def chamar(args):
@@ -47,10 +42,10 @@ def consultar():
         out.append((str(d.get("model_name") or d.get("model_family") or dev["name"])+" • SMART",campos))
     return out
 
-def diagnostico():
+def diagnostico(exe=None):
     from sistema import dados_discos, disk_cards
     try:
         nativos=disk_cards(dados_discos())
     except Exception:
         nativos=[]
-    return nativos, consultar()
+    return nativos, consultar(exe)

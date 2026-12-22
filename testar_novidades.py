@@ -220,3 +220,25 @@ with tempfile.TemporaryDirectory() as tmp:
     # Arquivo pode ser excluído logo após consultar, crucial para Windows.
     dest.unlink()
 print("1.3.9: filtros, sincronização, proteção de resíduos e fechamento SQLite verificados.")
+
+
+# Auditoria: falhas de inventário não autorizam limpeza e a identidade
+# da pasta é reconferida antes de enviá-la à Lixeira.
+with patch.object(residuos,"read_json",return_value={"DisplayName":"Exemplo"}):
+    try:residuos.inventario()
+    except RuntimeError:pass
+    else:raise AssertionError("Inventário incompleto aceito")
+with tempfile.TemporaryDirectory() as tmp:
+    root=Path(tmp);candidate=root/"Exemplo";candidate.mkdir()
+    with patch.object(residuos,"_raizes",return_value=[root]),patch.object(residuos,"analisar",return_value=([("Exemplo",candidate)],1)),patch("send2trash.send2trash") as trash:
+        identity=residuos.identidade_pasta(candidate)
+        assert identity is not None
+        (candidate/"novo.txt").write_text("preservar")
+        # Garante mudança da data mesmo em sistemas de baixa resolução.
+        os.utime(candidate,ns=(candidate.stat().st_atime_ns,identity[2]+2_000_000_000))
+        assert residuos.remover([("Exemplo",candidate)],{str(candidate):identity})[0]=="Parcial"
+        trash.assert_not_called()
+        current=residuos.identidade_pasta(candidate)
+        assert residuos.remover([("Exemplo",candidate)],{str(candidate):current})[0]=="Concluído"
+        trash.assert_called_once_with(str(candidate))
+print("Auditoria: inventário e identidade de resíduos verificados.")

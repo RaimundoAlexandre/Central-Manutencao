@@ -27,6 +27,7 @@ class TelaBusca(QDialog):
         self.selected_volumes={};self.ready=False;self.first=True
         self.preview_stop=Event();self.preview_key=None;self.preview_rows=[];self.preview_more=False;self.preview_used=False
         self.icons={};self.provider=QFileIconProvider()
+        self.retry_after={}
         layout=QVBoxLayout(self);layout.addWidget(texto("Buscar arquivos","heading"))
         row=QHBoxLayout();layout.addLayout(row)
         self.scope=QComboBox();row.addWidget(self.scope)
@@ -112,12 +113,17 @@ class TelaBusca(QDialog):
                 if self.stop.is_set():break
                 if live.get(root)!=identity:raise RuntimeError("A unidade mudou. Feche e abra a busca novamente.")
                 dest=index.database(root,identity);previous=index.estado(dest)
+                if auto and time.time()<self.retry_after.get(root,0):continue
                 if auto and previous is not None and time.time()-previous[0]<index.intervalo(dest):continue
                 self.progresso.emit(f"{'Atualizando' if previous else 'Criando'} índice de {root}…")
                 result=index.montar(root,dest,self.stop,lambda n:self.progresso.emit(f"Verificando {root}: {n:,} arquivos"),lambda:index.volumes().get(root)==identity,auto=auto,notice=self.progresso.emit)
                 if result is not None:
+                    self.retry_after.pop(root,None)
                     done+=1
                     self.unidade_pronta.emit()
+                elif previous and auto and not self.stop.is_set():
+                    # Não releia todo o diário inválido a cada minuto.
+                    self.retry_after[root]=max(time.time()+index.JOURNAL_INTERVAL,previous[0]+index.INTERVAL)
             return done,self.stop.is_set()
         self.update_job=Tarefa(build,self)
         self.update_job.resultado.connect(self.index_result);self.update_job.finished.connect(self.index_fim)
@@ -158,7 +164,6 @@ class TelaBusca(QDialog):
             paths=self.paths(roots);started=time.perf_counter()
             missing=[root for root,dest in zip(roots,paths) if index.estado(dest) is None]
             result=index.consultar([dest for root,dest in zip(roots,paths) if root not in missing],query,details=True,**filters)
-            elapsed=time.perf_counter()-started
             cached=len(paths)-len(missing)
             interim,interim_more,interim_total,_,_=index.consultar_parcial([index.database(r,roots[r]) for r in missing],query,**filters)
             preview_rows=old_preview;preview_more=old_more;mft_attempted=False
@@ -177,6 +182,7 @@ class TelaBusca(QDialog):
             unique={r[1]:r for r in full}
             for row in (*interim,*preview_rows):unique.setdefault(row[1],row)
             combined=list(unique.values())
+            elapsed=time.perf_counter()-started
             return ((combined[:index.LIMIT],more or interim_more or preview_more or len(combined)>index.LIMIT,total+interim_total,skipped,date),
                     cached,len(paths),elapsed,stable_key,preview_rows,preview_more,mft_attempted,bool(missing))
         self.executar(run,"search")

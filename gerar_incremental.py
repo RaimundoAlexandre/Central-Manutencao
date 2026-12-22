@@ -8,7 +8,7 @@ def build(slot, out):
     out.mkdir(parents=True,exist_ok=True)
     files=[]
     for p in sorted(slot.rglob("*")):
-        if not p.is_file() or p.name==MANIFEST: continue
+        if not p.is_file() or p==slot/MANIFEST: continue
         name=p.relative_to(slot).as_posix()
         safe_path(name)
         raw=p.read_bytes()

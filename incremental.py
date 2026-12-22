@@ -53,7 +53,7 @@ def safe_path(s):
     for p in parts:
         if not PART.fullmatch(p) or p in (".", "..") or p.endswith((" ", ".")):
             raise ValueError("Caminho inválido: " + s)
-        if p.split(".")[0].upper() in {"CON","PRN","AUX","NUL",*[f"COM{i}" for i in range(1,10)],*[f"LPT{i}" for i in range(1,10)]}:
+        if p.split(".")[0].rstrip(" ").upper() in {"CON","PRN","AUX","NUL",*[f"{prefix}{i}" for prefix in ("COM","LPT") for i in "123456789¹²³"]}:
             raise ValueError("Nome reservado")
     if parts[0] not in ("WinOptimus.exe", "_internal", "Licencas") or (parts[0]=="WinOptimus.exe" and len(parts)!=1):
         raise ValueError("Arquivo fora do aplicativo")
@@ -128,16 +128,31 @@ def clean_slot(p):
 def unpack(blob, dest, f):
     if len(blob)!=f["packed"] or hashlib.sha256(blob).hexdigest()!=f["blob"]:
         raise ValueError("Download corrompido")
+    # O slot ainda está inativo: escreva em blocos limitados, sem criar
+    # uma segunda cópia integral do arquivo descompactado na RAM.
     dec=zlib.decompressobj()
-    data=dec.decompress(blob,f["size"]+1)
-    if len(data)!=f["size"] or not dec.eof or dec.unused_data or dec.unconsumed_tail or hashlib.sha256(data).hexdigest()!=f["sha256"]:
-        raise ValueError("Conteúdo corrompido")
-    atomic(dest,data)
+    digest=hashlib.sha256();size=0
+    try:
+        with dest.open("xb") as stream:
+            for offset in range(0,len(blob),1024*1024):
+                chunk=blob[offset:offset+1024*1024]
+                while chunk:
+                    data=dec.decompress(chunk,min(1024*1024,f["size"]-size+1))
+                    size+=len(data)
+                    if size>f["size"] or dec.unused_data:
+                        raise ValueError("Conteúdo corrompido")
+                    stream.write(data);digest.update(data)
+                    chunk=dec.unconsumed_tail
+            if size!=f["size"] or not dec.eof or dec.unused_data or dec.unconsumed_tail or digest.hexdigest()!=f["sha256"]:
+                raise ValueError("Conteúdo corrompido")
+            stream.flush();os.fsync(stream.fileno())
+    except zlib.error as exc:
+        raise ValueError("Conteúdo comprimido inválido") from exc
 
 def stage(root, raw, fetch, progress, cancel):
     d=parse(raw); a=active(root); b=a.parent/("B" if a.name=="A" else "A")
     missing=plan(root,d); missing_paths={f["path"] for f in missing}; needed=sum({f["blob"]:f["packed"] for f in missing}.values())
-    # Caso hardlinks não estejam disponíveis, reserve espaço para a cópia local.
+    # Reserve espaço para uma geração independente, inclusive para os arquivos reutilizados.
     if shutil.disk_usage(a.parent).free < sum(f["size"] for f in d["files"])+32*1024**2:
         raise OSError("Espaço insuficiente para preparar uma atualização segura")
     clean_slot(b); b.mkdir()
@@ -157,10 +172,9 @@ def stage(root, raw, fetch, progress, cancel):
                     shutil.copyfile(src,dest)
             else:
                 if not valid(src,f): raise ValueError("Arquivo existente foi alterado durante a preparação")
-                # Gerações somente de leitura pela aplicação; nunca sobrescrever
-                # arquivos existentes no slot novo. Dados e ferramentas ficam fora.
-                try: os.link(src,dest)
-                except OSError: shutil.copyfile(src,dest)
+                # Cópias independentes preservam o rollback mesmo se um arquivo
+                # de uma geração for modificado. O download continua incremental.
+                shutil.copyfile(src,dest)
             if not valid(dest,f): raise ValueError("Arquivo local alterado durante preparação")
             if f["path"] in missing_paths: reused[f["blob"]]=dest
         atomic(b/MANIFEST,raw)
@@ -171,6 +185,24 @@ def stage(root, raw, fetch, progress, cancel):
 
 def verify_slot(b,raw,tag=None):
     d=parse(raw,tag)
-    for f in d["files"]:
-        if not valid(checked(b,f["path"]),f): raise ValueError("Falha de integridade: "+f["path"])
+    if reparse(b) or not b.is_dir():raise ValueError("Geração inválida")
+    expected={f["path"]:f for f in d["files"]}
+    seen=set();manifest_seen=False
+    def inaccessible(error):raise error
+    for base,dirs,files in os.walk(b,followlinks=False,onerror=inaccessible):
+        for name in dirs+files:
+            path=Path(base)/name
+            if reparse(path):raise ValueError("Caminho redirecionado na geração")
+        for name in files:
+            path=Path(base)/name
+            rel=path.relative_to(b).as_posix()
+            if rel==MANIFEST:
+                manifest_seen=True
+                if path.stat().st_size!=len(raw) or path.read_bytes()!=raw:
+                    raise ValueError("Manifesto local divergente")
+                continue
+            if rel not in expected or not valid(checked(b,rel),expected[rel]):
+                raise ValueError("Arquivo inesperado ou corrompido: "+rel)
+            seen.add(rel)
+    if not manifest_seen or seen!=set(expected):raise ValueError("Arquivos ausentes na geração")
     return d

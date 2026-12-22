@@ -88,6 +88,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'A interface não iniciou corretamente' }
           .\.buildenv\Scripts\python.exe testar_novidades.py
           if ($LASTEXITCODE -ne 0) { throw 'Falha nas novidades da versão' }
+          $env:QT_QPA_PLATFORM = 'windows'
+          .\.buildenv\Scripts\python.exe testar.py
+          if ($LASTEXITCODE -ne 0) { throw 'Falha nos testes de interface e regressão' }
+          $env:QT_QPA_PLATFORM = 'offscreen'
           .\.buildenv\Scripts\python.exe testar_manutencao_unificada.py
           if ($LASTEXITCODE -ne 0) { throw 'Falha na manutenção unificada' }
           $env:WINOPTIMUS_TEST_NTFS_NATIVE = '1'

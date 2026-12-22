@@ -145,6 +145,10 @@ with tempfile.TemporaryDirectory() as tmp:
     resumo = analisar_pasta(raiz, 1000, True, cancelar)
     assert "estimado: 3 bytes" in resumo and "Pastas vazias: 1" in resumo, resumo
     assert str(raiz / "c") not in resumo and (raiz / "b").exists()
+    for i in range(510):
+        (raiz / f"grande-{i:03}.bin").write_bytes(b"x"*(i+1))
+    resumo=analisar_pasta(raiz,1,False,cancelar)
+    assert "Arquivos grandes: 514" in resumo and "grande-509.bin" in resumo and "grande-000.bin" not in resumo
     cancelar.set()
     assert "cancelada" in analisar_pasta(raiz, 1, True, cancelar)
     qr = imagem_qr("WinOptimus • manutenção", 512)

@@ -2,6 +2,7 @@
 import os
 import stat
 import hashlib
+import heapq
 from collections import defaultdict
 from pathlib import Path
 
@@ -105,15 +106,19 @@ def ignorar(info):
 
 def analisar_pasta(raiz, minimo, duplicados, cancelar):
     raiz = Path(raiz)
-    if ignorar(raiz.lstat()):
+    if not raiz.is_absolute() or (os.name=="nt" and raiz.drive.startswith("\\")) or any(
+            ignorar(p.lstat()) for p in (*reversed(raiz.parents),raiz)):
         raise ValueError("Escolha uma pasta local sem redirecionamento.")
     pilha = [raiz]
     grupos = defaultdict(list)
     grandes, vazias, repetidos = [], [], []
-    ignorados = economia = 0
+    ignorados = economia = total_grandes = total_vazias = total_repetidos = 0
     while pilha:
-        pasta = pilha.pop()
+        if cancelar.is_set():return "Análise cancelada."
+        pasta = Path(pilha.pop())
         try:
+            if ignorar(pasta.lstat()):
+                ignorados+=1;continue
             with os.scandir(pasta) as entradas:
                 vazia = True
                 for entrada in entradas:
@@ -128,7 +133,10 @@ def analisar_pasta(raiz, minimo, duplicados, cancelar):
                             pilha.append(entrada.path)
                         elif stat.S_ISREG(info.st_mode):
                             if info.st_size >= minimo:
-                                grandes.append((info.st_size, entrada.path))
+                                total_grandes+=1
+                                item=(info.st_size,entrada.path)
+                                if len(grandes)<500:heapq.heappush(grandes,item)
+                                elif item>grandes[0]:heapq.heapreplace(grandes,item)
                             # DirEntry.stat no Windows pode retornar st_nlink=0.
                             # Verifique os links com lstat apenas nos grupos candidatos.
                             if duplicados and info.st_size:
@@ -136,7 +144,8 @@ def analisar_pasta(raiz, minimo, duplicados, cancelar):
                     except OSError:
                         ignorados += 1
                 if vazia and pasta != raiz:
-                    vazias.append(str(pasta))
+                    total_vazias+=1
+                    if len(vazias)<500:vazias.append(str(pasta))
         except OSError:
             ignorados += 1
     for tamanho, caminhos in grupos.items():
@@ -144,6 +153,7 @@ def analisar_pasta(raiz, minimo, duplicados, cancelar):
             continue
         hashes = defaultdict(list)
         for caminho in caminhos:
+            if cancelar.is_set():return "Análise cancelada."
             try:
                 antes = os.lstat(caminho)
                 if ignorar(antes) or antes.st_nlink != 1 or antes.st_size != tamanho:
@@ -151,6 +161,11 @@ def analisar_pasta(raiz, minimo, duplicados, cancelar):
                     continue
                 resumo = hashlib.sha256()
                 with open(caminho, "rb") as arq:
+                    aberto=os.fstat(arq.fileno())
+                    if (ignorar(aberto) or aberto.st_nlink!=1 or not stat.S_ISREG(aberto.st_mode)
+                            or (aberto.st_dev,aberto.st_ino,aberto.st_mtime_ns,aberto.st_size)!=
+                            (antes.st_dev,antes.st_ino,antes.st_mtime_ns,antes.st_size)):
+                        ignorados+=1;continue
                     while bloco := arq.read(1024 * 1024):
                         if cancelar.is_set():
                             return "Análise cancelada."
@@ -167,12 +182,14 @@ def analisar_pasta(raiz, minimo, duplicados, cancelar):
         for iguais in hashes.values():
             if len(iguais) > 1:
                 economia += tamanho * (len(iguais)-1)
-                repetidos.append(f"{tamanho} bytes por cópia\n" + "\n".join(iguais))
+                total_repetidos+=1
+                if len(repetidos)<500:
+                    repetidos.append(f"{tamanho} bytes por cópia • {len(iguais)} arquivos\n" + "\n".join(iguais[:500]) + ("\n…demais caminhos omitidos." if len(iguais)>500 else ""))
     linhas = [f"Itens ignorados ou inacessíveis: {ignorados}", "Nenhum arquivo foi alterado."]
     if duplicados:
         linhas += [f"Cópias adicionais • tamanho lógico estimado: {economia} bytes",
-                   f"Grupos com conteúdo igual: {len(repetidos)}", *repetidos[:500]]
-    linhas += [f"Arquivos grandes: {len(grandes)}"]
+                   f"Grupos com conteúdo igual: {total_repetidos}", *repetidos]
+    linhas += [f"Arquivos grandes: {total_grandes}"]
     linhas.extend(f"{n/1048576:.1f} MiB • {p}" for n,p in sorted(grandes, reverse=True)[:500])
-    linhas += [f"Pastas vazias: {len(vazias)}", *vazias[:500], "Exibidos até 500 resultados por categoria."]
+    linhas += [f"Pastas vazias: {total_vazias}", *vazias, "Exibidos até 500 resultados por categoria."]
     return "\n\n".join(linhas)

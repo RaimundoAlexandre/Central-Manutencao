@@ -12,14 +12,23 @@ HIST = DATA / "desinstalados.json"
 
 
 def inventario():
-    return read_json(r"""
-    $paths=@('HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
-             'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
-             'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*')
-    $p=@(Get-ItemProperty $paths -ErrorAction SilentlyContinue | Where-Object {$_.DisplayName -and -not $_.SystemComponent} |
-      Select-Object DisplayName,InstallLocation,Publisher,PSPath)
+    rows=read_json(r"""
+    $paths=@('HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
+             'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall',
+             'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall')
+    $p=@(foreach($path in $paths){
+      if(Test-Path -LiteralPath $path -ErrorAction Stop){
+        Get-ChildItem -LiteralPath $path -ErrorAction Stop | ForEach-Object {
+          Get-ItemProperty -LiteralPath $_.PSPath -ErrorAction Stop
+        } | Where-Object {$_.DisplayName -and -not $_.SystemComponent} |
+          Select-Object DisplayName,InstallLocation,Publisher,PSPath
+      }
+    })
     ConvertTo-Json -InputObject $p -Compress
     """)
+    if not isinstance(rows,list) or any(not isinstance(x,dict) or not isinstance(x.get("DisplayName"),str) or not isinstance(x.get("PSPath"),str) for x in rows):
+        raise RuntimeError("Inventário de aplicativos incompleto; operação recusada.")
+    return rows
 
 
 def _historico():
@@ -156,13 +165,23 @@ def analisar_detalhado():
         if _path_seguro(p,_raizes()):tamanhos[str(p)]=_medir(p,min(limite,time.monotonic()+2))
     return itens,evidencias,tamanhos
 
-def remover(itens):
+def identidade_pasta(p):
+    if not _path_seguro(p,_raizes()):return None
+    try:
+        st=p.lstat()
+        return (st.st_dev,st.st_ino,st.st_mtime_ns) if st.st_ino else None
+    except OSError:return None
+
+
+def remover(itens,identidades):
     from send2trash import send2trash
     atuais,_=analisar()
     permitidos={str(p) for _,p in atuais}
     removidos=0
     for _,p in itens:
         if str(p) not in permitidos: continue
+        ident=identidades.get(str(p))
+        if ident is None or identidade_pasta(p)!=ident:continue
         try:
             send2trash(str(p))
             removidos+=1
@@ -181,6 +200,7 @@ class PreviaResiduos(QDialog):
     def __init__(self,parent,itens,evidencias,tamanhos=None):
         super().__init__(parent)
         self.itens=itens
+        self.identidades={str(p):identidade_pasta(p) for _,p in itens}
         self.tamanhos=tamanhos or {}
         self.setWindowTitle(tr("Revisar resíduos de aplicativos"))
         self.resize(760 if itens else 520,440 if itens else 240)

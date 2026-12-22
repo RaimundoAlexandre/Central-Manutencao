@@ -80,6 +80,16 @@ class NTFS(unittest.TestCase):
                 self.assertEqual(index.montar(root,db,Event()),(2,0))
             self.assertEqual(index.consultar([db],"extra")[0],[("extra.txt",str(root/"extra.txt"))])
 
+    def test_redirected_cache_refused(self):
+        with TemporaryDirectory() as d:
+            root=Path(d);files=root/"files";files.mkdir()
+            target=root/"target.sqlite";target.write_bytes(b"preservar")
+            dest=root/"index.sqlite"
+            try:dest.symlink_to(target)
+            except OSError:self.skipTest("Criação de links indisponível")
+            with self.assertRaises(OSError):index.montar(files,dest,Event())
+            self.assertEqual(target.read_bytes(),b"preservar")
+
     def test_partial_query(self):
         with TemporaryDirectory() as d:
             dest=Path(d)/"index.sqlite"

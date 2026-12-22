@@ -236,7 +236,10 @@ def consultar_incremental(root):
         raise AtualizacaoErro("Não foi possível verificar a atualização incremental: "+str(e)) from e
 
 def baixar_incremental(release, root, progresso, cancelar):
-    from incremental import stage
+    from incremental import stage, parse
+    if hashlib.sha256(release.manifesto).hexdigest()!=release.sha256:
+        raise AtualizacaoErro("Manifesto alterado antes do download.")
+    parse(release.manifesto,release.tag)
     base=f"https://github.com/{REPO}/releases/download/{quote(release.tag,safe='')}/"
     def fetch(f, report):
         data=bytearray()
@@ -248,5 +251,8 @@ def baixar_incremental(release, root, progresso, cancelar):
                 data.extend(b)
                 report(len(data))
                 if len(data)>f["packed"]: raise AtualizacaoErro("Tamanho incorreto do arquivo.")
-        return bytes(data)
-    return stage(root,release.manifesto,fetch,progresso,cancelar)
+        return data
+    # Impede que um preparador altere o slot enquanto outro auxiliar o ativa.
+    from aplicar_incremental import Mutex
+    with Mutex():
+        return stage(root,release.manifesto,fetch,progresso,cancelar)

@@ -40,8 +40,35 @@ def database(root,identity,folder=None):
     key=hashlib.sha256((str(root)+"|"+identity).encode()).hexdigest()[:32]
     return folder/(key+".sqlite")
 
+def _safe_cache_path(path):
+    path=Path(path).absolute()
+    for candidate in (*reversed(path.parents),path):
+        try:info=candidate.lstat()
+        except FileNotFoundError:continue
+        if stat.S_ISLNK(info.st_mode) or getattr(info,"st_file_attributes",0)&ntfs.REPARSE:
+            raise OSError("Caminho do índice redirecionado; operação recusada.")
+    return path
+
+
+def _safe_database(path):
+    path=_safe_cache_path(path)
+    for suffix in ("-wal","-shm","-journal"):
+        _safe_cache_path(Path(str(path)+suffix))
+    return path
+
+
 def _connect_read(path):
-    return sqlite3.connect(Path(path).resolve().as_uri()+"?mode=ro",uri=True,timeout=3)
+    path=_safe_database(path)
+    db=sqlite3.connect(path.as_uri()+"?mode=ro",uri=True,timeout=3)
+    db.execute("PRAGMA trusted_schema=OFF")
+    db.execute("PRAGMA query_only=ON")
+    return db
+
+
+def _connect_write(path,timeout=10):
+    db=sqlite3.connect(_safe_database(path),timeout=timeout)
+    db.execute("PRAGMA trusted_schema=OFF")
+    return db
 
 def estado(path):
     """Metadados do índice válido; fecha o handle explicitamente no Windows."""
@@ -50,7 +77,7 @@ def estado(path):
         with closing(_connect_read(path)) as db:
             if db.execute("PRAGMA user_version").fetchone()[0]!=SCHEMA:return None
             return db.execute("SELECT created,total,skipped FROM meta").fetchone()
-    except sqlite3.Error:
+    except (OSError,sqlite3.Error):
         return None
 
 def _checkpoint(root):
@@ -79,7 +106,7 @@ def intervalo(path):
 
 def _journal_refresh(root,dest,stop,valid,notice):
     """Aplica somente mudanças seguras, sem modificar a imagem anterior até commit."""
-    with closing(sqlite3.connect(dest,timeout=10)) as db:
+    with closing(_connect_write(dest)) as db:
         previous=_load_checkpoint(db)
         if previous is None:raise ntfs.Unsupported("Índice ainda não possui ponto USN")
         with ntfs.volume(root) as v:
@@ -156,7 +183,7 @@ def _scan(root,db,table,stop,progress,snapshot=None):
 def _refresh(root,dest,stop,progress,valid,checkpoint=None):
     """Varre metadados em tabela temporária; modifica apenas registros alterados.
     Leitores continuam consultando a versão anterior até o commit."""
-    with closing(sqlite3.connect(dest,timeout=10)) as db:
+    with closing(_connect_write(dest)) as db:
         db.execute("PRAGMA temp_store=FILE")
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("CREATE TEMP TABLE incoming(name TEXT,path TEXT PRIMARY KEY,folded TEXT,ext TEXT,size INTEGER,modified REAL) WITHOUT ROWID")
@@ -187,7 +214,8 @@ def _refresh(root,dest,stop,progress,valid,checkpoint=None):
 
 def montar(root,dest,stop,progress=lambda n:None,valid=lambda:True,*,auto=False,notice=lambda s:None):
     """Cria uma vez, depois faz sincronização incremental transacional."""
-    root=Path(root);dest=Path(dest);dest.parent.mkdir(parents=True,exist_ok=True)
+    root=Path(root);dest=_safe_cache_path(dest);dest.parent.mkdir(parents=True,exist_ok=True)
+    _safe_cache_path(dest)
     if stop.is_set():return None
     previous=estado(dest)
     if previous is not None:
@@ -204,7 +232,7 @@ def montar(root,dest,stop,progress=lambda n:None,valid=lambda:True,*,auto=False,
     tmp=dest.with_suffix(".building")
     with _PREVIEW_LOCK:
         for p in (tmp,Path(str(tmp)+"-wal"),Path(str(tmp)+"-shm"),Path(str(tmp)+"-journal")):p.unlink(missing_ok=True)
-    db=sqlite3.connect(tmp)
+    db=_connect_write(tmp)
     try:
         checkpoint=_checkpoint(root)
         db.execute("PRAGMA journal_mode=WAL")
@@ -279,6 +307,6 @@ def consultar_parcial(destinations,query,**filters):
         try:
             return consultar([Path(d).with_suffix(".building") for d in destinations],query,
                              details=True,partial=True,**filters)
-        except sqlite3.Error:
+        except (OSError,sqlite3.Error):
             # Schema ainda sendo criado, índice promovido ou cancelado.
             return [],False,0,0,None

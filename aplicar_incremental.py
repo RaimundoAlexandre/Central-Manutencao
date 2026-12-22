@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 import psutil
-from incremental import MANIFEST, active, atomic, clean_slot, verify_slot
+from incremental import MANIFEST, MAX_MANIFEST, active, atomic, reparse, verify_slot
 from estrutura import pasta_app
 
 LOCK = r"Local\WinOptimus.Update.RaimundoAlexandre"
@@ -65,7 +65,10 @@ def apply(args):
             old=active(root)
             if Path(sys.executable).parent!=old or slot not in ("A","B") or slot==old.name: raise ValueError("Geração inválida")
             new=old.parent/slot
-            raw=(new/MANIFEST).read_bytes()
+            manifest=new/MANIFEST
+            if reparse(new) or reparse(manifest):raise ValueError("Manifesto redirecionado")
+            with manifest.open("rb") as stream:raw=stream.read(MAX_MANIFEST+1)
+            if len(raw)>MAX_MANIFEST:raise ValueError("Manifesto grande demais")
             if hashlib.sha256(raw).hexdigest()!=digest: raise ValueError("Manifesto alterado")
             parent=psutil.Process(int(parent_id))
             if abs(parent.create_time()-float(created))>.01: raise ValueError("Processo original não encontrado")

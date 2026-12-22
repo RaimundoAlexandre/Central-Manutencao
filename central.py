@@ -876,9 +876,9 @@ class Window(QWidget):
             self.progress.layout().addWidget(button("Cancelar análise", cancelar.set))
             return
         if cmd == "discos":
-            if not ferramentas_ext.localizar("smart"):
-                ferramentas_ext.obter(self, "smart")
-            self.dispatch(name, "discos", smart.diagnostico)
+            exe = ferramentas_ext.obter(self, "smart", confirmar_execucao=True)
+            # Cancelar a ferramenta opcional preserva o diagnóstico nativo.
+            self.dispatch(name, "discos", lambda: smart.diagnostico(exe))
             return
         if cmd == "$Start-MpScan -ScanType QuickScan":
             if self.confirm("Iniciar a verificação rápida do Microsoft Defender?"):
@@ -1072,9 +1072,10 @@ class Window(QWidget):
             itens, evidencias, *tamanhos = r
             dlg=residuos.PreviaResiduos(self,itens,evidencias,tamanhos[0] if tamanhos else None)
             escolhidos=dlg.selecionados() if dlg.exec() else []
+            identidades=dlg.identidades
             dlg.deleteLater()
             if escolhidos and self.confirm("Mover as pastas selecionadas para a Lixeira? Revise se contêm dados que deseja manter.\n\n"+"\n".join(str(p) for _,p in escolhidos)):
-                self.dispatch(name, "", lambda: residuos.remover(escolhidos))
+                self.dispatch(name, "", lambda: residuos.remover(escolhidos,identidades))
             return
         if mode == "discos" and not isinstance(r, Exception):
             nativos, detalhes_smart = r

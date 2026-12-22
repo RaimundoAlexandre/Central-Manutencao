@@ -46,9 +46,31 @@ class Incremental(unittest.TestCase):
         with self.assertRaises(InterruptedError): stage(self.root,self.raw,lambda *_:b"x",lambda *_:None,e)
         self.assertEqual(active(self.root).name,"A")
     def test_paths(self):
-        for path in ("../Dados/prefs","_internal/../evil","_internal/COM1.dll","_internal/C:bad","Ferramentas/x.exe"):
+        for path in ("../Dados/prefs","_internal/../evil","_internal/COM1.dll","_internal/COM¹.dll","_internal/CON .dll","_internal/C:bad","Ferramentas/x.exe"):
             bad=dict(self.files[1],path=path)
             with self.assertRaises(ValueError): parse(json.dumps(dict(protocol=1,version="1.3.5",files=[self.files[0],bad])).encode())
+    def test_generations_independent(self):
+        b=stage(self.root,self.raw,lambda f,_:self.blobs[f["blob"]],lambda *_:None,Event())
+        (b/"_internal/reuse.dll").write_bytes(b"changed")
+        self.assertEqual((self.root/"App/A/_internal/reuse.dll").read_bytes(),b"same")
+    def test_unexpected_file_and_manifest(self):
+        b=stage(self.root,self.raw,lambda f,_:self.blobs[f["blob"]],lambda *_:None,Event())
+        extra=b/"_internal/unexpected.dll";extra.write_bytes(b"extra")
+        with self.assertRaises(ValueError):verify_slot(b,self.raw)
+        extra.unlink()
+        (b/MANIFEST).unlink()
+        with self.assertRaises(ValueError):verify_slot(b,self.raw)
+    def test_streaming_unpack(self):
+        from incremental import unpack
+        data=b"A"*(3*1024*1024+17)
+        f,blob=entry("WinOptimus.exe",data)
+        p=self.root/"stream"
+        unpack(blob,p,f)
+        self.assertEqual(p.read_bytes(),data)
+        bad=dict(f,size=1)
+        with self.assertRaises(ValueError):unpack(blob,self.root/"bad",bad)
+        trailing=blob+b"x";bad=dict(f,packed=len(trailing),blob=hashlib.sha256(trailing).hexdigest())
+        with self.assertRaises(ValueError):unpack(trailing,self.root/"trailing",bad)
     def test_candidate_corrupt(self):
         b=stage(self.root,self.raw,lambda f,_:self.blobs[f["blob"]],lambda *_:None,Event())
         (b/"WinOptimus.exe").write_bytes(b"bad")
