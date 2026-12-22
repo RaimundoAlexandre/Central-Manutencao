@@ -1,1 +1,3 @@
 Coloque aqui 3DP_Chip.exe e dxwebsetup.exe ou DXSETUP.exe com seus arquivos originais. Use somente fontes confiáveis.
+
+Para vídeos e áudios, coloque yt-dlp.exe, ffmpeg.exe e ffprobe.exe nesta pasta. Use https://github.com/yt-dlp/yt-dlp/releases e https://ffmpeg.org/download.html.

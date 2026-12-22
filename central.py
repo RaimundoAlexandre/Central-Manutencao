@@ -1,4 +1,7 @@
 import limpeza
+import manutencao
+from midia import midia
+from recuperacao import recuperar
 from threading import Event
 from utilitarios import gerar_qr, analisar_pasta
 from dicas import DICAS
@@ -575,7 +578,7 @@ class Window(QWidget):
         itens = list(dict.fromkeys(ids))
         if not itens:
             return
-        verbo = {"install": "Instalar", "upgrade": "Atualizar", "verificar": "Verificar sem reparar"}[modo]
+        verbo = {"install": "Instalar", "upgrade": "Atualizar", "uninstall": "Desinstalar", "verificar": "Verificar sem reparar"}[modo]
         if not self.confirm(f"{verbo} em sequência ({len(itens)})?\n\n" + "\n".join(itens)):
             return
         cancelar = Event()
@@ -624,6 +627,43 @@ class Window(QWidget):
             self.status.setText("Aguarde o fim de " + self.pending[0])
             self.progress.show()
             self.progress.raise_()
+            return
+        if cmd == "registro":
+            self.dispatch(name, "registro", manutencao.registro_analisar)
+            return
+        if cmd == "ram":
+            self.dispatch(name, "", manutencao.memoria)
+            return
+        if cmd == "explorer":
+            if self.confirm("Reiniciar o Explorer? Salve o trabalho e interrompa operações de cópia antes de continuar. As janelas do Explorer poderão fechar."):
+                self.dispatch(name, "", manutencao.explorer_reparar)
+            return
+        if cmd == "icones":
+            self.dispatch(name, "", manutencao.atualizar_icones)
+            return
+        if cmd == "wifi":
+            self.dispatch(name, "wifi-list", manutencao.wifi_lista)
+            return
+        if cmd == "programas":
+            self.dispatch(name, "programas", manutencao.programas)
+            return
+        if cmd == "uninstall":
+            self.dispatch(name, "packages:uninstall", lambda: package_rows("list"))
+            return
+        if cmd == "residuos":
+            termo, ok = QInputDialog.getText(self, name, "Nome exato da pasta do aplicativo já desinstalado:")
+            if ok and termo.strip():
+                self.dispatch(name, "", lambda: manutencao.residuos(termo.strip()))
+            return
+        if cmd == "midia":
+            midia(self)
+            return
+        if cmd == "tor":
+            if self.confirm("Abrir o site oficial do Tor Browser? Execute-o separadamente, sem privilégios administrativos. O Tor Browser não protege o tráfego de outros aplicativos."):
+                QDesktopServices.openUrl(QUrl("https://www.torproject.org/download/"))
+            return
+        if cmd == "winfr":
+            recuperar(self)
             return
         if cmd == "limpeza_seletiva":
             self.dispatch(name, "previa_limpeza", limpeza.analisar)
@@ -789,6 +829,37 @@ class Window(QWidget):
         self.progress.deleteLater()
         self.progress = None
         self.status.setText("Pronto")
+        if mode in ("wifi-list", "wifi-secret"):
+            if isinstance(r, Exception):
+                self.showtext(name, "Não foi possível consultar os perfis nesta conta.")
+                return
+            self.showtext(name, r)
+            if mode == "wifi-list":
+                perfil, ok = QInputDialog.getText(self, name, "Nome exato do perfil Wi-Fi:")
+                if ok and perfil.strip() and self.confirm("Exibir a senha salva deste perfil nesta tela? Ela não será gravada no histórico."):
+                    self.dispatch(name, "wifi-secret", lambda: manutencao.wifi_perfil(perfil.strip()))
+            return
+        if mode == "registro" and not isinstance(r, Exception):
+            if not r:
+                self.showtext(name, "Nenhuma referência elegível encontrada.")
+                return
+            dlg = Seletor(self, name, [("App Paths", k, k, v) for k, v in r], pacotes=True, remoto=False)
+            itens = set(dlg.selecionados()) if dlg.exec() else set()
+            dlg.deleteLater()
+            escolhidos = [(k, v) for k, v in r if k in itens]
+            if escolhidos and self.confirm("Remover permanentemente estas referências do registro? Sem backup.\n\n" + "\n".join(k for k, _ in escolhidos)):
+                self.dispatch(name, "", lambda: manutencao.registro_corrigir(escolhidos))
+            return
+        if mode == "programas" and not isinstance(r, Exception):
+            if not r:
+                self.showtext(name, "Nenhum programa registrado encontrado.")
+                return
+            dlg = Seletor(self, name, manutencao.registros_programas(r), remoto=False)
+            dlg.abrir.setText("Abrir desinstalador do Windows")
+            if dlg.exec():
+                self.complete(name, launch("appwiz.cpl"))
+            dlg.deleteLater()
+            return
         if mode == "catalogo":
             self.catalogo(name, [] if isinstance(r, Exception) else r)
             return
@@ -953,7 +1024,7 @@ if __name__ == "__main__":
     app.setStyle("Fusion")
     app.setStyleSheet(STYLE)
     tr = QTranslator()
-    if tr.load("qtbase_pt_BR", QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
+    if tr.load(QLocale.system(), "qtbase", "_", QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
         app.installTranslator(tr)
     win = Window()
     screen = app.primaryScreen().availableGeometry()

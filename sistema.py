@@ -270,6 +270,11 @@ GROUPS[4]["Diagnosticar rede"] = "diagnostico_rede"
 GROUPS[6]["Gerar QR Code"] = "qr"
 GROUPS[3]["Manutenção personalizada"] = "fila"
 GROUPS[2]["Limpeza seletiva"] = "limpeza_seletiva"
+GROUPS[2]["Corrigir referências do registro"] = "registro"
+GROUPS[3].update({"Otimizar memória RAM": "ram", "Reparar barra de tarefas": "explorer", "Atualizar ícones": "icones"})
+GROUPS[4]["Consultar senhas Wi-Fi"] = "wifi"
+GROUPS[5].update({"Detalhes dos aplicativos": "programas", "Desinstalar com WinGet": "uninstall", "Revisar resíduos de aplicativos": "residuos"})
+GROUPS[6].update({"Vídeos e áudios": "midia", "Navegação privada com Tor": "tor", "Recuperar arquivos apagados": "winfr"})
 ACTIONS = {k: v for g in GROUPS.values() for k, v in g.items()}
 DATA = ROOT / "Dados"
 
@@ -369,7 +374,7 @@ def package(mode, term):
     args = [exe, mode]
     if mode == "search" and term:
         args += ["--query", term]
-    if mode in ("install", "upgrade") and term:
+    if mode in ("install", "upgrade", "uninstall") and term:
         args += ["--id", term, "--exact", "--interactive"]
     args += ["--source", "winget"]
     return "Executado", run(args + ["--disable-interactivity"], True)
@@ -478,7 +483,7 @@ def executar_fila(itens, executar, cancelar=None, progresso=None):
 
 
 def package_batch(mode, ids, cancelar=None, progresso=None):
-    if mode not in ("install", "upgrade"):
+    if mode not in ("install", "upgrade", "uninstall"):
         raise ValueError("Operação inválida.")
     if any(not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*", x) for x in ids):
         raise ValueError("Identificador de pacote inválido.")

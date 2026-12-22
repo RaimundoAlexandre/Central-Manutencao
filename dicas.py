@@ -77,3 +77,17 @@ DICAS.update({
 
 DICAS["Manutenção personalizada"] = "Escolha verificações para executar em sequência, sem reparos automáticos."
 DICAS["Limpeza seletiva"] = "Analisa temporários, caches e relatórios antigos do perfil. Revise os arquivos e confirme antes de excluir."
+
+DICAS.update({
+    "Corrigir referências do registro": "Identifica referências App Paths ausentes do usuário. Revise cada item antes de removê-lo.",
+    "Otimizar memória RAM": "Exibe consumo por processo e recomendações; não força a liberação de memória.",
+    "Reparar barra de tarefas": "Reinicia a interface do Explorer da sessão atual após confirmação.",
+    "Atualizar ícones": "Solicita ao Windows a atualização dos ícones exibidos.",
+    "Consultar senhas Wi-Fi": "Consulta o perfil Wi-Fi escolhido. Não salva as senhas no histórico.",
+    "Detalhes dos aplicativos": "Consulte nome, versão, fabricante e tamanho dos programas registrados.",
+    "Desinstalar com WinGet": "Selecione pacotes para desinstalar pelos desinstaladores registrados.",
+    "Revisar resíduos de aplicativos": "Localize pastas com nome exato de um aplicativo removido para revisão manual.",
+    "Vídeos e áudios": "Conversão local e download autorizado com yt-dlp e FFmpeg opcionais.",
+    "Navegação privada com Tor": "Abre o projeto oficial Tor Browser; não altera a rede do sistema.",
+    "Recuperar arquivos apagados": "Configure o Windows File Recovery oficial da Microsoft, quando instalado.",
+})

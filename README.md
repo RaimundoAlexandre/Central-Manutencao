@@ -77,3 +77,18 @@ Execute `python testar.py` após instalar as dependências. Os testes simulados 
 ## Autor
 
 **Raimundo Alexandre** — [Perfil no GitHub](https://github.com/RaimundoAlexandre).
+
+
+### WinOptimus 1.3 — atualização incremental
+Execute `Compilar.bat` no Windows. A compilação local não depende do teste visual;
+para executá-lo separadamente, use `.buildenv\Scripts\python.exe testar.py`.
+O GitHub Actions fica apenas sob acionamento manual. Os 64 comandos originais permanecem.
+Novos recursos: revisão de referências App Paths do perfil, uso de RAM, reinício do
+Explorer, atualização de ícones, consulta privada de perfis Wi-Fi, detalhes de
+aplicativos, desinstalação WinGet, revisão manual de resíduos, conversão/download
+autorizado, Windows File Recovery e acesso ao site oficial do Tor Browser.
+O registro não possui backup/restauração. O WinFR requer instalação da Microsoft
+Store e uma segunda unidade; o Tor não é VPN. Os executáveis de mídia são opcionais,
+não estão inclusos. A localização completa da interface e a integração automatizada
+de Tor e desinstalação profunda não estão concluídas. Nenhuma compilação Windows
+foi feita nesta revisão.

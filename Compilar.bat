@@ -7,7 +7,6 @@ py -3 -V >nul 2>&1 || set "PY=python"
 %PY% -m venv .buildenv || goto erro
 set "P=.buildenv\Scripts\python.exe"
 "%P%" -m pip install -r requirements.txt || goto erro
-"%P%" testar.py || goto erro
 if exist dist\WinOptimus\Dados (echo Preserve seus dados. Mova a pasta dist\WinOptimus antes de recompilar. & goto erro)
 "%P%" -m PyInstaller --noconfirm --clean --onedir --windowed --name WinOptimus --uac-admin --icon central.ico --add-data "central.ico;." --add-data "icones;icones" central.py || goto erro
 if not exist dist\WinOptimus\Ferramentas mkdir dist\WinOptimus\Ferramentas

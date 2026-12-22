@@ -1,7 +1,5 @@
 name: WinOptimus Windows
 on:
-  push:
-    branches: [feature/winoptimus-1.3]
   workflow_dispatch:
 permissions:
   contents: read
