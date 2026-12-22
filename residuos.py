@@ -3,6 +3,7 @@ import os
 import json
 import re
 import stat
+import time
 from pathlib import Path
 from sistema import DATA, read_json, package, package_rows
 from limpeza import tamanho
@@ -63,6 +64,16 @@ def _normal(s):
     return re.sub(r"[^a-z0-9]", "", s.casefold())
 
 
+# Elimina somente sufixos de versão explícitos, sem aproximação por marca.
+def _aliases(nome):
+    base=re.sub(r"(?i)\s+(?:(?:version|versão|v)\s*)?\d+(?:\.\d+)+(?:\s*\((?:x64|x86|64-bit|32-bit)\))?$","",nome).strip()
+    return {_normal(nome),_normal(base)}
+
+PROTEGIDOS={"microsoft","windows","commonfiles","packages","programs","temp","system","system32",
+            "google","mozilla","adobe","nvidia","intel","amd","app","apps","data","cache",
+            "desktop","documents","downloads","shared","setup","install","users","public",
+            "windowsapps","modifiablewindowsapps","microsoftoffice","programdata","appdata"}
+
 def _path_seguro(p,raizes):
     try:
         if not p.is_absolute() or p.parent not in raizes or p.name in (".",".."):
@@ -78,7 +89,7 @@ def _path_seguro(p,raizes):
 
 def analisar():
     atuais=inventario()
-    instalados={_normal(x.get("DisplayName") or "") for x in atuais}
+    instalados={n for x in atuais for n in _aliases(x.get("DisplayName") or "") if n}
     locais=[Path(os.path.expandvars(str(x.get("InstallLocation") or ""))) for x in atuais if x.get("InstallLocation")]
     registros=_historico()+[{"DisplayName":n} for n in _nomes_eventos() if isinstance(n,str)]
     raizes=_raizes(); encontrados={}
@@ -91,23 +102,59 @@ def analisar():
             continue
     for r in registros:
         nome=r["DisplayName"]
-        n=_normal(nome)
-        if n in {"microsoft","windows","commonfiles","packages","programs","temp","system","system32","google","mozilla","adobe","nvidia","intel","amd"} or len(n)<4 or n in instalados or any(n in x or x in n for x in instalados if x):
+        aliases={n for n in _aliases(nome) if len(n)>=4 and n not in PROTEGIDOS}
+        # Se qualquer variante coincidir com software ativo, conserva todas as pastas.
+        if not aliases or any(n in x or x in n for n in aliases for x in instalados):
             continue
-        # Só pastas diretas com nome exato (normalizado) ou caminho documentado.
         for raiz in raizes:
-            pastas=list(indice.get((raiz,n),[]))
+            pastas=[p for n in aliases for p in indice.get((raiz,n),[])]
             local=r.get("InstallLocation")
             if local:
-                p=Path(os.path.expandvars(str(local)))
-                if p.parent==raiz and _normal(p.name)==n:
+                p=Path(os.path.expandvars(str(local).strip().strip('"')))
+                norm=_normal(p.name)
+                # Caminho histórico explícito: admite diferença de versão no nome,
+                # mas exige correspondência distintiva e mantém limite de pasta direta.
+                if p.parent==raiz and norm not in PROTEGIDOS and len(norm)>=6 and any(
+                    min(len(n),len(norm))>=6 and (norm in n or n in norm) for n in aliases):
                     pastas.append(p)
             for p in pastas:
+                norm=_normal(p.name)
+                if norm in PROTEGIDOS or any(norm in x or x in norm for x in instalados):
+                    continue
                 if not _path_seguro(p,raizes) or any(p==x or p in x.parents or x in p.parents for x in locais):
                     continue
                 encontrados[str(p)]=(nome,p)
     return list(encontrados.values()),len(registros)
 
+
+def _medir(p,deadline):
+    """Tamanho lógico conhecido; não segue links e limita custo de análise."""
+    total=0;partial=False;stack=[p];count=0
+    while stack:
+        if time.monotonic()>=deadline:return total,True
+        try:
+            with os.scandir(stack.pop()) as it:
+                for entry in it:
+                    count+=1
+                    if count>50000 or time.monotonic()>=deadline:return total,True
+                    try:
+                        info=entry.stat(follow_symlinks=False)
+                        if stat.S_ISLNK(info.st_mode) or getattr(info,"st_file_attributes",0)&0x400:
+                            partial=True;continue
+                        if stat.S_ISDIR(info.st_mode):stack.append(entry.path)
+                        elif stat.S_ISREG(info.st_mode):total+=info.st_size
+                    except OSError:partial=True
+        except OSError:partial=True
+    return total,partial
+
+def analisar_detalhado():
+    itens,evidencias=analisar()
+    limite=time.monotonic()+12
+    tamanhos={}
+    for _,p in itens:
+        if time.monotonic()>=limite:break
+        if _path_seguro(p,_raizes()):tamanhos[str(p)]=_medir(p,min(limite,time.monotonic()+2))
+    return itens,evidencias,tamanhos
 
 def remover(itens):
     from send2trash import send2trash
@@ -125,42 +172,57 @@ def remover(itens):
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QFrame,QPushButton,
-    QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView)
+    QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView,QFileIconProvider)
 from visual import texto
 from idioma import tr
 
 class PreviaResiduos(QDialog):
     """Prévia compacta; mantém a seleção e a confirmação independentes."""
-    def __init__(self,parent,itens,evidencias):
+    def __init__(self,parent,itens,evidencias,tamanhos=None):
         super().__init__(parent)
         self.itens=itens
+        self.tamanhos=tamanhos or {}
         self.setWindowTitle(tr("Revisar resíduos de aplicativos"))
-        self.resize(650 if itens else 460,440 if itens else 230)
+        self.resize(760 if itens else 520,440 if itens else 240)
         layout=QVBoxLayout(self);layout.addWidget(texto("Revisar resíduos de aplicativos","heading"))
         row=QHBoxLayout();layout.addLayout(row)
-        for title,value in (("Registros consultados",evidencias),("Possíveis resíduos",len(itens))):
+        for title,value in (("Registros consultados",evidencias),("Possíveis resíduos",len(itens)),("Tamanho estimado",self.resumo(itens))):
             card=QFrame();card.setObjectName("card");v=QVBoxLayout(card)
             v.addWidget(texto(title,"sub"));v.addWidget(texto(str(value),"metric"));row.addWidget(card,1)
         self.table=None
         if itens:
             layout.addWidget(texto("Revise o conteúdo das pastas antes de selecionar. Nenhum arquivo será excluído automaticamente.","sub"))
-            self.table=QTableWidget(len(itens),2);self.table.setHorizontalHeaderLabels(["Aplicativo","Pasta"])
+            self.table=QTableWidget(len(itens),3);self.table.setHorizontalHeaderLabels(["Aplicativo","Tamanho","Pasta"])
             self.table.horizontalHeader().setSectionResizeMode(0,QHeaderView.ResizeToContents)
-            self.table.horizontalHeader().setSectionResizeMode(1,QHeaderView.Stretch)
+            self.table.horizontalHeader().setSectionResizeMode(1,QHeaderView.ResizeToContents)
+            self.table.horizontalHeader().setSectionResizeMode(2,QHeaderView.Stretch)
             self.table.setEditTriggers(QAbstractItemView.NoEditTriggers);self.table.verticalHeader().hide()
+            icon=QFileIconProvider().icon(QFileIconProvider.IconType.Folder)
             for i,(name,path) in enumerate(itens):
-                item=QTableWidgetItem(name);item.setFlags(item.flags()|Qt.ItemIsUserCheckable);item.setCheckState(Qt.Unchecked)
-                self.table.setItem(i,0,item);p=QTableWidgetItem(str(path));p.setToolTip(str(path));self.table.setItem(i,1,p)
+                item=QTableWidgetItem(icon,name);item.setFlags(item.flags()|Qt.ItemIsUserCheckable);item.setCheckState(Qt.Unchecked)
+                self.table.setItem(i,0,item)
+                self.table.setItem(i,1,QTableWidgetItem(self.resumo([(name,path)])))
+                p=QTableWidgetItem(str(path));p.setToolTip(str(path));self.table.setItem(i,2,p)
             layout.addWidget(self.table,1)
         else:
             layout.addWidget(texto("Nenhum resíduo pôde ser identificado com segurança.","success"))
             layout.addWidget(texto("A análise usa registros de desinstalação disponíveis; não identifica todas as pastas antigas.","sub"))
-        row=QHBoxLayout();row.addStretch()
+        row=QHBoxLayout()
+        self.selection_label=texto("0 selecionado(s)","sub");row.addWidget(self.selection_label,1)
         if self.table:
             self.review=QPushButton(tr("Revisar selecionados"));self.review.setObjectName("blue")
             self.review.setEnabled(False);self.review.clicked.connect(self.accept);row.addWidget(self.review)
-            self.table.itemChanged.connect(lambda _:self.review.setEnabled(bool(self.selecionados())))
+            self.table.itemChanged.connect(self.atualizar_selecao)
         close=QPushButton(tr("Fechar"));close.clicked.connect(self.reject);row.addWidget(close);layout.addLayout(row)
+    def resumo(self,itens):
+        if not itens:return tamanho(0)
+        known=[self.tamanhos.get(str(p)) for _,p in itens]
+        if not any(x is not None for x in known):return "Não calculado"
+        total=sum(x[0] for x in known if x is not None)
+        return ("≥ " if any(x is None or x[1] for x in known) else "")+tamanho(total)
+    def atualizar_selecao(self,*_):
+        selected=self.selecionados();self.review.setEnabled(bool(selected))
+        self.selection_label.setText(f"{len(selected)} selecionado(s) • {self.resumo(selected)}")
     def selecionados(self):
         if self.table is None:return []
         return [self.itens[i] for i in range(len(self.itens)) if self.table.item(i,0).checkState()==Qt.Checked]

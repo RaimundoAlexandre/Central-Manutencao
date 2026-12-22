@@ -732,7 +732,7 @@ class Window(QWidget):
             self.dispatch(name, "packages:uninstall", lambda: package_rows("list"))
             return
         if cmd == "residuos":
-            self.dispatch(name, "residuos", residuos.analisar)
+            self.dispatch(name, "residuos", residuos.analisar_detalhado)
             return
         if cmd == "midia":
             midia(self)
@@ -942,8 +942,8 @@ class Window(QWidget):
                 self.dispatch(name, "", lambda: registro.corrigir(itens))
             return
         if mode == "residuos" and not isinstance(r, Exception):
-            itens, evidencias = r
-            dlg=residuos.PreviaResiduos(self,itens,evidencias)
+            itens, evidencias, *tamanhos = r
+            dlg=residuos.PreviaResiduos(self,itens,evidencias,tamanhos[0] if tamanhos else None)
             escolhidos=dlg.selecionados() if dlg.exec() else []
             dlg.deleteLater()
             if escolhidos and self.confirm("Mover as pastas selecionadas para a Lixeira? Revise se contêm dados que deseja manter.\n\n"+"\n".join(str(p) for _,p in escolhidos)):
@@ -1001,7 +1001,7 @@ class Window(QWidget):
             resumo = texto.split("\n\n", 1)[0]
             self.complete(name, (estado, resumo), detalhes=texto)
             if name == "Desinstalar com WinGet" and self.confirm("Analisar os resíduos dos aplicativos desinstalados?"):
-                self.dispatch(name, "residuos", residuos.analisar)
+                self.dispatch(name, "residuos", residuos.analisar_detalhado)
             return
         if mode == "pastas":
             self.showtext(name, r, export=True)

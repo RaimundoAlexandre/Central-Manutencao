@@ -1,5 +1,5 @@
 """Verificações pontuais para a 1.3.6; sem executar WinSAT nem alterar o registro."""
-import os, tempfile
+import os, tempfile, time
 from pathlib import Path
 from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -172,3 +172,51 @@ with tempfile.TemporaryDirectory() as tmp:
     assert dlg.table.rowCount()==1 and dlg.table.item(0,0).data(Qt.UserRole)==str(a)
     dlg.close()
 print("Busca, cancelamento, leitura nativa e prévias da 1.3.8 verificadas.")
+
+# 1.3.9: filtros e atualização transacional, sem manter handles abertos.
+with tempfile.TemporaryDirectory() as tmp:
+    root=Path(tmp)/"dados";root.mkdir()
+    a=root/"relatorio.pdf";a.write_bytes(b"12345")
+    b=root/"relatorio.txt";b.write_bytes(b"12")
+    dest=Path(tmp)/"index.sqlite";stop=Event()
+    assert indice.montar(root,dest,stop)==(2,0)
+    assert indice.consultar([dest],"relatorio",extension=".pdf",min_size=4)[0]==[(a.name,str(a))]
+    assert not indice.consultar([dest],"relatorio",max_size=2)[0]
+    assert not indice.consultar([dest],"",since=time.time()+100)[0]
+    # Atualização mantém ID de registros não alterados, remove antigos e inclui novos.
+    import sqlite3
+    from contextlib import closing
+    with closing(sqlite3.connect(dest)) as db:
+        original=db.execute("SELECT id FROM entries WHERE path=?",(str(a),)).fetchone()
+    b.unlink()
+    c=root/"relatorio.xlsx";c.write_bytes(b"123")
+    assert indice.montar(root,dest,stop)==(2,0)
+    with closing(sqlite3.connect(dest)) as db:
+        assert db.execute("SELECT id FROM entries WHERE path=?",(str(a),)).fetchone()==original
+    assert not indice.consultar([dest],"",extension=".txt")[0]
+    assert indice.consultar([dest],"",extension=".xlsx")[0]==[(c.name,str(c))]
+    (root/"novo.txt").write_text("teste")
+    try:indice.montar(root,dest,stop,valid=lambda:False)
+    except RuntimeError:pass
+    else:raise AssertionError("Volume alterado não foi detectado")
+    assert not indice.consultar([dest],"novo")[0]
+    dlg=busca.TelaBusca(w)
+    dlg.kind="search";dlg.resultado((indice.consultar([dest],"relatorio",details=True),1,1,0.001))
+    assert dlg.table.columnCount()==4 and dlg.table.rowCount()==2
+    dlg.extension.setCurrentText(".pdf");assert dlg.filtros()["extension"]==".pdf"
+    dlg.close()
+    assert residuos._aliases("Exemplo 2.3.4")=={"exemplo234","exemplo"}
+    p=root/"Exemplo";p.mkdir();(p/"file").write_bytes(b"123")
+    assert residuos._medir(p,time.monotonic()+2)==(3,False)
+    with patch.object(residuos,"inventario",return_value=[]),patch.object(residuos,"_historico",return_value=[{"DisplayName":"Exemplo 2.3.4"}]),patch.object(residuos,"_nomes_eventos",return_value=[]),patch.object(residuos,"_raizes",return_value=[root]):
+        itens,evidencias,sizes=residuos.analisar_detalhado()
+        assert itens==[("Exemplo 2.3.4",p)] and sizes[str(p)]==(3,False)
+        dlg=residuos.PreviaResiduos(w,itens,evidencias,sizes)
+        dlg.table.item(0,0).setCheckState(Qt.Checked)
+        assert "3 bytes" in dlg.selection_label.text()
+        dlg.close()
+        with patch.object(residuos,"inventario",return_value=[{"DisplayName":"Exemplo 9.0"}]):
+            assert not residuos.analisar()[0]
+    # Arquivo pode ser excluído logo após consultar, crucial para Windows.
+    dest.unlink()
+print("1.3.9: filtros, sincronização, proteção de resíduos e fechamento SQLite verificados.")

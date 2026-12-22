@@ -1,7 +1,13 @@
-# WinOptimus 1.3.8
+# WinOptimus 1.3.9
 
 WinOptimus é um aplicativo gratuito de manutenção, limpeza, diagnóstico e gerenciamento de programas do Windows.
 Baixe sempre a distribuição oficial: **[WinOptimus-Setup.exe](https://github.com/RaimundoAlexandre/Central-Manutencao/releases/latest/download/WinOptimus-Setup.exe)**. Não pague por cópias apresentadas como oficiais. Código próprio: MIT.
+
+### Busca de arquivos
+O índice local registra apenas nomes, caminhos, tamanhos e datas. A primeira indexação
+(ou migração de formato) é manual; enquanto a janela está aberta, a atualização automática
+consulta unidades já indexadas a cada 15 minutos desde a última atualização. Não há serviço
+em segundo plano com a janela fechada. A busca não lê o conteúdo dos arquivos.
 
 ### Atualizações
 A 1.3.3 migra instalações anteriores pelo instalador existente. A partir dela, o atualizador integrado utiliza o manifesto do GitHub, confere seu digest HTTPS e o SHA-256 dos arquivos, reutiliza arquivos locais e prepara uma geração candidata em App/A ou App/B. Ativa somente após a inicialização. Se interrompida antes da ativação, a geração antiga permanece ativa. Dados e Ferramentas ficam fora de App. O launcher mínimo mantém o atalho estável. O instalador completo permanece disponível para instalações novas e reparos. O GitHub Actions publica os arquivos e manifesto de forma conjunta, após validação. O protocolo 1 confia no repositório oficial e não tem assinatura independente. Alterações futuras no launcher de recuperação podem exigir migração explícita.
