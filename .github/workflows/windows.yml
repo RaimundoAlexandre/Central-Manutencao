@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [feature/melhorias-winoptimus]
-    paths: ['.github/workflows/windows.yml']
+    paths: ['.github/workflows/windows.yml', 'testar_ntfs.py']
 permissions:
   contents: read
 concurrency:

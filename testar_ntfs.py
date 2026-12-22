@@ -1,5 +1,5 @@
 """Regressões do NTFS, sem necessidade de Windows para testes de protocolo."""
-from contextlib import contextmanager
+from contextlib import contextmanager, closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
@@ -93,11 +93,12 @@ class NTFS(unittest.TestCase):
     def test_partial_query(self):
         with TemporaryDirectory() as d:
             dest=Path(d)/"index.sqlite"
-            with sqlite3.connect(dest.with_suffix(".building")) as db:
+            with closing(sqlite3.connect(dest.with_suffix(".building"))) as db, db:
                 index._schema(db);db.execute("DROP TRIGGER entries_ai")
                 db.execute("INSERT INTO entries(name,path,folded,ext,size,modified) VALUES(?,?,?,?,?,?)",("Teste.txt","x","teste.txt",".txt",10,1))
                 db.execute("INSERT INTO meta VALUES(?,?,?)",(1,1,0))
             self.assertEqual(index.consultar_parcial([dest],"teste")[0],[("Teste.txt","x",10,1)])
+            dest.with_suffix(".building").unlink()
 
 @unittest.skipUnless(os.name=="nt" and os.environ.get("WINOPTIMUS_TEST_NTFS_NATIVE")=="1", "Teste nativo opcional, requer Windows e NTFS")
 class NativeNTFS(unittest.TestCase):
