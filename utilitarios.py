@@ -10,7 +10,7 @@ from PySide6.QtCore import Qt, QRect
 from PySide6.QtGui import QImage, QPixmap, QPainter
 from PySide6.QtWidgets import (
     QApplication, QDialog, QVBoxLayout, QHBoxLayout, QPlainTextEdit, QLabel,
-    QSpinBox, QPushButton, QFileDialog, QMessageBox,
+    QComboBox, QPushButton, QFileDialog, QMessageBox,
 )
 
 
@@ -47,11 +47,11 @@ def gerar_qr(parent):
     entrada.setPlaceholderText("Digite um texto ou cole um endereço…")
     entrada.setMaximumHeight(90)
     coluna.addWidget(entrada)
-    tamanho = QSpinBox()
-    tamanho.setRange(128, 4096)
-    tamanho.setValue(512)
-    tamanho.setSingleStep(128)
-    tamanho.setSuffix(" px")
+    # Resoluções fechadas evitam dimensões inválidas; imagem_qr valida a densidade.
+    tamanho = QComboBox()
+    for px in (128, 256, 512, 1024, 2048):
+        tamanho.addItem(f"{px} × {px} px", px)
+    tamanho.setCurrentIndex(tamanho.findData(512))
     coluna.addWidget(tamanho)
     previa = QLabel("A prévia aparecerá aqui")
     previa.setAlignment(Qt.AlignCenter)
@@ -74,7 +74,7 @@ def gerar_qr(parent):
     def atualizar():
         nonlocal imagem
         try:
-            imagem = imagem_qr(entrada.toPlainText(), tamanho.value())
+            imagem = imagem_qr(entrada.toPlainText(), tamanho.currentData())
         except ValueError as erro:
             previa.setText(str(erro))
             return
@@ -88,7 +88,7 @@ def gerar_qr(parent):
             QMessageBox.warning(janela, "QR Code", "Falha ao salvar a imagem.")
 
     entrada.textChanged.connect(limpar)
-    tamanho.valueChanged.connect(limpar)
+    tamanho.currentIndexChanged.connect(limpar)
     gerar.clicked.connect(atualizar)
     copiar.clicked.connect(lambda: QApplication.clipboard().setImage(imagem))
     salvar.clicked.connect(exportar)

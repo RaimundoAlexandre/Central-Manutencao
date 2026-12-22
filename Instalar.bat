@@ -8,6 +8,9 @@ if defined WINOPTIMUS_CI set "PY=python"
 %PY% -c "import sys;assert sys.version_info>=(3,10) and sys.maxsize>2**32" || goto erro
 if not defined ISCC (echo Inno Setup nao encontrado. Use Gerar-instalador.vbs. & goto erro)
 if not exist "%ISCC%" (echo Compilador Inno Setup nao encontrado. & goto erro)
+for %%F in (LICENSE central.ico central.py WinOptimus.iss Launcher.cs requirements.txt) do (
+  if not exist "%%F" (echo Arquivo obrigatorio ausente: %%F & goto erro)
+)
 if exist dist\WinOptimus\Dados (echo Preserve seus dados. Mova a pasta dist\WinOptimus antes de compilar. & goto erro)
 if not exist .buildenv\Scripts\python.exe (
   %PY% -m venv .buildenv || goto erro

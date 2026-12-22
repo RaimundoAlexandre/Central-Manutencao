@@ -4,9 +4,9 @@ import time
 import subprocess as sp
 import psutil
 from threading import Event
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QTimer, Qt
 from PySide6.QtWidgets import (QComboBox, QDialog, QFileDialog, QInputDialog,
-    QMessageBox, QProgressBar, QVBoxLayout)
+    QMessageBox, QProgressBar, QVBoxLayout, QHBoxLayout)
 import limpeza
 import manutencao
 import registro
@@ -55,9 +55,8 @@ def mostrar_etapa(self, indice, total, nome):
     barra = self.progress.findChild(QProgressBar)
     barra.setRange(0, total)
     barra.setValue(indice)
-    barra.setTextVisible(True)
-    barra.setFormat("%v de %m etapas")
-    self.etapa.setText(f"Etapa {indice+1} de {total} • {nome}")
+    barra.setTextVisible(False)
+    self.etapa.setText(f"Etapa {indice+1} de {total} • {nome} ({indice} concluída(s))")
     if self.pending[1]=="sequencia":
         for k,(line,title) in enumerate(self.etapas_ui):
             prefix="✓" if k<indice else "●" if k==indice else "○"
@@ -83,9 +82,7 @@ def revisar_fila(self, name, modo, ids):
             return executar_fila(itens, residuos.desinstalar, cancelar, self.andamento.emit)
         return package_batch(modo, itens, cancelar, self.andamento.emit)
     self.dispatch(name, "fila", executar)
-    self.etapa = label("Preparando operações…")
-    self.etapa.setWordWrap(True)
-    self.progress.layout().insertWidget(1, self.etapa)
+    self.etapa.setText("Preparando operações…")
     self.parar = button("Parar após a etapa atual", cancelar.set)
     self.parar.clicked.connect(lambda: self.parar.setEnabled(False))
     self.parar.clicked.connect(lambda: self.parar.setText("Parada solicitada"))
@@ -102,6 +99,30 @@ def selecionar_operacoes(self, name, modo, registros):
 # Encaminha cada ação pela regra correspondente e mantém as confirmações de segurança.
 def start(self, name):
     cmd = ACTIONS[name]
+    from integradas import CONSULTAS, TelaIntegrada
+    if name in CONSULTAS:
+        # Consultas são independentes; o painel bloqueia suas alterações enquanto
+        # uma manutenção principal está ativa (inclusive os atalhos avançados).
+        dlg = TelaIntegrada(self, name)
+        dlg.exec()
+        dlg.deleteLater()
+        return
+    # Abrir um cartão nunca inicia uma alteração. Consultas e ferramentas locais
+    # que já têm sua própria interface também ficam acessíveis durante manutenção.
+    independentes = {"qr", "buscar_arquivos", "info", "arquivos_bloqueados"}
+    if self.busy and (cmd not in independentes or (cmd == "info" and not self.hw)):
+        self.status.setText("Operação em andamento: " + self.pending[0])
+        self.status.show()
+        if self.progress:
+            self.progress.show()
+        return
+    if cmd not in independentes | {"politicas", "privacidade_windows", "apps_nativos", "winsat", "fila", "registro", "programas", "limpeza_completa", "main.cpl"}:
+        if not self.confirm(DICAS.get(name, name) + "\n\nA operação só começa após sua confirmação.", "Iniciar"):
+            return
+    if cmd == "main.cpl":
+        from mouse import TelaMouse
+        dlg=TelaMouse(self);dlg.exec();dlg.deleteLater()
+        return
     if cmd == "mrt.exe" and not (SYS / cmd).is_file():
         self.showtext(name, "O MRT não está disponível neste Windows. Consulte a ferramenta Segurança para abrir o Microsoft Defender.")
         return
@@ -118,13 +139,8 @@ def start(self, name):
             result = exc
         self.complete(name, result)
         return
-    if cmd == "info" and self.hw and "Consulta parcial" not in self.hw:
+    if cmd == "info" and self.hw and (self.busy or "Consulta parcial" not in self.hw):
         self.details(self.hw)
-        return
-    if self.busy:
-        self.status.setText("Aguarde o fim de " + self.pending[0])
-        self.progress.show()
-        self.progress.raise_()
         return
     if cmd in ("buscar_arquivos", "arquivos_bloqueados"):
         if cmd == "buscar_arquivos":
@@ -174,7 +190,8 @@ def start(self, name):
         self.dispatch(name, "wifi-list", manutencao.wifi_lista)
         return
     if cmd == "programas":
-        self.dispatch(name, "programas", manutencao.programas)
+        from gerenciar_apps import TelaProgramas
+        dlg=TelaProgramas(self);dlg.exec();dlg.deleteLater()
         return
     if cmd == "uninstall":
         self.dispatch(name, "packages:uninstall", lambda: package_rows("list"))
@@ -191,6 +208,19 @@ def start(self, name):
         return
     if cmd == "winfr":
         recuperar(self)
+        return
+    if cmd == "limpeza_completa":
+        dlg=limpeza.EscolherLimpeza(self)
+        ok=dlg.exec();modo=dlg.modo;grupos=dlg.grupos();dlg.deleteLater()
+        if not ok:return
+        if modo=="arquivos" and grupos:
+            self.dispatch(name,"previa_limpeza",lambda:limpeza.analisar(grupos))
+        elif modo=="store" and self.confirm("Feche a Microsoft Store. Remover somente cache local, preservando configurações?","Iniciar"):
+            self.dispatch(name,"",limpeza.cache_store)
+        elif modo=="componentes":
+            self.dispatch(name,"componentes",analisar_componentes)
+        elif modo=="lixeira" and self.confirm("Excluir permanentemente o conteúdo da Lixeira de todas as unidades?","Excluir permanentemente"):
+            self.dispatch(name,"",lambda:launch("$Clear-RecycleBin -Force"))
         return
     if cmd == "limpeza_seletiva":
         self.dispatch(name, "previa_limpeza", limpeza.analisar)
@@ -246,8 +276,7 @@ def start(self, name):
         if reparar and not self.confirm("Reparar a imagem do Windows com DISM e, após sua conclusão, executar o SFC? Pode usar o Windows Update.","Iniciar reparação"):
             return
         self.dispatch(name,"sequencia",lambda: integridade_windows(reparar,self.andamento.emit))
-        self.etapa=label("Preparando operações…","sub")
-        self.progress.layout().insertWidget(2,self.etapa)
+        self.etapa.setText("Preparando operações…")
         self.etapas_ui=[]
         for title in (("Reparar imagem do Windows","Reparar arquivos protegidos") if reparar else ("Verificar imagem do Windows","Verificar arquivos protegidos")):
             line=label("○  "+title,"sub")
@@ -344,10 +373,13 @@ def start(self, name):
 
 # Marca a janela como ocupada e inicia o worker com progresso indeterminado.
 def dispatch(self, name, mode, fn):
+    if self.busy:
+        raise RuntimeError("Uma manutenção já está em andamento.")
     self.busy = True
     self.status.hide()
     self.status.setText(name + " • Em andamento…")
     self.progress = QDialog(self)
+    self.progress.setWindowModality(Qt.NonModal)
     self.progress.setWindowTitle(tr(name))
     self.atividade.show()
     layout = QVBoxLayout(self.progress)
@@ -355,27 +387,26 @@ def dispatch(self, name, mode, fn):
     layout.setContentsMargins(20,18,20,18)
     layout.setSpacing(12)
     layout.addWidget(label(name,"heading"))
-    description = label(DICAS.get(name, "Processando…"))
+    description = label(DICAS.get(name, "Processando…"), "sub")
     description.setWordWrap(True)
     layout.addWidget(description)
+    self.etapa = label("Executando operação…", "section")
+    self.etapa.setWordWrap(True)
+    layout.addWidget(self.etapa)
     indicator = QProgressBar()
+    # Só mostramos avanço mensurável; uma barra indeterminada não finge percentual.
     indicator.setRange(0, 0)
     indicator.setTextVisible(False)
+    indicator.setFixedHeight(9)
     layout.addWidget(indicator)
-    layout.addWidget(
-        label(
-            "Em andamento • "
-            + (
-                "cerca de 60 segundos"
-                if name == "Diagnóstico energético"
-                else "aguarde a conclusão"
-            ),
-            "sub",
-        )
-    )
-    layout.addWidget(button("Ocultar", self.progress.hide))
+    rodape = QHBoxLayout()
     elapsed = label("Tempo decorrido: 00:00", "sub")
-    layout.addWidget(elapsed)
+    rodape.addWidget(elapsed)
+    rodape.addStretch()
+    ocultar = button("Ocultar", self.progress.hide)
+    ocultar.setFixedWidth(100)
+    rodape.addWidget(ocultar)
+    layout.addLayout(rodape)
     inicio = time.monotonic()
     timer = QTimer(self.progress)
     timer.timeout.connect(lambda: elapsed.setText("Tempo decorrido: " + time.strftime("%M:%S",time.gmtime(time.monotonic()-inicio))))
@@ -471,6 +502,11 @@ def handle(self, r):
         r = RuntimeError("Limpeza interrompida. Repita a análise para conferir o estado dos arquivos.")
     if isinstance(r, Exception):
         self.complete(name, r)
+        return
+    if mode == "sequencia":
+        estado, texto = r
+        resumo, _, detalhes = texto.partition("\n\nDISM:")
+        self.complete(name, (estado, resumo), detalhes=("DISM:"+detalhes) if detalhes else None)
         return
     if mode == "fila":
         estado, texto = r

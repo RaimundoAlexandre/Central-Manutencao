@@ -42,7 +42,7 @@ jobs:
           QT_QPA_PLATFORM: windows
           WINOPTIMUS_TEST_NTFS_NATIVE: '1'
         run: |
-          foreach ($test in @('testar_modularizacao.py','testar.py','testar_novidades.py','testar_incremental.py','testar_manutencao_unificada.py','testar_ntfs.py','benchmark_busca.py')) {
+          foreach ($test in @('testar_modularizacao.py','testar.py','testar_novidades.py','testar_incremental.py','testar_manutencao_unificada.py','testar_consultas_windows.py','testar_ntfs.py','benchmark_busca.py')) {
             Write-Host "Executando $test"
             .\.buildenv\Scripts\python.exe -u $test
             if ($LASTEXITCODE -ne 0) { throw "Falha: $test" }

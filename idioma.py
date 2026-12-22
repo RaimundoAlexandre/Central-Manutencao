@@ -48,6 +48,7 @@ Ponto de restauração|Restore point|Punto de restauración|Point de restauratio
 Versão do Windows|Windows version|Versión de Windows|Version de Windows|Windows-Version
 Saúde dos discos|Disk health|Salud de discos|Santé des disques|Datenträgerzustand
 Remover malware|Remove malware|Eliminar malware|Supprimer les malwares|Malware entfernen
+Limpeza completa|Full cleanup|Limpieza completa|Nettoyage complet|Vollständige Bereinigung
 Arquivos temporários|Temporary files|Archivos temporales|Fichiers temporaires|Temporäre Dateien
 Pasta temporária|Temp folder|Carpeta temporal|Dossier temporaire|Temp-Ordner
 Temporários Windows|Windows temp files|Temporales de Windows|Temporaires Windows|Windows-Temp
@@ -75,7 +76,7 @@ Reparar barra de tarefas|Repair taskbar|Reparar barra de tareas|Réparer la barr
 Atualizar ícones|Refresh icons|Actualizar iconos|Actualiser les icônes|Symbole aktualisieren
 Estatísticas|Statistics|Estadísticas|Statistiques|Statistiken
 Limpar cache DNS|Clear DNS cache|Limpiar caché DNS|Vider le cache DNS|DNS-Cache leeren
-Rastrear rota|Trace route|Rastrear ruta|Tracer la route|Route verfolgen
+Rotas de rede|Network routes|Rastrear ruta|Tracer la route|Route verfolgen
 Conexões ativas|Active connections|Conexiones activas|Connexions actives|Aktive Verbindungen
 Propriedades avançadas|Advanced properties|Propiedades avanzadas|Propriétés avancées|Erweiterte Eigenschaften
 Adaptadores de rede|Network adapters|Adaptadores de red|Cartes réseau|Netzwerkadapter
@@ -84,8 +85,10 @@ Diagnosticar rede|Network diagnostics|Diagnosticar red|Diagnostic réseau|Netzwe
 Consultar senhas Wi-Fi|Saved Wi-Fi passwords|Contraseñas Wi-Fi|Mots de passe Wi-Fi|WLAN-Passwörter
 Desinstalar programas|Uninstall apps|Desinstalar programas|Désinstaller|Programme deinstallieren
 Programas instalados|Installed apps|Programas instalados|Applications installées|Installierte Programme
+Instalar aplicativos|Install apps|Instalar aplicaciones|Installer des applications|Programme installieren
 Instalar com WinGet|Install with WinGet|Instalar con WinGet|Installer avec WinGet|Mit WinGet installieren
 Atualizar com WinGet|Update with WinGet|Actualizar con WinGet|Mettre à jour avec WinGet|Mit WinGet aktualisieren
+Gerenciar aplicativos|Manage apps|Administrar aplicaciones|Gérer les applications|Programme verwalten
 Detalhes dos aplicativos|App details|Detalles de programas|Détails des applications|Programmdetails
 Desinstalar com WinGet|Uninstall with WinGet|Desinstalar con WinGet|Désinstaller avec WinGet|Mit WinGet deinstallieren
 Revisar resíduos de aplicativos|Review app leftovers|Revisar residuos|Vérifier les résidus|Programmreste prüfen
@@ -98,6 +101,7 @@ Agendador|Task scheduler|Programador de tareas|Planificateur|Aufgabenplanung
 Recursos opcionais|Optional features|Características opcionales|Fonctionnalités facultatives|Optionale Features
 Agendar desligamento|Schedule shutdown|Programar apagado|Planifier l’arrêt|Herunterfahren planen
 Cancelar desligamento|Cancel shutdown|Cancelar apagado|Annuler l’arrêt|Herunterfahren abbrechen
+Atualizar DirectX|Update DirectX|Actualizar DirectX|Mettre à jour DirectX|DirectX aktualisieren
 Instalador DirectX|DirectX installer|Instalador DirectX|Installation DirectX|DirectX-Installation
 Painel de Controle|Control panel|Panel de control|Panneau de configuration|Systemsteuerung
 Propriedades do sistema|System properties|Propiedades del sistema|Propriétés système|Systemeigenschaften

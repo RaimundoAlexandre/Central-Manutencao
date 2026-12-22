@@ -9,7 +9,7 @@ def programas():
              'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
              'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*')
     $p=@(Get-ItemProperty $paths -ErrorAction SilentlyContinue | Where-Object {$_.DisplayName -and -not $_.SystemComponent} |
-      Sort-Object DisplayName | Select-Object DisplayName,DisplayVersion,Publisher,EstimatedSize)
+      Sort-Object DisplayName | Select-Object DisplayName,DisplayVersion,Publisher,EstimatedSize,InstallDate,InstallLocation)
     ConvertTo-Json -InputObject $p -Compress
     """)
 

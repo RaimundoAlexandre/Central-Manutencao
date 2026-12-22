@@ -8,7 +8,7 @@ from visual import texto, confirmar
 from idioma import tr
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QFrame, QPushButton,
-    QComboBox, QSpinBox, QScrollArea, QWidget)
+    QComboBox, QSpinBox, QScrollArea, QWidget, QGridLayout, QCheckBox)
 
 WU = r"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate"
 DO = r"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization"
@@ -157,46 +157,48 @@ class TelaPoliticas(QDialog):
     def __init__(self,parent):
         super().__init__(parent)
         self.setWindowTitle(tr("Políticas do Windows"))
-        self.resize(690,560)
+        self.resize(930,520)
         self.job=None; self.state={}; self.first=True
         layout=QVBoxLayout(self)
         layout.addWidget(texto("Políticas do Windows","heading"))
         layout.addWidget(texto("Configuração local • Nenhum ajuste é aplicado sem confirmação. Outras políticas podem prevalecer; algumas alterações exigem reiniciar o PC.","sub"))
         scroll=QScrollArea(); scroll.setWidgetResizable(True); layout.addWidget(scroll)
-        body=QWidget(); self.cards=QVBoxLayout(body); scroll.setWidget(body)
+        body=QWidget(); self.cards=QGridLayout(body);self.card_count=0; scroll.setWidget(body)
         self.controls=[]
         update=self.card("Windows Update","Controla apenas as atualizações automáticas. A verificação manual e os serviços permanecem disponíveis.")
         self.upstate=texto("Consultando…","sub"); update.addWidget(self.upstate)
-        row=QHBoxLayout(); self.on=self.btn("Ativar",lambda:self.atualizar(True)); self.off=self.btn("Desativar",lambda:self.atualizar(False))
-        row.addWidget(self.on);row.addWidget(self.off);row.addStretch();update.addLayout(row)
+        self.auto=QComboBox()
+        for titulo,valor_ in (("Manter atual",None),("Ativar",0),("Desativar",1)):self.auto.addItem(titulo,valor_)
+        self.controls.append(self.auto);update.addWidget(self.auto)
         peer=self.card("Compartilhamento de atualizações","Impedir o envio a outros dispositivos evita consumo de upload. Os servidores da Microsoft continuam disponíveis.")
         self.peerstate=texto("Consultando…","sub");peer.addWidget(self.peerstate)
         row=QHBoxLayout();self.peer=QComboBox()
         for name,val in (("Somente servidores Microsoft (sem compartilhamento)",0),("Somente rede local (sem internet)",1),("Rede local e internet",3)): self.peer.addItem(tr(name),val)
-        self.controls.append(self.peer);row.addWidget(self.peer,1);row.addWidget(self.btn("Aplicar",lambda:self.mudar({"peer":self.peer.currentData()},"Alterar o compartilhamento de downloads?")));peer.addLayout(row)
+        self.controls.append(self.peer);row.addWidget(self.peer,1);peer.addLayout(row)
         band=self.card("Limite de downloads em segundo plano","Restringe a banda usada pela Otimização de Entrega. 0% deixa o controle automático do Windows.")
         self.bandstate=texto("Consultando…","sub");band.addWidget(self.bandstate)
         row=QHBoxLayout();self.band=QSpinBox();self.band.setRange(0,100);self.band.setSuffix("%");self.controls.append(self.band)
-        row.addWidget(self.band);row.addWidget(self.btn("Aplicar",lambda:self.mudar({"band":self.band.value()},"Aplicar o limite de banda selecionado?")));row.addStretch();band.addLayout(row)
+        row.addWidget(self.band);row.addStretch();band.addLayout(row)
         hours=self.card("Evitar reinicializações automáticas","Impede reinicializações automáticas de rotina para instalar atualizações durante o horário definido. Atualizações obrigatórias ainda podem exigir reinício.")
         self.hourstate=texto("Consultando…","sub");hours.addWidget(self.hourstate)
         row=QHBoxLayout();self.begin=QSpinBox();self.end=QSpinBox()
         for spin in (self.begin,self.end):
             spin.setRange(0,23);spin.setSuffix("h");self.controls.append(spin)
-        row.addWidget(texto("Início"));row.addWidget(self.begin);row.addWidget(texto("Fim"));row.addWidget(self.end);row.addWidget(self.btn("Aplicar",self.horario));row.addStretch();hours.addLayout(row)
-        self.cards.addStretch()
+        row.addWidget(texto("Início"));row.addWidget(self.begin);row.addWidget(texto("Fim"));row.addWidget(self.end);row.addStretch();hours.addLayout(row)
+        self.apply_hours=QCheckBox("Definir horário ativo");self.controls.append(self.apply_hours);hours.addWidget(self.apply_hours)
+        self.cards.setRowStretch(2,1)
         self.notice=texto("Consultando as configurações atuais…","sub");layout.addWidget(self.notice)
         bar=QHBoxLayout();self.restore=self.btn("Restaurar configurações originais",self.restaurar)
         bar.addWidget(self.restore);bar.addStretch()
         if (SYS/"gpedit.msc").is_file():
             editor=QPushButton(tr("Editor completo"));editor.clicked.connect(self.editor)
             bar.addWidget(editor)
-        self.close_button=QPushButton(tr("Fechar"));self.close_button.clicked.connect(self.reject);bar.addWidget(self.close_button);layout.addLayout(bar)
+        self.close_button=QPushButton(tr("Fechar"));self.close_button.clicked.connect(self.reject);bar.addWidget(self.close_button);self.apply_button=self.btn("Aplicar alterações",self.aplicar_pendentes);self.apply_button.setObjectName("blue");bar.addWidget(self.apply_button);layout.addLayout(bar)
         self.enable(False)
 
     def card(self,title,description):
         frame=QFrame();frame.setObjectName("card");layout=QVBoxLayout(frame)
-        layout.addWidget(texto(title,"section"));layout.addWidget(texto(description,"sub"));self.cards.addWidget(frame);return layout
+        layout.addWidget(texto(title,"section"));layout.addWidget(texto(description,"sub"));self.cards.addWidget(frame,self.card_count//2,self.card_count%2);self.card_count+=1;return layout
 
     def btn(self,name,fn):
         button=QPushButton(tr(name));button.clicked.connect(lambda _:fn());self.controls.append(button);return button
@@ -221,6 +223,7 @@ class TelaPoliticas(QDialog):
             self.state={};self.notice.setText(str(result)[:450]);return
         self.state=result
         auto=result["auto"]
+        self.auto.setCurrentIndex(0)
         self.upstate.setText("Desativado • Atualizações automáticas bloqueadas pela política." if auto==1 else
             "Ativado • Atualizações automáticas não bloqueadas por esta política." if auto in (None,0) else "Política não reconhecida.")
         if result["auoption"]==2 and auto!=1:
@@ -234,15 +237,35 @@ class TelaPoliticas(QDialog):
         self.begin.setValue(result["start"] if result["start"] in range(24) else 8)
         self.end.setValue(result["end"] if result["end"] in range(24) else 18)
         self.hourstate.setText(f"Política: {result['start']}h–{result['end']}h" if result["active"]==1 else "Controlado pelo Windows / usuário")
+        self.base_peer=self.peer.currentData();self.base_band=self.band.value();self.apply_hours.setChecked(False)
         self.notice.setText("Configurações consultadas. As alterações locais podem exigir reiniciar o computador.")
 
     def fim(self):
         self.job.deleteLater();self.job=None
         self.enable(bool(self.state));self.close_button.setEnabled(True)
         if self.state:
-            self.on.setEnabled(self.state["auto"]==1)
-            self.off.setEnabled(self.state["auto"] in (None,0))
             self.restore.setEnabled(self.state["restore"])
+
+    def aplicar_pendentes(self):
+        """Envia somente as escolhas realmente alteradas ao mecanismo transacional."""
+        if self.job or not self.state:return
+        changes={}
+        auto=self.auto.currentData()
+        if auto is not None and auto!=self.state["auto"]:changes["auto"]=auto
+        peer=self.peer.currentData()
+        if peer is not None and peer!=self.base_peer:changes["peer"]=peer
+        if self.band.value()!=self.base_band:changes["band"]=self.band.value()
+        if self.apply_hours.isChecked():
+            start,end=self.begin.value(),self.end.value()
+            if not 1<=(end-start)%24<=18:
+                self.notice.setText("Escolha um intervalo de 1 a 18 horas.");return
+            changes.update(start=start,end=end,active=1)
+        if not changes:
+            self.notice.setText("Nenhuma alteração selecionada.");return
+        descricoes={"auto":"Atualizações automáticas", "peer":"Compartilhamento", "band":"Limite de banda", "start":"Início", "end":"Fim", "active":"Horário ativo"}
+        msg="Aplicar as configurações selecionadas?\n\n"+"\n".join(descricoes[k]+": "+str(v) for k,v in changes.items())
+        if changes.get("auto")==1:msg+="\n\nDesativar atualizações automáticas pode deixar o computador exposto. Recomendamos mantê-las ativadas."
+        self.mudar(changes,msg)
 
     def mudar(self,changes,msg):
         if self.job or not self.state:return

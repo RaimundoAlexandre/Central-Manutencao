@@ -38,7 +38,7 @@ Políticas de grupo|Gerencia políticas locais de atualizações, banda e horár
 Estatísticas|Consulta contadores de tráfego e erros por adaptador.
 Limpar cache DNS|Descarta resoluções de nomes armazenadas localmente.
 Ping|Testa o tempo de resposta e a perda de pacotes de um destino.
-Rastrear rota|Lista os saltos até um endereço usando tracert.
+Rotas de rede|Lista os saltos até um endereço usando tracert.
 Conexões ativas|Mostra portas, conexões e identificadores de processos.
 Propriedades avançadas|Consulta e ajusta duplex, Jumbo e buffers permitidos pelo driver.
 Gerenciador de tarefas|Examina processos em execução e uso de recursos.
@@ -152,3 +152,23 @@ DICAS.update({
 
 for _nome in ("Verificar SFC","Verificar DISM","Reparar SFC","Reparar DISM","Verificar e Reparar Windows"):
     DICAS.pop(_nome,None)
+
+DICAS.pop("Gerenciador de tarefas", None)
+
+for _nome in ("Desinstalar programas","Programas instalados","Atualizar com WinGet","Detalhes dos aplicativos","Desinstalar com WinGet"):
+    DICAS.pop(_nome,None)
+DICAS["Gerenciar aplicativos"]="Consulte informações, atualize ou desinstale aplicativos pelo WinGet com confirmação."
+DESCRICOES["Gerenciar aplicativos"]="Inventário, atualização e desinstalação"
+
+for _nome in ("Arquivos temporários","Pasta temporária","Temporários Windows","Limpeza de disco","Esvaziar lixeira","Cache da Store","Pasta Prefetch","Limpeza seletiva","Limpeza de componentes"):
+    DICAS.pop(_nome,None)
+DICAS["Limpeza completa"]="Analise temporários, caches e relatórios. Inclui opções de Lixeira e componentes do Windows, com revisão."
+DESCRICOES["Limpeza completa"]="Analisar e liberar espaço"
+
+DICAS["Instalar aplicativos"]=DICAS.pop("Instalar com WinGet")
+DICAS.pop("Revisar resíduos de aplicativos",None)
+DESCRICOES["Instalar aplicativos"]="Instalar programas via WinGet"
+
+DICAS.pop("Instalador DirectX",None)
+DICAS["Atualizar DirectX"]="Instala bibliotecas legadas pelo instalador oficial. A versão moderna do DirectX é mantida pelo Windows Update."
+DESCRICOES["Atualizar DirectX"]="Componentes legados oficiais"

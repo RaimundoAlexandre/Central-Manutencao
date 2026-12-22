@@ -30,8 +30,13 @@ QPushButton#nav:hover,QPushButton#nav:checked{background:#253b59;color:#91c2ff}
 QPushButton#blue{background:#2563cd;border:none;font-weight:600}
 QPushButton#blue:hover{background:#397fee}
 QListWidget::item{padding:6px 5px;min-height:30px}
-QProgressBar{border:0;border-radius:7px;background:#292f39;text-align:center;min-height:14px;color:#f1f5fb}
-QProgressBar::chunk{background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #3468ad,stop:1 #83c9ff);border-radius:6px}
+QProgressBar{border:0;border-radius:4px;background:#292f39;text-align:center;min-height:8px;color:#f1f5fb}
+QProgressBar::chunk{background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #3468ad,stop:1 #83c9ff);border-radius:4px}
+QTabWidget::pane{border:1px solid #303640;border-radius:8px;background:#191c22}
+QTabBar::tab{background:#1d2632;border-radius:6px;padding:9px 15px;margin-right:4px}
+QTabBar::tab:selected{background:#253b59;color:#91c2ff}
+QCheckBox{spacing:8px}
+QCheckBox::indicator{width:15px;height:15px}
 QTableWidget,QPlainTextEdit,QAbstractItemView{background:#191f27;alternate-background-color:#202731;border:none;selection-background-color:#275088}
 QHeaderView::section{background:#263342;color:#e5e7eb;border:none;padding:8px}
 QScrollArea{border:none;background:transparent}

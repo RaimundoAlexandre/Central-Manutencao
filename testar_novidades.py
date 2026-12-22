@@ -68,7 +68,7 @@ print("Novidades da 1.3.6 verificadas.")
 # Políticas: nenhum teste altera o registro real.
 import politicas, limpeza
 assert ACTIONS["Políticas de grupo"]=="politicas"
-assert ACTIONS["Cache da Store"]=="cache_store"
+assert ACTIONS["Limpeza completa"]=="limpeza_completa"
 with tempfile.TemporaryDirectory() as tmp, patch.object(politicas,"DATA",Path(tmp)), patch.object(politicas,"verificar_pc"):
     values={key:None for key in politicas.CAMPOS}
     def fake_write(key,value): values[key]=value

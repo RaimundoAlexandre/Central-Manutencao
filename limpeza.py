@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-                               QTreeWidget, QTreeWidgetItem, QHeaderView)
+                               QTreeWidget, QTreeWidgetItem, QHeaderView, QCheckBox, QGridLayout)
 
 # Apenas nomes e extensões conhecidos, em diretórios fixos sob LocalAppData.
 REGRAS = {
@@ -20,6 +20,7 @@ REGRAS = {
     "Cache de shaders": ("D3DSCache", "", (".bin", ".cache", ".tmp"), 1),
     "Relatórios temporários": ("Microsoft/Windows/WER/Temp", "", (".tmp", ".wer", ".xml", ".dmp"), 1),
     "Temporários do Windows": ("Temp", "", (".tmp", ".temp", ".log"), 2),
+    "Prefetch (excepcional)": ("Prefetch", "", (".pf",), 30),
 }
 
 
@@ -36,7 +37,7 @@ def perfil():
 
 
 def pasta_segura(raiz, grupo):
-    if grupo == "Temporários do Windows":
+    if grupo in ("Temporários do Windows", "Prefetch (excepcional)"):
         from sistema import SYS
         raiz = SYS.parent
     pasta = raiz / REGRAS[grupo][0]
@@ -71,11 +72,14 @@ def candidato(grupo, caminho, agora):
     return Arquivo(grupo, caminho, info.st_size, info.st_mtime_ns, info.st_ino, info.st_dev)
 
 
-def analisar():
+def analisar(grupos=None):
+    """Analisa categorias permitidas; Prefetch exige seleção explícita."""
+    grupos = tuple(g for g in REGRAS if not g.startswith("Prefetch")) if grupos is None else tuple(grupos)
+    if any(g not in REGRAS for g in grupos):raise ValueError("Categoria inválida.")
     raiz = perfil()
     agora = time.time()
     arquivos, falhas = [], 0
-    for grupo in REGRAS:
+    for grupo in grupos:
         try:
             pasta = pasta_segura(raiz, grupo)
             for caminho in pasta.iterdir():
@@ -190,10 +194,10 @@ def limpar(itens):
 class Previa(QDialog):
     def __init__(self, parent, arquivos, falhas):
         super().__init__(parent)
-        self.setWindowTitle("Limpeza seletiva")
+        self.setWindowTitle("Limpeza completa • Revisão")
         self.resize(740, 470)
         layout = QVBoxLayout(self)
-        aviso = QLabel("Arquivos antigos (1 a 2 dias), selecionados por categoria. "
+        aviso = QLabel("Arquivos antigos selecionados por categoria. Prefetch: 30 dias, seleção excepcional. "
                        "Caches podem ser recriados. Relatórios de falhas ajudam no diagnóstico. "
                        f"Falhas de leitura: {falhas}.")
         aviso.setWordWrap(True)
@@ -209,6 +213,7 @@ class Previa(QDialog):
         self.linhas = []
         for grupo in REGRAS:
             lista = [a for a in arquivos if a.grupo == grupo]
+            if not lista:continue
             pai = QTreeWidgetItem(self.arvore, [f"{grupo} ({len(lista)})", tamanho(sum(a.tamanho for a in lista))])
             pai.setFlags(pai.flags() | Qt.ItemIsAutoTristate | Qt.ItemIsUserCheckable)
             for a in lista:
@@ -217,7 +222,7 @@ class Previa(QDialog):
                 linha.setCheckState(0, Qt.Unchecked)
                 linha.setToolTip(0, str(a.caminho))
                 self.linhas.append((linha, a))
-        self.arvore.expandAll()
+        self.arvore.collapseAll()
         self.resumo = QLabel()
         layout.addWidget(self.resumo)
         rodape = QHBoxLayout()
@@ -292,3 +297,27 @@ def cache_store():
     return estado,(f"Cache local da Microsoft Store: {removidos} arquivo(s) removido(s), {tamanho(total)}.\n"
                    f"Ignorados (em uso, protegidos ou indisponíveis): {ignorados}. "
                    "A Store não foi aberta nem redefinida; dados e configurações foram preservados.")
+
+
+class EscolherLimpeza(QDialog):
+    """Agrupa categorias de arquivo e operações nativas que exigem revisão própria."""
+    def __init__(self,parent):
+        super().__init__(parent)
+        from componentes import label,button
+        self.setWindowTitle("Limpeza completa");self.resize(730,430)
+        l=QVBoxLayout(self);l.addWidget(label("Limpeza completa","heading"))
+        l.addWidget(label("Selecione categorias para análise. Nada será removido nesta etapa.","sub"))
+        grid=QGridLayout();l.addLayout(grid);self.checks={};self.modo=None
+        for i,g in enumerate(REGRAS):
+            c=QCheckBox(g);c.setChecked(not g.startswith("Prefetch"))
+            grid.addWidget(c,i//2,i%2);self.checks[g]=c
+        l.addWidget(label("Limpezas complementares","section"))
+        for title,modo in (("Cache da Microsoft Store","store"),("Resíduos de atualizações (DISM)","componentes"),("Lixeira","lixeira")):
+            l.addWidget(button(title,lambda m=modo:self.escolher(m)))
+        l.addWidget(label("O espaço das limpezas complementares depende do Windows. Prefetch não é recomendado rotineiramente.","sub"))
+        row=QHBoxLayout();row.addStretch();row.addWidget(button("Cancelar",self.reject));row.addWidget(button("Analisar",lambda:self.escolher("arquivos"),style="blue"));l.addLayout(row)
+    def escolher(self,modo):
+        self.modo=modo
+        self.accept()
+    def grupos(self):
+        return [g for g,c in self.checks.items() if c.isChecked()]

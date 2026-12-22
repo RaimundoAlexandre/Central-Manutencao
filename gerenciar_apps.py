@@ -1,0 +1,115 @@
+"""Gerenciamento de aplicativos com inventário e ações WinGet por identificador exato."""
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QTableWidget,QTableWidgetItem,
+    QAbstractItemView,QHeaderView,QTabWidget,QLineEdit,QWidget)
+from componentes import button,label
+from desempenho import Tarefa
+from manutencao import programas
+from sistema import package_rows,package_batch,executar_fila,launch
+from residuos import desinstalar, analisar_detalhado, PreviaResiduos, remover
+from visual import confirmar,resultado
+
+class TelaProgramas(QDialog):
+    """Inventário independente do WinGet; falha do catálogo não apaga dados do Registro."""
+    def __init__(self,parent):
+        super().__init__(parent);self.setWindowTitle("Gerenciar aplicativos");self.resize(940,540)
+        self.job=None;self.depois=None
+        l=QVBoxLayout(self);l.addWidget(label("Gerenciar aplicativos","heading"))
+        self.search=QLineEdit();self.search.setPlaceholderText("Pesquisar aplicativos…");l.addWidget(self.search)
+        self.tabs=QTabWidget();l.addWidget(self.tabs,1)
+        self.tables={}
+        for mode,title,cols in (
+            ("inventario","Informações",("Aplicativo","Versão","Fabricante","Tamanho","Instalado em","Local")),
+            ("upgrade","Atualizações",("Aplicativo","Identificador","Instalada","Disponível","Origem")),
+            ("list","Desinstalação",("Aplicativo","Identificador","Versão","Origem"))):
+            p=QWidget();v=QVBoxLayout(p);t=QTableWidget(0,len(cols));t.setHorizontalHeaderLabels(cols)
+            t.setEditTriggers(QAbstractItemView.NoEditTriggers);t.setSelectionBehavior(QAbstractItemView.SelectRows)
+            t.setSelectionMode(QAbstractItemView.ExtendedSelection);t.setAlternatingRowColors(True);t.verticalHeader().hide()
+            t.horizontalHeader().setStretchLastSection(True);v.addWidget(t);self.tables[mode]=t
+            self.tabs.addTab(p,title)
+        self.search.textChanged.connect(self.filtrar)
+        self.status=label("Consulte o inventário ou o WinGet para começar.","sub");l.addWidget(self.status)
+        row=QHBoxLayout();l.addLayout(row)
+        self.controls=[button("Consultar inventário",lambda:self.load("inventario")),
+            button("Verificar atualizações",lambda:self.load("upgrade")),
+            button("Listar desinstaláveis",lambda:self.load("list")),
+            button("Atualizar selecionados",lambda:self.acao("upgrade"),style="blue"),
+            button("Desinstalar selecionados",lambda:self.acao("list"),style="danger"),
+            button("Desinstalador clássico",self.classico)]
+        for b in self.controls[:3]:row.addWidget(b)
+        row.addStretch()
+        rodape=QHBoxLayout();
+        for b in self.controls[3:]:rodape.addWidget(b)
+        self.residuo_button=button("Revisar resíduos",lambda:self.executar(analisar_detalhado,"residuos"));rodape.addWidget(self.residuo_button);self.controls.append(self.residuo_button);rodape.addStretch();self.close_button=button("Fechar",self.reject);rodape.addWidget(self.close_button);l.addLayout(rodape)
+    def load(self,mode):
+        self.tabs.setCurrentIndex(list(self.tables).index(mode))
+        self.executar(programas if mode=="inventario" else lambda:package_rows(mode),mode)
+    def executar(self,fn,mode):
+        if self.job:return
+        self.mode=mode;self.job=Tarefa(fn,self);self.status.setText("Em andamento…")
+        for b in (*self.controls,self.close_button):b.setEnabled(False)
+        self.job.resultado.connect(self.receber);self.job.finished.connect(self.fim);self.job.start()
+    def receber(self,r):
+        if isinstance(r,Exception):
+            self.status.setText("Não foi possível concluir.");resultado(self,"Gerenciar aplicativos","Erro","Confira os detalhes.",str(r));return
+        if self.mode=="residuos":
+            itens,evidencias,*tamanhos=r
+            dlg=PreviaResiduos(self,itens,evidencias,tamanhos[0] if tamanhos else None)
+            escolhidos=dlg.selecionados() if dlg.exec() else []
+            identidades=dlg.identidades;dlg.deleteLater()
+            if escolhidos and confirmar(self,"Mover os resíduos selecionados para a Lixeira? Revise os dados antes de continuar.","Mover para a Lixeira"):
+                # Agenda a ação somente quando o worker atual emitir finished.
+                fn=lambda:remover(escolhidos,identidades)
+                if self.job:self.depois=(fn,"acao")
+                else:self.executar(fn,"acao")
+            return
+        if self.mode=="acao":
+            state,msg=r;self.status.setText(state)
+            # As versões e identificadores anteriores podem estar obsoletos.
+            for table in self.tables.values():table.setRowCount(0)
+            resultado(self,"Gerenciar aplicativos",state,msg.split("\n\n",1)[0],msg);return
+        t=self.tables[self.mode]
+        if self.mode=="inventario":
+            r=[[x.get("DisplayName"),x.get("DisplayVersion"),x.get("Publisher"),
+                f"{x['EstimatedSize']/1024:.1f} MiB" if isinstance(x.get("EstimatedSize"),(int,float)) else None,
+                x.get("InstallDate"),x.get("InstallLocation")] for x in r]
+        t.setRowCount(len(r))
+        for i,values in enumerate(r):
+            for j in range(t.columnCount()):
+                value=str(values[j]) if j<len(values) and values[j] not in (None,"") else "Não informado"
+                item=QTableWidgetItem(value);item.setToolTip(value);t.setItem(i,j,item)
+        t.resizeColumnsToContents()
+        for j in range(t.columnCount()):t.setColumnWidth(j,min(310,max(85,t.columnWidth(j))))
+        self.status.setText(f"{len(r)} registro(s).");self.filtrar()
+    def filtrar(self,*_):
+        q=self.search.text().casefold()
+        for t in self.tables.values():
+            for i in range(t.rowCount()):
+                t.setRowHidden(i,not any(q in t.item(i,j).text().casefold() for j in range(t.columnCount())))
+    def acao(self,mode):
+        t=self.tables[mode]
+        if self.job or self.tabs.currentIndex()!=list(self.tables).index(mode):return
+        ids=[t.item(i.row(),1).text() for i in t.selectionModel().selectedRows() if not t.isRowHidden(i.row())]
+        if not ids:return
+        verbo="Atualizar" if mode=="upgrade" else "Desinstalar"
+        if not confirmar(self,verbo+" os pacotes selecionados?\n\n"+"\n".join(ids),verbo):return
+        def executar():
+            # Reconsulta antes da alteração: evita usar pacote que deixou de estar elegível.
+            atuais={r[1] for r in package_rows(mode)}
+            if any(i not in atuais for i in ids):raise RuntimeError("A lista mudou. Consulte novamente.")
+            return package_batch("upgrade",ids) if mode=="upgrade" else executar_fila(ids,desinstalar)
+        self.executar(executar,"acao")
+    def classico(self):
+        if not self.job and confirmar(self,"Abrir desinstalação clássica para aplicativos não reconhecidos pelo WinGet?","Abrir"):
+            try:launch("appwiz.cpl")
+            except Exception as err:resultado(self,"Gerenciar aplicativos","Erro",str(err))
+    def fim(self):
+        self.job.deleteLater();self.job=None
+        for b in (*self.controls,self.close_button):b.setEnabled(True)
+        if self.depois:
+            fn,mode=self.depois;self.depois=None;self.executar(fn,mode)
+    def reject(self):
+        if not self.job:super().reject()
+    def closeEvent(self,event):
+        if self.job:event.ignore()
+        else:super().closeEvent(event)

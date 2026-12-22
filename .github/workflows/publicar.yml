@@ -104,6 +104,8 @@ jobs:
           $env:QT_QPA_PLATFORM = 'offscreen'
           .\.buildenv\Scripts\python.exe testar_manutencao_unificada.py
           if ($LASTEXITCODE -ne 0) { throw 'Falha na manutenção unificada' }
+          .\.buildenv\Scripts\python.exe testar_consultas_windows.py
+          if ($LASTEXITCODE -ne 0) { throw 'Falha nas consultas integradas' }
           $env:WINOPTIMUS_TEST_NTFS_NATIVE = '1'
           .\.buildenv\Scripts\python.exe testar_ntfs.py
           if ($LASTEXITCODE -ne 0) { throw 'Falha no índice de arquivos NTFS' }

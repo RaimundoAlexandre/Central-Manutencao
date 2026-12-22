@@ -344,7 +344,15 @@ def ler_favoritos(path, validos):
         if isinstance(dados, list):
             aliases={"Verificar SFC":"Verificar integridade","Verificar DISM":"Verificar integridade",
                      "Reparar SFC":"Reparar Windows","Reparar DISM":"Reparar Windows",
-                     "Verificar e Reparar Windows":"Verificar integridade"}
+                     "Verificar e Reparar Windows":"Verificar integridade",
+                     "Rastrear rota":"Rotas de rede","Instalar com WinGet":"Instalar aplicativos","Instalador DirectX":"Atualizar DirectX"}
+            # Atualizações devem reaproveitar favoritos das ferramentas agrupadas.
+            aliases.update({x:"Limpeza completa" for x in (
+                "Arquivos temporários","Pasta temporária","Temporários Windows","Limpeza de disco",
+                "Esvaziar lixeira","Cache da Store","Pasta Prefetch","Limpeza seletiva","Limpeza de componentes")})
+            aliases.update({x:"Gerenciar aplicativos" for x in (
+                "Desinstalar programas","Programas instalados","Atualizar com WinGet",
+                "Detalhes dos aplicativos","Desinstalar com WinGet","Revisar resíduos de aplicativos")})
             return {aliases.get(x,x) for x in dados if isinstance(x,str) and aliases.get(x,x) in validos}
     except (OSError, ValueError):
         pass

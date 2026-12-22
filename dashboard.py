@@ -24,6 +24,8 @@ def dashboard(self, l):
         a.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         d = label("Aguardando", "sub")
         d.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        d.setWordWrap(True)
+        d.setMinimumHeight(32)
         c = Curve()
         head=QHBoxLayout()
         head.addWidget(a,1)
@@ -39,7 +41,7 @@ def dashboard(self, l):
     self.grid(
         fast,
         [
-            "Arquivos temporários",
+            "Limpeza completa",
             "Verificar integridade",
             "Otimizar discos",
             "Buscar arquivos",
@@ -52,8 +54,8 @@ def dashboard(self, l):
     l.addLayout(bottom)
     left = box(bottom, weight=1)
     left.addWidget(label("Ferramentas administrativas", "section"))
-    for n in ["Gerenciador de tarefas", "Dispositivos", "Gerenciar discos"]:
-        left.addWidget(self.action(n, 5))
+    for n, icon in [("Dispositivos", "cpu"), ("Gerenciar discos", "disk"), ("Serviços", "repair")]:
+        left.addWidget(self.action(n, icon))
     right = box(bottom, weight=1)
     right.addWidget(label("Sistema", "section"))
     self.os = label("Consultando Windows…", "sub")
@@ -110,8 +112,8 @@ def tick(self):
             + (f"   •   ACPI {z} °C" if z else "")
         )
         details = [
-            self.hw.get("CPU", "Processador"),
-            (str(self.sensor["temp"]) + " °C • " if self.sensor.get("temp") else "")
+            self.hw.get("CPU", "Processador") + " • temperatura N/D",
+            (str(self.sensor["temp"]) + " °C • " if self.sensor.get("temp") else "Temperatura N/D • ")
             + self.hw.get("GPU", "Motor mais ativo"),
             f"{ram.used/2**30:.1f} / {ram.total/2**30:.1f} GiB",
             DRIVE + "  •  ocupado",
@@ -122,13 +124,9 @@ def tick(self):
             c.append(v)
             if self.gauges[j]:self.gauges[j].set_value(v)
             a.setText(
-                "N/D" if v is None else f"{v:.0f}%" if j != 4 else f"↓ {v:.1f}"
+                "N/D" if v is None else f"{v:.0f}%" if j != 4 else f"↓ {v:.1f} Mbps"
             )
             d.setToolTip(details[j])
-            d.setText(
-                d.fontMetrics().elidedText(
-                    details[j], Qt.ElideRight, max(60, f.width() - 28)
-                )
-            )
+            d.setText(details[j])
     except Exception as e:
         self.status.setText(str(e)[:90])

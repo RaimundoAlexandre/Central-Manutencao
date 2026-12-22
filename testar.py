@@ -74,7 +74,6 @@ with tempfile.TemporaryDirectory() as tmp:
     w.logfile = historico.DATA / "teste.jsonl"
     w.complete("Dispositivos", ("Solicitado", "devmgmt.msc"))
     assert w.table.item(0, 1).text() == "Dispositivos"
-    w.busy = True
     w.dispatch("Verificação", "", lambda: ("Solicitado", "simulação"))
     for _ in range(200):
         app.processEvents()
@@ -88,7 +87,7 @@ from unittest.mock import patch
 
 assert set(DICAS) == set(ACTIONS)
 assert "Capturas" not in ACTIONS and "Economia de energia" not in ACTIONS
-assert ACTIONS["Rastrear rota"] == "tracert"
+assert ACTIONS["Rotas de rede"] == "tracert"
 with patch("sistema.ps", return_value=""):
     assert "Consulta parcial" in inventory()
 with patch("sistema.ps", return_value='\ufeff{"CPU":"Exemplo"}'):
@@ -104,25 +103,27 @@ with patch("sistema.run", side_effect=["", "outro"]):
         pass
     else:
         raise AssertionError("Plano sem confirmação")
-with tempfile.TemporaryDirectory() as tmp, patch(
-    "operacoes.launch", return_value=("Solicitado", "teste")
-) as call:
-    historico.DATA = Path(tmp)
-    w.logfile = historico.DATA / "teste.jsonl"
-    del w.start
-    w.busy = True
-    for n in (
-        "Gerenciador de tarefas",
-        "Gerenciar discos",
-        "Dispositivos",
-        "Pasta Prefetch",
-        "Adaptadores de rede",
-    ):
+# Nenhum clique em uma operação administrativa pode executar sem autorização.
+del w.start
+with patch.object(w, "confirm", return_value=False), patch("operacoes.launch") as call, patch.object(w, "dispatch") as dispatch:
+    for n in ("Verificar integridade","Reparar Windows","Limpar cache DNS","Recuperação do Windows","Cancelar desligamento"):
         w.start(n)
-        call.assert_called_with(ACTIONS[n])
-        assert w.busy
-    w.busy = False
-print("Testes de inventário, planos e atalhos simultâneos concluídos.")
+    call.assert_not_called()
+    dispatch.assert_not_called()
+# Manutenção não pode ser sobrescrita por novo despacho.
+w.busy = True
+w.pending = ("Teste", "")
+with patch.object(w, "confirm") as confirm:
+    w.start("Reparar Windows")
+    confirm.assert_not_called()
+try:
+    w.dispatch("Outra operação", "", lambda:None)
+except RuntimeError:
+    pass
+else:
+    raise AssertionError("Despacho concorrente não protegido")
+w.busy = False
+print("Confirmação e bloqueio seletivo verificados.")
 
 from selecao import Seletor, salvar_favoritos, ler_favoritos
 from utilitarios import imagem_qr, analisar_pasta
@@ -177,7 +178,7 @@ with patch.object(w, "dispatch") as executar, patch.object(w, "confirm", return_
         dlg.lista.item(0).setCheckState(Qt.Checked)
         dlg.abrir.click()
     QTimer.singleShot(0, selecionar)
-    w.catalogo("Instalar com WinGet", [])
+    w.catalogo("Instalar aplicativos", [])
     executar.assert_not_called()
 
 with patch("sistema.ps", return_value="Healthy"), patch("sistema.run", return_value="SFC") as cmd:
@@ -265,8 +266,12 @@ legado = {
 }
 assert len(legado) == 64
 for nome, comando in legado.items():
-    if nome not in ("Verificar SFC","Verificar DISM","Reparar SFC","Reparar DISM"):
+    if nome not in ("Verificar SFC","Verificar DISM","Reparar SFC","Reparar DISM",
+        "Gerenciador de tarefas","Arquivos temporários","Pasta temporária","Temporários Windows","Limpeza de disco","Esvaziar lixeira","Cache da Store","Pasta Prefetch",
+        "Atualizar com WinGet","Desinstalar programas","Programas instalados","Rastrear rota","Instalar com WinGet","Instalador DirectX"):
         assert ACTIONS.get(nome) == comando, nome
+assert ACTIONS["Limpeza completa"]=="limpeza_completa"
+assert ACTIONS["Gerenciar aplicativos"]=="programas"
 print("Comandos preservados; quatro ações SFC/DISM unificadas.")
 
 # A troca de filtros não pode deixar operações marcadas após limpar a seleção.
@@ -309,7 +314,7 @@ with tempfile.TemporaryDirectory() as tmp, patch.object(w, "confirm", return_val
         assert liberado.wait(4)
         return "Executado", "detalhe privado simulado"
     with patch("sistema.package", side_effect=simular) as pacote:
-        w.revisar_fila("Instalar com WinGet", "install", ["A.Um", "B.Dois"])
+        w.revisar_fila("Instalar aplicativos", "install", ["A.Um", "B.Dois"])
         for _ in range(200):
             app.processEvents()
             if "A.Um" in w.etapa.text():
@@ -407,7 +412,7 @@ with tempfile.TemporaryDirectory() as tmp, patch("limpeza.perfil", return_value=
             dlg = app.activeModalWidget()
             dlg.arvore.topLevelItem(0).setCheckState(0, Qt.Checked)
             dlg.accept()
-        w.pending = ("Limpeza seletiva", "previa_limpeza")
+        w.pending = ("Limpeza completa", "previa_limpeza")
         w.busy = True
         w.progress = QDialog(w)
         QTimer.singleShot(0, revisar)

@@ -7,7 +7,7 @@ from desempenho import Tarefa
 from idioma import tr
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QPushButton,
-    QListWidget, QListWidgetItem, QLineEdit)
+    QListWidget, QListWidgetItem, QLineEdit, QComboBox)
 
 # Lista deliberadamente restrita: não inclui Store, App Installer, dependências,
 # segurança, shell, componentes de login ou pacotes de infraestrutura.
@@ -33,6 +33,15 @@ APPS = {
     "Microsoft.GamingApp":"Xbox", "Microsoft.XboxGamingOverlay":"Xbox Game Bar",
 }
 NAMES = {k.casefold():v for k,v in APPS.items()}
+# A classificação é sugestiva; nunca remove automaticamente nem amplia a allowlist.
+BLOAT = {k.casefold() for k in ("Microsoft.BingNews","Microsoft.MicrosoftSolitaireCollection",
+    "Microsoft.Clipchamp","Clipchamp.Clipchamp","Microsoft.Todos","Microsoft.Getstarted",
+    "Microsoft.WindowsFeedbackHub","Microsoft.MicrosoftOfficeHub")}
+DESCRICOES = {"microsoft.bingnews":"Notícias", "microsoft.microsoftsolitairecollection":"Jogos",
+    "microsoft.todos":"Organização de tarefas", "clipchamp.clipchamp":"Editor de vídeos",
+    "microsoft.clipchamp":"Editor de vídeos", "microsoft.windowscalculator":"Cálculos",
+    "microsoft.windowsnotepad":"Editor de texto", "microsoft.windows.photos":"Visualizador de imagens"}
+
 IDENT = re.compile(r"[A-Za-z0-9._-]{1,250}\Z")
 # A elevação por credenciais de outra conta não deve selecionar o perfil errado.
 SESSION = """
@@ -99,18 +108,24 @@ if(Get-AppxPackage -PackageTypeFilter Main | Where-Object {{$_.PackageFullName -
 class TelaAppsNativos(QDialog):
     def __init__(self,parent):
         super().__init__(parent)
-        self.setWindowTitle(tr("Aplicativos nativos"));self.resize(650,480)
+        self.setWindowTitle(tr("Aplicativos nativos"));self.resize(850,480)
         self.job=None;self.first=True
         layout=QVBoxLayout(self)
         layout.addWidget(texto("Aplicativos nativos","heading"))
         layout.addWidget(texto("Selecione aplicativos opcionais da sua conta. A remoção pode excluir dados locais do aplicativo. Componentes essenciais não são exibidos.","sub"))
         self.search=QLineEdit();self.search.setPlaceholderText(tr("Buscar aplicativo"));layout.addWidget(self.search)
+        self.filtro=QComboBox();self.filtro.addItems(["Todos","Bloatware (opcional)","Utilitários"]);layout.addWidget(self.filtro)
         self.lista=QListWidget();layout.addWidget(self.lista,1)
+        self.filtro.currentIndexChanged.connect(lambda:self.filtrar(self.search.text()))
+        self.lista.setSpacing(4)
+        self.lista.setAlternatingRowColors(True)
         self.search.textChanged.connect(self.filtrar);self.lista.itemChanged.connect(self.estado)
         self.notice=texto("Consultando…","sub");layout.addWidget(self.notice)
         row=QHBoxLayout();layout.addLayout(row)
         self.refresh=QPushButton(tr("Atualizar lista"));self.refresh.clicked.connect(lambda:self.executar(listar));row.addWidget(self.refresh)
         self.remove=QPushButton(tr("Desinstalar selecionados"));self.remove.clicked.connect(self.confirmar);row.addWidget(self.remove)
+        self.selecionar=QPushButton("Selecionar bloatware visível");self.selecionar.clicked.connect(self.marcar);row.addWidget(self.selecionar)
+        self.limpar=QPushButton("Limpar seleção");self.limpar.clicked.connect(self.desmarcar);row.addWidget(self.limpar)
         row.addStretch();self.close_button=QPushButton(tr("Fechar"));self.close_button.clicked.connect(self.reject);row.addWidget(self.close_button)
         self.estado()
 
@@ -123,12 +138,27 @@ class TelaAppsNativos(QDialog):
 
     def filtrar(self,s):
         for i in range(self.lista.count()):
-            item=self.lista.item(i);item.setHidden(s.casefold() not in item.text().casefold())
+            item=self.lista.item(i)
+            bloat=bool(item.data(Qt.UserRole+1))
+            filtro=self.filtro.currentIndex()
+            item.setHidden(s.casefold() not in item.text().casefold() or (filtro==1 and not bloat) or (filtro==2 and bloat))
+
+    def marcar(self):
+        if self.job:return
+        for i in range(self.lista.count()):
+            item=self.lista.item(i)
+            if not item.isHidden() and item.data(Qt.UserRole+1):item.setCheckState(Qt.Checked)
+
+    def desmarcar(self):
+        if self.job:return
+        for i in range(self.lista.count()):self.lista.item(i).setCheckState(Qt.Unchecked)
 
     def estado(self,*_):
         self.remove.setEnabled(not self.job and bool(self.selecionados()))
+        self.remove.setText(f"Desinstalar selecionados ({len(self.selecionados())})")
         self.refresh.setEnabled(not self.job);self.lista.setEnabled(not self.job)
         self.close_button.setEnabled(not self.job)
+        self.selecionar.setEnabled(not self.job);self.limpar.setEnabled(not self.job)
 
     def executar(self,fn):
         if self.job:return
@@ -142,7 +172,10 @@ class TelaAppsNativos(QDialog):
         if isinstance(result,tuple):messages,result=result
         self.lista.clear()
         for package,(name,ident) in sorted(result.items(),key=lambda kv:kv[1][0].casefold()):
-            item=QListWidgetItem(name);item.setData(Qt.UserRole,package);item.setToolTip(ident)
+            bloat=ident.casefold() in BLOAT
+            descricao=DESCRICOES.get(ident.casefold(),"Aplicativo opcional")
+            item=QListWidgetItem(name+"  •  "+descricao+("  •  Remoção opcional" if bloat else ""))
+            item.setData(Qt.UserRole,package);item.setData(Qt.UserRole+1,bloat);item.setToolTip(ident)
             item.setFlags(item.flags()|Qt.ItemIsUserCheckable);item.setCheckState(Qt.Unchecked);self.lista.addItem(item)
         self.filtrar(self.search.text())
         self.notice.setText(f"{len(result)} aplicativos opcionais encontrados." + (f" {sum(': removido' in s for s in messages)} removido(s); {sum(': falha' in s for s in messages)} falha(s)." if messages else ""))

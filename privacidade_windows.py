@@ -7,7 +7,7 @@ from apps_nativos import conta
 from desempenho import Tarefa
 from visual import texto, confirmar
 from idioma import tr
-from PySide6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QComboBox, QPushButton, QFrame, QScrollArea, QWidget
+from PySide6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QComboBox, QPushButton, QFrame, QScrollArea, QWidget, QGridLayout
 
 FIELDS={
     "windows":(reg.HKEY_LOCAL_MACHINE,r"SOFTWARE\Policies\Microsoft\Windows\DataCollection","AllowTelemetry",{0:"Desativado (edições compatíveis)",1:"Somente dados obrigatórios",2:"Avançado (legado)",3:"Dados opcionais"}),
@@ -110,23 +110,23 @@ def consultar():
 
 class TelaPrivacidade(QDialog):
     def __init__(self,parent):
-        super().__init__(parent);self.setWindowTitle(tr("Privacidade do Windows e Office"));self.resize(670,590)
+        super().__init__(parent);self.setWindowTitle(tr("Privacidade do Windows e Office"));self.resize(920,520)
         self.job=None;self.first=True;self.state={};self.rows={}
         layout=QVBoxLayout(self);layout.addWidget(texto("Privacidade do Windows e Office","heading"))
         layout.addWidget(texto("Políticas locais • Aplicação manual e reversível. Não desativa serviços de segurança nem garante anonimato.","sub"))
         scroll=QScrollArea();scroll.setWidgetResizable(True);layout.addWidget(scroll,1)
-        body=QWidget();cards=QVBoxLayout(body);scroll.setWidget(body)
-        for key,(title,description) in DESCRIPTIONS.items():
-            frame=QFrame();frame.setObjectName("card");card=QVBoxLayout(frame);cards.addWidget(frame)
+        body=QWidget();cards=QGridLayout(body);scroll.setWidget(body)
+        for i,(key,(title,description)) in enumerate(DESCRIPTIONS.items()):
+            frame=QFrame();frame.setObjectName("card");card=QVBoxLayout(frame);cards.addWidget(frame,i//2,i%2)
             card.addWidget(texto(title,"section"));card.addWidget(texto(description,"sub"))
             status=texto("Consultando…","sub");card.addWidget(status)
             row=QHBoxLayout();card.addLayout(row);combo=QComboBox();row.addWidget(combo,1)
-            apply=QPushButton(tr("Aplicar"));apply.clicked.connect(lambda _,k=key:self.mudar(k));row.addWidget(apply)
+            apply=QPushButton(tr("Aplicar"));apply.hide()
             restore=QPushButton(tr("Restaurar"));restore.clicked.connect(lambda _,k=key:self.mudar(k,True));row.addWidget(restore)
             self.rows[key]=(status,combo,apply,restore)
         self.notice=texto("Consultando configurações…","sub");layout.addWidget(self.notice)
         row=QHBoxLayout();layout.addLayout(row);row.addStretch()
-        self.close_button=QPushButton(tr("Fechar"));row.addWidget(self.close_button);self.close_button.clicked.connect(self.reject);self.enable()
+        self.close_button=QPushButton(tr("Fechar"));row.addWidget(self.close_button);self.close_button.clicked.connect(self.reject);self.apply_all=QPushButton(tr("Aplicar alterações"));self.apply_all.setObjectName("blue");self.apply_all.clicked.connect(self.aplicar_pendentes);row.addWidget(self.apply_all);self.enable()
 
     def showEvent(self,event):
         super().showEvent(event)
@@ -136,7 +136,7 @@ class TelaPrivacidade(QDialog):
         for key,(_,combo,apply,restore) in self.rows.items():
             state=self.state.get(key,(None,(),False,None))
             combo.setEnabled(not self.job and bool(state[1]));apply.setEnabled(combo.isEnabled());restore.setEnabled(not self.job and state[2])
-        self.close_button.setEnabled(not self.job)
+        self.close_button.setEnabled(not self.job);self.apply_all.setEnabled(not self.job and bool(self.state))
 
     def executar(self,fn):
         if self.job:return
@@ -157,6 +157,26 @@ class TelaPrivacidade(QDialog):
 
     def fim(self):
         self.job.deleteLater();self.job=None;self.enable()
+
+    def aplicar_pendentes(self):
+        """Preserva os registros de reversão individuais; relata falhas parciais."""
+        if self.job:return
+        changes={}
+        for key,(_,combo,_,_) in self.rows.items():
+            value=combo.currentData()
+            atual,options,*_=self.state.get(key,(None,()))
+            if value is not None and value in options and value!=atual:changes[key]=value
+        if not changes:
+            self.notice.setText("Nenhuma alteração selecionada.");return
+        resumo="\n".join(DESCRIPTIONS[k][0]+": "+FIELDS[k][3][v] for k,v in changes.items())
+        if not confirmar(self,"Aplicar as escolhas a seguir?\n\n"+resumo,"Aplicar"):return
+        def executar():
+            for key,value in changes.items():
+                try:alterar(key,value)
+                except Exception as exc:
+                    raise RuntimeError("Aplicação interrompida em "+DESCRIPTIONS[key][0]+". Consulte novamente; alterações anteriores podem estar aplicadas e podem ser restauradas. "+str(exc)) from exc
+            return consultar()
+        self.executar(executar)
 
     def mudar(self,key,restore=False):
         if self.job or key not in self.state:return

@@ -17,17 +17,17 @@ SECOES = {
     1: [("Sistema e hardware", ("Hardware", "Informações do sistema", "Versão do Windows", "DirectX • diagnóstico", "Ativação")),
         ("Integridade e recuperação", ("Verificar integridade", "Reparar Windows", "Verificar disco", "Reparar disco", "Memória RAM", "Saúde dos discos", "Recuperação do Windows")),
         ("Segurança e eventos", ("Segurança", "Verificação rápida", "Remover malware", "Confiabilidade", "Eventos"))],
-    2: [("Arquivos e armazenamento", ("Arquivos temporários", "Pasta temporária", "Temporários Windows", "Limpeza de disco", "Esvaziar lixeira", "Cache da Store", "Pasta Prefetch", "Analisar armazenamento", "Limpeza seletiva", "Limpeza de componentes")),
+    2: [("Arquivos e armazenamento", ("Limpeza completa", "Analisar armazenamento")),
         ("Registro", ("Corrigir referências do registro",))],
     3: [("Desempenho e reparo", ("Otimizar discos", "Inicialização", "Manutenção personalizada", "Avaliar desempenho do computador", "Reparar barra de tarefas", "Atualizar ícones")),
         ("Energia", ("Planos de energia", "Tela e suspensão", "Diagnóstico energético", "Hibernação")),
         ("Jogos e gráficos", ("Modo de Jogo", "Xbox Game Bar", "Gráficos e HAGS"))],
     4: [("Informações e conexões", ("Informações de rede", "Adaptadores de rede", "Estatísticas", "Conexões ativas", "Consultar senhas Wi-Fi")),
-        ("Diagnóstico e ajustes", ("Diagnosticar rede", "Ping", "Rastrear rota", "Limpar cache DNS", "Propriedades avançadas"))],
-    5: [("Instalação e atualizações", ("Instalar com WinGet", "Atualizar com WinGet", "Programas instalados")),
-        ("Aplicativos e desinstalação", ("Detalhes dos aplicativos", "Desinstalar programas", "Desinstalar com WinGet", "Revisar resíduos de aplicativos", "Aplicativos nativos"))],
-    6: [("Administração do Windows", ("Gerenciador de tarefas", "Dispositivos", "Gerenciar discos", "Recursos", "Serviços", "Agendador", "Windows Update", "Recursos opcionais", "Painel de Controle", "Propriedades do sistema", "Som", "Configurações do mouse", "Políticas de grupo", "Privacidade do Windows e Office")),
-        ("Drivers e desligamento", ("3DP Chip", "Instalador DirectX", "Agendar desligamento", "Cancelar desligamento")),
+        ("Diagnóstico e ajustes", ("Diagnosticar rede", "Ping", "Rotas de rede", "Limpar cache DNS", "Propriedades avançadas"))],
+    5: [("Instalação e atualizações", ("Instalar aplicativos", "Gerenciar aplicativos")),
+        ("Aplicativos e desinstalação", ("Aplicativos nativos",))],
+    6: [("Administração do Windows", ("Dispositivos", "Gerenciar discos", "Recursos", "Serviços", "Agendador", "Windows Update", "Recursos opcionais", "Painel de Controle", "Propriedades do sistema", "Som", "Configurações do mouse", "Políticas de grupo", "Privacidade do Windows e Office")),
+        ("Drivers e desligamento", ("3DP Chip", "Atualizar DirectX", "Agendar desligamento", "Cancelar desligamento")),
         ("Utilitários", ("Gerar QR Code", "Buscar arquivos", "Identificar arquivos bloqueados", "Vídeos e áudios", "Navegação privada com Tor", "Recuperar arquivos apagados"))],
 }
 
@@ -67,7 +67,7 @@ def montar_interface(self, live):
     self.title = label("", "heading")
     self.title.setWordWrap(True)
     bar.addWidget(self.title, 1)
-    bar.addWidget(self.action("Limpeza de disco"))
+    bar.addWidget(self.action("Limpeza completa"))
     bar.addWidget(self.action("Ponto de restauração"))
     self.stack = QStackedWidget()
     self.stack.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
@@ -140,13 +140,14 @@ def montar_interface(self, live):
                 combo=QComboBox()
                 for codigo, nome in IDIOMAS.items(): combo.addItem(nome,codigo)
                 combo.setCurrentIndex(combo.findData(ESCOLHA))
+                combo.setMaximumWidth(260)
                 card.addWidget(combo)
                 def mudar_idioma(c=combo):
                     try:
                         salvar_idioma(c.currentData())
                         QMessageBox.information(self,"WinOptimus","Reinicie o aplicativo / Restart the application.")
                     except OSError as e: QMessageBox.warning(self,"WinOptimus",str(e))
-                card.addWidget(button("Salvar idioma", mudar_idioma))
+                salvar=button("Salvar idioma", mudar_idioma);salvar.setMaximumWidth(180);card.addWidget(salvar)
         l.addStretch()
     self.status = label("Pronto", "sub")
     self.status.setWordWrap(True)

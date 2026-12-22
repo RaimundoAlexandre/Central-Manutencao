@@ -122,8 +122,11 @@ def cim():
 
 
 def gpu():
-    nv = SYS / "nvidia-smi.exe"
-    if nv.is_file():
+    candidatos=[SYS/"nvidia-smi.exe"]
+    if os.getenv("ProgramW6432") or os.getenv("ProgramFiles"):
+        candidatos.append(Path(os.getenv("ProgramW6432") or os.getenv("ProgramFiles"))/"NVIDIA Corporation"/"NVSMI"/"nvidia-smi.exe")
+    nv=next((p for p in candidatos if p.is_file()),None)
+    if nv is not None:
         try:
             fields = (
                 run(
@@ -238,7 +241,7 @@ GROUPS = {
 GROUPS[3].pop("Capturas")
 GROUPS[3].pop("Ajustar ou restaurar plano")
 GROUPS[4].pop("Economia de energia")
-GROUPS[4]["Rastrear rota"] = GROUPS[4].pop("Rotas")
+GROUPS[4]["Rotas de rede"] = GROUPS[4].pop("Rotas")
 GROUPS[1]["Versão do Windows"] = "winver.exe"
 GROUPS[2]["Pasta Prefetch"] = "prefetch"
 GROUPS[3]["Hibernação"] = "hibernate"
@@ -286,6 +289,19 @@ GROUPS[1].update({"Verificar integridade":"integridade_windows", "Reparar Window
                   "Reparar disco":"reparar_disco", "Recuperação do Windows":"recuperacao_windows"})
 GROUPS[3].pop("Verificar e Reparar Windows")
 GROUPS[2]["Limpeza de componentes"]="componentes"
+GROUPS[6].pop("Gerenciador de tarefas", None)
+GROUPS[6]["Atualizar DirectX"]=GROUPS[6].pop("Instalador DirectX")
+# As ações internas permanecem disponíveis através dos novos gerenciadores.
+for _nome in ("Desinstalar programas","Programas instalados","Atualizar com WinGet","Detalhes dos aplicativos","Desinstalar com WinGet"):
+    GROUPS[5].pop(_nome,None)
+GROUPS[5]["Gerenciar aplicativos"]="programas"
+GROUPS[5]["Instalar aplicativos"]=GROUPS[5].pop("Instalar com WinGet")
+GROUPS[5].pop("Revisar resíduos de aplicativos",None)
+for _nome in ("Arquivos temporários","Pasta temporária","Temporários Windows","Limpeza de disco","Esvaziar lixeira","Cache da Store","Pasta Prefetch","Limpeza seletiva","Limpeza de componentes"):
+    GROUPS[2].pop(_nome,None)
+GROUPS[2]["Limpeza completa"]="limpeza_completa"
+
+
 ACTIONS = {k: v for g in GROUPS.values() for k, v in g.items()}
 GROUPS[5].pop("Buscar pacote")
 DATA = ROOT / "Dados"
