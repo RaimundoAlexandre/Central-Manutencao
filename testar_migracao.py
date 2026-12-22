@@ -39,7 +39,13 @@ def main():
         def fetch(x,report):
             downloads.append(x["path"])
             return (Path("release/incremental")/("file-"+x["blob"]+".bin")).read_bytes()
-        b=stage(root,raw,fetch,lambda *_:None,Event())
+        stage_fn=stage
+        if os.environ.get("WINOPTIMUS_TEST_FROM_134")=="1":
+            from testar_compatibilidade_134 import carregar_antigo
+            stage_fn=carregar_antigo("incremental",os.environ["WINOPTIMUS_134_SOURCE"]).stage
+        b=stage_fn(root,raw,fetch,lambda *_:None,Event())
+        from incremental import verify_slot
+        verify_slot(b,raw,"v"+d["version"])
         if VERSION=="1.3.3": assert downloads==[f["path"]], downloads
         token=secrets.token_hex(16)
         oldparent=subprocess.Popen([sys.executable,"-c","import time;time.sleep(60)"],creationflags=subprocess.CREATE_NO_WINDOW)
