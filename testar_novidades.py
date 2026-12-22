@@ -128,3 +128,47 @@ dlg.lista.item(0).setCheckState(Qt.Checked)
 assert dlg.remove.isEnabled()
 dlg.close()
 print("Etapa 1: escopo, proteção de pacotes, reversão e interface verificados.")
+
+# Etapa 2: mecanismos locais, indexação cancelável e prévias não destrutivas.
+import indice_arquivos as indice
+import arquivos_bloqueados as bloqueios
+import buscar_arquivos as busca
+import residuos
+from threading import Event
+import ctypes
+assert ACTIONS["Buscar arquivos"]=="buscar_arquivos"
+assert ACTIONS["Identificar arquivos bloqueados"]=="arquivos_bloqueados"
+with tempfile.TemporaryDirectory() as tmp:
+    root=Path(tmp)/"files";root.mkdir()
+    a=root/"Árvore.txt";a.write_text("controle",encoding="utf-8")
+    b=root/"foto [1].jpg";b.write_bytes(b"fake")
+    dest=Path(tmp)/"indice.db";stop=Event()
+    assert indice.montar(root,dest,stop)==(2,0)
+    assert indice.consultar([dest],"ÁRV")[0]==[(a.name,str(a))]
+    assert indice.consultar([dest],"[1]")[0]==[(b.name,str(b))]
+    assert not indice.consultar([dest],"controle")[0] # não pesquisa conteúdo
+    assert indice.consultar([dest],"t",limit=1)[1]
+    stop.set();assert indice.montar(root,dest,stop) is None
+    assert indice.consultar([dest],"ÁRV")[2]==2 # mantém índice prévio
+    if os.name=="nt":
+        assert ctypes.sizeof(bloqueios.ProcessInfo)==668
+        # Consulta nativa somente num arquivo temporário, sem encerrar processos.
+        with a.open("rb"):
+            processes,reason=bloqueios.identificar(a)
+            assert isinstance(processes,list) and isinstance(reason,int)
+        assert a.read_text(encoding="utf-8")=="controle"
+    dlg=residuos.PreviaResiduos(w,[("Exemplo",root)],1)
+    assert not dlg.selecionados() and not dlg.review.isEnabled()
+    dlg.table.item(0,0).setCheckState(Qt.Checked)
+    assert dlg.selecionados()==[("Exemplo",root)] and dlg.review.isEnabled()
+    dlg.close()
+    dlg=residuos.PreviaResiduos(w,[],0)
+    assert not dlg.selecionados();dlg.close()
+    dlg=bloqueios.TelaBloqueios(w)
+    dlg.resultado(([("Exemplo",123,"")],0))
+    assert dlg.table.item(0,1).text()=="123";dlg.close()
+    dlg=busca.TelaBusca(w)
+    dlg.kind="search";dlg.resultado((indice.consultar([dest],"ÁRV"),1,1))
+    assert dlg.table.rowCount()==1 and dlg.table.item(0,0).data(Qt.UserRole)==str(a)
+    dlg.close()
+print("Busca, cancelamento, leitura nativa e prévias da 1.3.8 verificadas.")

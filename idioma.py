@@ -110,6 +110,9 @@ Políticas do Windows|Windows policies|Directivas de Windows|Stratégies Windows
 Compartilhamento de atualizações|Update sharing|Compartir actualizaciones|Partage des mises à jour|Updatefreigabe
 Limite de downloads em segundo plano|Background download limit|Límite de descargas en segundo plano|Limite de téléchargement en arrière-plan|Limit für Hintergrunddownloads
 Horário ativo|Active hours|Horas activas|Heures d'activité|Nutzungszeit
+Evitar reinicializações automáticas|Avoid automatic restarts|Evitar reinicios automáticos|Éviter les redémarrages automatiques|Automatische Neustarts vermeiden
+Buscar arquivos|Find files|Buscar archivos|Rechercher des fichiers|Dateien suchen
+Identificar arquivos bloqueados|Identify locked files|Identificar archivos bloqueados|Identifier les fichiers verrouillés|Gesperrte Dateien erkennen
 Somente servidores Microsoft (sem compartilhamento)|Microsoft servers only (no sharing)|Solo servidores Microsoft (sin compartir)|Serveurs Microsoft uniquement (sans partage)|Nur Microsoft-Server (keine Freigabe)
 Somente rede local (sem internet)|Local network only (no internet)|Solo red local (sin internet)|Réseau local uniquement (sans Internet)|Nur lokales Netzwerk (kein Internet)
 Rede local e internet|Local network and internet|Red local e internet|Réseau local et Internet|Lokales Netzwerk und Internet

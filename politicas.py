@@ -178,7 +178,7 @@ class TelaPoliticas(QDialog):
         self.bandstate=texto("Consultando…","sub");band.addWidget(self.bandstate)
         row=QHBoxLayout();self.band=QSpinBox();self.band.setRange(0,100);self.band.setSuffix("%");self.controls.append(self.band)
         row.addWidget(self.band);row.addWidget(self.btn("Aplicar",lambda:self.mudar({"band":self.band.value()},"Aplicar o limite de banda selecionado?")));row.addStretch();band.addLayout(row)
-        hours=self.card("Horário ativo","Evita reinicializações automáticas de rotina durante o horário escolhido. Atualizações obrigatórias ainda podem exigir reinício.")
+        hours=self.card("Evitar reinicializações automáticas","Impede reinicializações automáticas de rotina para instalar atualizações durante o horário definido. Atualizações obrigatórias ainda podem exigir reinício.")
         self.hourstate=texto("Consultando…","sub");hours.addWidget(self.hourstate)
         row=QHBoxLayout();self.begin=QSpinBox();self.end=QSpinBox()
         for spin in (self.begin,self.end):

@@ -122,3 +122,45 @@ def remover(itens):
         except OSError:
             pass
     return "Concluído" if removidos==len(itens) else "Parcial",f"Pastas enviadas à Lixeira: {removidos}. Ignoradas: {len(itens)-removidos}."
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QFrame,QPushButton,
+    QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView)
+from visual import texto
+from idioma import tr
+
+class PreviaResiduos(QDialog):
+    """Prévia compacta; mantém a seleção e a confirmação independentes."""
+    def __init__(self,parent,itens,evidencias):
+        super().__init__(parent)
+        self.itens=itens
+        self.setWindowTitle(tr("Revisar resíduos de aplicativos"))
+        self.resize(650 if itens else 460,440 if itens else 230)
+        layout=QVBoxLayout(self);layout.addWidget(texto("Revisar resíduos de aplicativos","heading"))
+        row=QHBoxLayout();layout.addLayout(row)
+        for title,value in (("Registros consultados",evidencias),("Possíveis resíduos",len(itens))):
+            card=QFrame();card.setObjectName("card");v=QVBoxLayout(card)
+            v.addWidget(texto(title,"sub"));v.addWidget(texto(str(value),"metric"));row.addWidget(card,1)
+        self.table=None
+        if itens:
+            layout.addWidget(texto("Revise o conteúdo das pastas antes de selecionar. Nenhum arquivo será excluído automaticamente.","sub"))
+            self.table=QTableWidget(len(itens),2);self.table.setHorizontalHeaderLabels(["Aplicativo","Pasta"])
+            self.table.horizontalHeader().setSectionResizeMode(0,QHeaderView.ResizeToContents)
+            self.table.horizontalHeader().setSectionResizeMode(1,QHeaderView.Stretch)
+            self.table.setEditTriggers(QAbstractItemView.NoEditTriggers);self.table.verticalHeader().hide()
+            for i,(name,path) in enumerate(itens):
+                item=QTableWidgetItem(name);item.setFlags(item.flags()|Qt.ItemIsUserCheckable);item.setCheckState(Qt.Unchecked)
+                self.table.setItem(i,0,item);p=QTableWidgetItem(str(path));p.setToolTip(str(path));self.table.setItem(i,1,p)
+            layout.addWidget(self.table,1)
+        else:
+            layout.addWidget(texto("Nenhum resíduo pôde ser identificado com segurança.","success"))
+            layout.addWidget(texto("A análise usa registros de desinstalação disponíveis; não identifica todas as pastas antigas.","sub"))
+        row=QHBoxLayout();row.addStretch()
+        if self.table:
+            self.review=QPushButton(tr("Revisar selecionados"));self.review.setObjectName("blue")
+            self.review.setEnabled(False);self.review.clicked.connect(self.accept);row.addWidget(self.review)
+            self.table.itemChanged.connect(lambda _:self.review.setEnabled(bool(self.selecionados())))
+        close=QPushButton(tr("Fechar"));close.clicked.connect(self.reject);row.addWidget(close);layout.addLayout(row)
+    def selecionados(self):
+        if self.table is None:return []
+        return [self.itens[i] for i in range(len(self.itens)) if self.table.item(i,0).checkState()==Qt.Checked]

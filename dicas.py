@@ -97,3 +97,8 @@ DICAS.update({
     "Privacidade do Windows e Office": "Controla políticas de diagnóstico e assistentes legados, com reversão.",
     "Aplicativos nativos": "Remove aplicativos opcionais da conta atual, preservando componentes essenciais.",
 })
+
+DICAS.update({
+    "Buscar arquivos": "Localiza arquivos por nome usando um índice local atualizado sob demanda.",
+    "Identificar arquivos bloqueados": "Consulta processos que utilizam um arquivo, sem encerrá-los.",
+})

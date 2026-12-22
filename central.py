@@ -72,7 +72,7 @@ SECOES = {
         ("Aplicativos e desinstalação", ("Detalhes dos aplicativos", "Desinstalar programas", "Desinstalar com WinGet", "Revisar resíduos de aplicativos", "Aplicativos nativos"))],
     6: [("Administração do Windows", ("Gerenciador de tarefas", "Dispositivos", "Gerenciar discos", "Recursos", "Serviços", "Agendador", "Windows Update", "Recursos opcionais", "Painel de Controle", "Propriedades do sistema", "Som", "Configurações do mouse", "Políticas de grupo", "Privacidade do Windows e Office")),
         ("Drivers e desligamento", ("3DP Chip", "Instalador DirectX", "Agendar desligamento", "Cancelar desligamento")),
-        ("Utilitários", ("Gerar QR Code", "Vídeos e áudios", "Navegação privada com Tor", "Recuperar arquivos apagados"))],
+        ("Utilitários", ("Gerar QR Code", "Buscar arquivos", "Identificar arquivos bloqueados", "Vídeos e áudios", "Navegação privada com Tor", "Recuperar arquivos apagados"))],
 }
 
 
@@ -224,7 +224,11 @@ class Window(QWidget):
                 card = box(l)
                 pic = label("")
                 pic.setPixmap(self.windowIcon().pixmap(84, 84))
-                card.addWidget(pic)
+                top = QHBoxLayout()
+                top.addWidget(pic,0,Qt.AlignTop)
+                top.addStretch()
+                top.addWidget(button("Verificar atualizações", lambda: verificar_atualizacoes(self), style="blue"),0,Qt.AlignTop)
+                card.addLayout(top)
                 card.addWidget(label(f"WinOptimus   •   {VERSION}", "heading"))
                 card.addWidget(label("Criador   •   Raimundo Alexandre"))
                 card.addWidget(
@@ -234,7 +238,6 @@ class Window(QWidget):
                 gratis.setWordWrap(True)
                 card.addWidget(gratis)
                 card.addWidget(button("Baixar instalador oficial", lambda: QDesktopServices.openUrl(QUrl("https://github.com/RaimundoAlexandre/Central-Manutencao/releases/latest/download/WinOptimus-Setup.exe")), style="blue"), 0, Qt.AlignLeft)
-                card.addWidget(button("Verificar atualizações", lambda: verificar_atualizacoes(self), style="blue"), 0, Qt.AlignLeft)
                 url = "https://github.com/RaimundoAlexandre"
                 card.addWidget(
                     button(
@@ -675,6 +678,15 @@ class Window(QWidget):
             self.progress.show()
             self.progress.raise_()
             return
+        if cmd in ("buscar_arquivos", "arquivos_bloqueados"):
+            if cmd == "buscar_arquivos":
+                from buscar_arquivos import TelaBusca as Tela
+            else:
+                from arquivos_bloqueados import TelaBloqueios as Tela
+            dlg=Tela(self)
+            dlg.exec()
+            dlg.deleteLater()
+            return
         if cmd in ("privacidade_windows", "apps_nativos"):
             if cmd == "privacidade_windows":
                 from privacidade_windows import TelaPrivacidade as Tela
@@ -931,11 +943,8 @@ class Window(QWidget):
             return
         if mode == "residuos" and not isinstance(r, Exception):
             itens, evidencias = r
-            if not itens:
-                self.showtext(name, f"Registros de desinstalação consultados: {evidencias}. Nenhuma pasta com correspondência segura encontrada. Não é possível determinar a origem de todas as pastas antigas.")
-                return
-            dlg=Seletor(self,name,[("Possível resíduo", n, str(i),str(p)) for i,(n,p) in enumerate(itens)],pacotes=True,remoto=False)
-            escolhidos=[itens[int(i)] for i in dlg.selecionados()] if dlg.exec() else []
+            dlg=residuos.PreviaResiduos(self,itens,evidencias)
+            escolhidos=dlg.selecionados() if dlg.exec() else []
             dlg.deleteLater()
             if escolhidos and self.confirm("Mover as pastas selecionadas para a Lixeira? Revise se contêm dados que deseja manter.\n\n"+"\n".join(str(p) for _,p in escolhidos)):
                 self.dispatch(name, "", lambda: residuos.remover(escolhidos))
