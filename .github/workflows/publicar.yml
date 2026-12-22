@@ -171,8 +171,14 @@ jobs:
           release_id=$(python -c 'import json,sys; print(next((r["id"] for p in json.load(open("releases.json")) for r in p if r["tag_name"]==sys.argv[1]),""))' "$TAG")
           if [[ -z "$release_id" ]]; then
             gh release create "$TAG" --target "$TARGET" --title "WinOptimus $VERSION" --notes-file NOTAS_RELEASE.md --draft
-            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
-            release_id=$(python -c 'import json,sys; print(next(r["id"] for p in json.load(open("releases.json")) for r in p if r["tag_name"]==sys.argv[1]))' "$TAG")
+            # A criação do rascunho pode preceder sua visibilidade na listagem.
+            for attempt in $(seq 1 12); do
+              gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
+              release_id=$(python -c 'import json,sys; print(next((r["id"] for p in json.load(open("releases.json")) for r in p if r["tag_name"]==sys.argv[1]),""))' "$TAG")
+              [[ -n "$release_id" ]] && break
+              sleep 5
+            done
+            [[ -n "$release_id" ]] || { echo "Rascunho ainda indisponível; tente novamente somente a publicação."; exit 1; }
           fi
           gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" > draft.json
           python -c 'import json,sys; d=json.load(open("draft.json")); assert d["draft"] and d["target_commitish"]==sys.argv[1], "Rascunho diferente do build validado"' "$TARGET"
