@@ -5,7 +5,15 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "windows" if os.name == "nt" else "offscreen")
 import idioma
 idioma.IDIOMA = "pt"
-from central import *
+from central import QApplication, STYLE, Window, ACTIONS
+from PySide6.QtCore import QSize, QTimer, Qt
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import QDialog, QPushButton
+from dicas import DICAS
+from sistema import (PAGES, DRIVE, inventory, plans, activate, diagnosticar_windows,
+    reparar_imagem, saude_discos, diagnosticar_rede, package_batch, verificar_lote, package_rows)
+import time
+import historico
 
 app = QApplication([])
 app.setStyle("Fusion")
@@ -58,12 +66,12 @@ for width, height in ((1280, 720), (1024, 650), (850, 600)):
 ampliada.close()
 ampliada.deleteLater()
 print("Responsividade com fonte ampliada verificada.")
-import tempfile, central
+import tempfile
 from pathlib import Path
 
 with tempfile.TemporaryDirectory() as tmp:
-    central.DATA = Path(tmp)
-    w.logfile = central.DATA / "teste.jsonl"
+    historico.DATA = Path(tmp)
+    w.logfile = historico.DATA / "teste.jsonl"
     w.complete("Dispositivos", ("Solicitado", "devmgmt.msc"))
     assert w.table.item(0, 1).text() == "Dispositivos"
     w.busy = True
@@ -72,7 +80,7 @@ with tempfile.TemporaryDirectory() as tmp:
         app.processEvents()
         if not w.jobs:
             break
-        central.time.sleep(0.01)
+        time.sleep(0.01)
     assert not w.busy and w.table.item(0, 1).text() == "Verificação"
 
 import sistema
@@ -97,10 +105,10 @@ with patch("sistema.run", side_effect=["", "outro"]):
     else:
         raise AssertionError("Plano sem confirmação")
 with tempfile.TemporaryDirectory() as tmp, patch(
-    "central.launch", return_value=("Solicitado", "teste")
+    "operacoes.launch", return_value=("Solicitado", "teste")
 ) as call:
-    central.DATA = Path(tmp)
-    w.logfile = central.DATA / "teste.jsonl"
+    historico.DATA = Path(tmp)
+    w.logfile = historico.DATA / "teste.jsonl"
     del w.start
     w.busy = True
     for n in (
@@ -294,8 +302,8 @@ with patch("sistema.package") as pacote:
 with tempfile.TemporaryDirectory() as tmp, patch.object(w, "confirm", return_value=True), patch(
     "visual.resultado"
 ) as mostrar:
-    central.DATA = Path(tmp)
-    w.logfile = central.DATA / "historico.jsonl"
+    historico.DATA = Path(tmp)
+    w.logfile = historico.DATA / "historico.jsonl"
     liberado = Event()
     def simular(modo, ident):
         assert liberado.wait(4)
@@ -306,7 +314,7 @@ with tempfile.TemporaryDirectory() as tmp, patch.object(w, "confirm", return_val
             app.processEvents()
             if "A.Um" in w.etapa.text():
                 break
-            central.time.sleep(.005)
+            time.sleep(.005)
         assert "1 de 2" in w.etapa.text()
         w.parar.click()
         liberado.set()
@@ -314,7 +322,7 @@ with tempfile.TemporaryDirectory() as tmp, patch.object(w, "confirm", return_val
             app.processEvents()
             if not w.jobs and not w.busy:
                 break
-            central.time.sleep(.005)
+            time.sleep(.005)
         assert not w.jobs and not w.busy
         pacote.assert_called_once_with("install", "A.Um")
         assert "detalhe privado simulado" in mostrar.call_args.args[4]
@@ -338,7 +346,7 @@ print("Leitura do WinGet validada com dados simulados em português e inglês.")
 import limpeza
 with tempfile.TemporaryDirectory() as tmp:
     raiz = Path(tmp)
-    antigo = central.time.time() - 40 * 86400
+    antigo = time.time() - 40 * 86400
     def criar(nome, idade=antigo):
         arquivo = raiz / nome
         arquivo.parent.mkdir(parents=True, exist_ok=True)
@@ -346,7 +354,7 @@ with tempfile.TemporaryDirectory() as tmp:
         os.utime(arquivo, (idade, idade))
         return arquivo
     alvo = criar("Temp/antigo.tmp")
-    recente = criar("Temp/recente.tmp", central.time.time())
+    recente = criar("Temp/recente.tmp", time.time())
     criar("Temp/documento.txt")
     criar("Temp/projeto/ignorar.tmp")
     criar("Microsoft/Windows/Explorer/thumbcache_a.db")
@@ -378,7 +386,7 @@ with tempfile.TemporaryDirectory() as tmp:
         if os.name == "nt":
             # Exercita a API real exclusivamente num arquivo de teste descartável.
             amostra = criar("Temp/controle.tmp")
-            registro = limpeza.candidato("Temporários", amostra, central.time.time())
+            registro = limpeza.candidato("Temporários", amostra, time.time())
             diagnostico = []
             remover_real = limpeza.remover_windows
             with patch("limpeza.remover_windows", side_effect=lambda item: remover_real(item, diagnostico)):

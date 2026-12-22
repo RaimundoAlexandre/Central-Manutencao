@@ -99,6 +99,8 @@ jobs:
           $env:QT_QPA_PLATFORM = 'windows'
           .\.buildenv\Scripts\python.exe testar.py
           if ($LASTEXITCODE -ne 0) { throw 'Falha nos testes de interface e regressão' }
+          .\.buildenv\Scripts\python.exe testar_modularizacao.py
+          if ($LASTEXITCODE -ne 0) { throw 'Falha na composição modular da interface' }
           $env:QT_QPA_PLATFORM = 'offscreen'
           .\.buildenv\Scripts\python.exe testar_manutencao_unificada.py
           if ($LASTEXITCODE -ne 0) { throw 'Falha na manutenção unificada' }

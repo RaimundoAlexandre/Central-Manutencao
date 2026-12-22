@@ -1,11 +1,15 @@
 """Componentes visuais compartilhados, sem alterar as operações de manutenção."""
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QDesktopServices
+from componentes import label, box, button
+from sistema import DATA
+from tema import CORES
+import re
 from idioma import tr
 from pathlib import Path
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel,
-                               QPushButton, QPlainTextEdit, QDialogButtonBox, QFileDialog, QMessageBox, QFrame)
+                               QPushButton, QPlainTextEdit, QDialogButtonBox, QFileDialog, QMessageBox, QFrame, QApplication)
 
-CORES = {"sucesso": "#82d9bb", "aviso": "#f3c479", "erro": "#fa8484", "info": "#91bdf9"}
 
 def cor_estado(estado):
     s = str(estado).casefold()
@@ -95,3 +99,54 @@ def resultado(parent, titulo, estado, mensagem, detalhes=None):
     dlg.resize(490,dlg.sizeHint().height())
     dlg.exec()
     dlg.deleteLater()
+
+
+def showtext(self, name, s, export=False):
+    dlg = QDialog(self)
+    dlg.setWindowTitle(tr(name))
+    l = QVBoxLayout(dlg)
+    area = QPlainTextEdit()
+    area.setReadOnly(True)
+    area.setPlainText(s)
+    l.addWidget(area)
+    bar = box(l, True, "")
+
+    def save():
+        p, _ = QFileDialog.getSaveFileName(
+            dlg, "Salvar relatório", "Armazenamento.txt" if name == "Analisar armazenamento" else "Hardware.txt", "Texto (*.txt)"
+        )
+        if p:
+            try:
+                Path(p).write_text(s, encoding="utf-8-sig")
+            except OSError as e:
+                QMessageBox.warning(dlg, "Erro", str(e))
+
+    if (
+        name == "Diagnóstico energético"
+        and s.splitlines()
+        and s.splitlines()[-1].lower().endswith(".html")
+    ):
+        dest = Path(s.splitlines()[-1])
+        if dest.parent == DATA and dest.is_file():
+            bar.addWidget(
+                button(
+                    "Abrir relatório",
+                    lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(dest))),
+                )
+            )
+            summary = re.findall(
+                r"(?im)^\\s*\\d+\\s+(?:erros?|avisos?|informaç(?:ão|ões)|errors?|warnings?|information)",
+                s,
+            )
+            if summary:
+                l.insertWidget(0, label("   •   ".join(summary), "heading"))
+    bar.addWidget(button("Copiar", lambda: QApplication.clipboard().setText(s)))
+    if export:
+        bar.addWidget(button("Exportar TXT", save))
+    bar.addStretch()
+    bar.addWidget(button("Fechar", dlg.accept, style="blue"))
+    dlg.resize(min(760, self.width()-40), min(530, max(260, 155 + 19 * (s.count("\n") + len(s) // 70))))
+    dlg.exec()
+
+def confirm(self, s, acao="Continuar"):
+    return confirmar(self, s, acao)
