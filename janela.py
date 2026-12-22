@@ -6,7 +6,7 @@ from componentes import Job
 from sistema import ASSETS, DATA, inventory
 from versao import VERSION
 import navegacao
-import dashboard
+import dashboard as painel
 import historico
 import visual
 import detalhes
@@ -21,10 +21,10 @@ class Window(QWidget):
     grid = navegacao.grid
     reflow = navegacao.reflow
     buscar = navegacao.buscar
-    dashboard = dashboard.dashboard
-    got_hw = dashboard.got_hw
-    got_sensor = dashboard.got_sensor
-    tick = dashboard.tick
+    dashboard = painel.dashboard
+    got_hw = painel.got_hw
+    got_sensor = painel.got_sensor
+    tick = painel.tick
     history = historico.history
     filtrar_historico = historico.filtrar_historico
     row = historico.row
