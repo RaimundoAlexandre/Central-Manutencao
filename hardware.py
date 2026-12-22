@@ -10,10 +10,12 @@ from idioma import tr
 from visual import texto
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QTabWidget,
-    QScrollArea, QWidget, QFrame, QPushButton, QApplication, QFileDialog, QMessageBox)
+    QScrollArea, QWidget, QFrame, QPushButton, QApplication, QFileDialog, QMessageBox, QTabBar, QListWidget, QStackedWidget)
 
 # Campos consultados explicitamente, sem números de série ou outros identificadores privados.
 GRUPOS = {
+    "Sistema": ("Win32_OperatingSystem", {
+        "Caption": ("Edição",""), "OSArchitecture": ("Arquitetura",""), "Version": ("Versão",""), "BuildNumber": ("Compilação","")}),
     "Processador": ("Win32_Processor", {
         "Name": ("Modelo", ""), "Manufacturer": ("Fabricante", ""),
         "SocketDesignation": ("Soquete", ""), "NumberOfCores": ("Núcleos", ""),
@@ -41,6 +43,7 @@ GRUPOS = {
         "FirmwareRevision": ("Firmware", ""), "MediaType": ("Tipo informado pelo Windows", ""),
         "Status": ("Estado informado", "")}),
     "BIOS": ("Win32_BIOS", {"Manufacturer": ("Fabricante", ""), "SMBIOSBIOSVersion": ("Versão", "")}),
+    "Rede": ("Win32_NetworkAdapter", {"Name": ("Modelo",""), "NetConnectionID": ("Conexão",""), "NetEnabled": ("Ativo",""), "Speed": ("Velocidade informada"," bit/s")}),
 }
 
 def formatar(value, unit):
@@ -137,13 +140,13 @@ class TelaHardware(QDialog):
     def __init__(self, parent, initial):
         super().__init__(parent)
         self.setWindowTitle(tr("Detalhes de hardware"))
-        self.resize(700, 510)
+        self.resize(960, 540)
         self.job = None; self.sensor_job = None; self.data = {}; self.closing = False
-        self.tabs = QTabWidget(); self.layouts = {}; self.live = {}
+        self.tabs = QStackedWidget(); self.menu=QListWidget(); self.menu.setMaximumWidth(185); self.layouts = {}; self.live = {}
         layout = QVBoxLayout(self)
         layout.addWidget(texto("Informações de hardware", "heading"))
         self.status = texto("Consultando componentes do Windows…", "sub")
-        layout.addWidget(self.status); layout.addWidget(self.tabs)
+        layout.addWidget(self.status); body_layout=QHBoxLayout(); layout.addLayout(body_layout,1); body_layout.addWidget(self.menu); body_layout.addWidget(self.tabs,1)
         for key in GRUPOS:
             page = QWidget(); outer = QVBoxLayout(page)
             live = texto("", "sub"); live.hide(); outer.addWidget(live); self.live[key]=live
@@ -151,14 +154,15 @@ class TelaHardware(QDialog):
             body = QWidget(); rows = QVBoxLayout(body)
             rows.addWidget(texto("Consultando…", "sub"))
             rows.addStretch(); scroll.setWidget(body); self.layouts[key]=rows
-            self.tabs.addTab(page, tr(key))
-        self.tabs.setStyleSheet("QTabBar::tab{background:#232c38;padding:8px;border:1px solid #354150} QTabBar::tab:selected{background:#2563cd}")
-        if initial in GRUPOS: self.tabs.setCurrentIndex(list(GRUPOS).index(initial))
+            self.menu.addItem(tr(key)); self.tabs.addWidget(page)
+        self.menu.currentRowChanged.connect(self.tabs.setCurrentIndex)
+        self.menu.setCurrentRow(list(GRUPOS).index(initial) if initial in GRUPOS else 0)
         buttons = QHBoxLayout()
-        self.copy = QPushButton(tr("Copiar")); self.copy.clicked.connect(lambda:QApplication.clipboard().setText(self.report()))
+        self.copy = QPushButton(tr("Copiar seção")); self.copy.clicked.connect(lambda:QApplication.clipboard().setText(self.report(list(GRUPOS)[self.tabs.currentIndex()])))
+        self.copy_all=QPushButton(tr("Copiar tudo")); self.copy_all.clicked.connect(lambda:QApplication.clipboard().setText(self.report()))
         self.export = QPushButton(tr("Exportar TXT")); self.export.clicked.connect(self.salvar)
-        self.copy.setEnabled(False); self.export.setEnabled(False)
-        buttons.addWidget(self.copy); buttons.addWidget(self.export); buttons.addStretch()
+        self.copy.setEnabled(False); self.copy_all.setEnabled(False); self.export.setEnabled(False)
+        buttons.addWidget(self.copy); buttons.addWidget(self.copy_all); buttons.addWidget(self.export); buttons.addStretch()
         self.close_button=QPushButton(tr("Fechar")); self.close_button.clicked.connect(self.reject); buttons.addWidget(self.close_button)
         layout.addLayout(buttons)
         self.timer=QTimer(self); self.timer.setInterval(2500); self.timer.timeout.connect(self.update_live)
@@ -185,13 +189,14 @@ class TelaHardware(QDialog):
             for i, row in enumerate(rows,1):
                 frame=QFrame(); frame.setObjectName("card"); card=QVBoxLayout(frame)
                 card.addWidget(texto(row.get("Modelo") or f"{key} {i}", "section"))
-                for field,value in row.items():
-                    line=QHBoxLayout(); line.addWidget(texto(field,"sub"),1)
+                for pos,(field,value) in enumerate(row.items()):
+                    stripe=QFrame(); stripe.setStyleSheet("background:#20232a;border-radius:4px" if pos%2==0 else "background:transparent")
+                    line=QHBoxLayout(stripe); line.setContentsMargins(8,4,8,4); line.addWidget(texto(field,"sub"),1)
                     v=texto(value); v.setTextInteractionFlags(Qt.TextSelectableByMouse); line.addWidget(v,2)
-                    card.addLayout(line)
+                    card.addWidget(stripe)
                 layout.addWidget(frame)
             layout.addStretch()
-        self.copy.setEnabled(bool(result)); self.export.setEnabled(bool(result))
+        self.copy.setEnabled(bool(result)); self.copy_all.setEnabled(bool(result)); self.export.setEnabled(bool(result))
 
     def update_live(self, *_):
         if self.job or self.closing or not self.isVisible(): return
@@ -213,8 +218,8 @@ class TelaHardware(QDialog):
         self.sensor_job.deleteLater(); self.sensor_job=None
         if self.closing: self.reject()
 
-    def report(self):
-        return "\n\n".join(key+"\n"+"\n\n".join("\n".join(f"{k}: {v}" for k,v in row.items()) for row in rows) for key,rows in self.data.items())
+    def report(self,section=None):
+        return "\n\n".join(key+"\n"+"\n\n".join("\n".join(f"{k}: {v}" for k,v in row.items()) for row in rows) for key,rows in self.data.items() if section is None or key==section)
 
     def salvar(self):
         p,_=QFileDialog.getSaveFileName(self,"Salvar relatório","Hardware.txt","Texto (*.txt)")

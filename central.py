@@ -13,7 +13,7 @@ from midia import midia
 from recuperacao import recuperar
 from threading import Event
 from utilitarios import gerar_qr, analisar_pasta
-from dicas import DICAS
+from dicas import DICAS, descricao_acao, icone_acao
 from selecao import Seletor, CATALOGO, CATALOGO_EXTRA, ler_favoritos, salvar_favoritos
 from sistema import *
 import re, platform, datetime
@@ -25,8 +25,9 @@ from visual import confirmar, cor_estado, CORES
 
 STYLE = """
 QWidget{color:#e5e7eb;font:13px 'Segoe UI';}
-QWidget#root,QWidget#page,QDialog,QMessageBox,QInputDialog,QFileDialog{background:#121418}
-QFrame#side,QFrame#card{background:#1c2128;border-radius:10px}
+QWidget#root,QWidget#page,QDialog,QMessageBox,QInputDialog,QFileDialog{background:#121417}
+QFrame#side{background:#1b1e24;border-radius:10px}
+QFrame#card{background:#191c22;border:1px solid #2c3037;border-radius:10px}
 QLabel#heading{font-size:19px;font-weight:600;color:#f1f5fb}
 QLabel#section{font-size:14px;font-weight:600;color:#b8cbe3;padding-top:3px}
 QLabel#success{color:#82d9bb;font-weight:600}
@@ -40,15 +41,20 @@ QPushButton,QComboBox,QLineEdit,QSpinBox{background:#232c38;border:1px solid #35
 QPushButton:disabled{color:#8290a3;background:#1b222c;border-color:#2a3441}
 QPushButton#danger{background:#973d46;border:1px solid #b75b64;font-weight:600}
 QPushButton#danger:hover{background:#b34a55}
-QPushButton#action{text-align:left;padding:7px 12px}
+QPushButton#action{text-align:left;padding:0;background:#1c2026;border:1px solid #303640;border-radius:8px}
+QPushButton#action:hover{background:#253447;border-color:#527aa3}
+QPushButton#action:focus{border-color:#91c5ff}
+QLabel#actionIcon{background:#263344;border-radius:7px;border:none}
+QLabel#actionTitle{color:#e5eaf0;font-weight:600;font-size:13px}
+QLabel#actionDescription{color:#929eae;font-size:11px}
 QPushButton:hover{background:#294672;border-color:#598bd1}
 QPushButton#nav{background:transparent;text-align:left;border:none;padding:8px 10px}
 QPushButton#nav:hover,QPushButton#nav:checked{background:#253b59;color:#91c2ff}
 QPushButton#blue{background:#2563cd;border:none;font-weight:600}
 QPushButton#blue:hover{background:#397fee}
 QListWidget::item{padding:6px 5px;min-height:30px}
-QProgressBar{border:1px solid #354150;border-radius:6px;background:#19202a;text-align:center}
-QProgressBar::chunk{background:#3879d1;border-radius:5px}
+QProgressBar{border:0;border-radius:7px;background:#292f39;text-align:center;min-height:14px;color:#f1f5fb}
+QProgressBar::chunk{background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #3468ad,stop:1 #83c9ff);border-radius:6px}
 QTableWidget,QPlainTextEdit,QAbstractItemView{background:#191f27;alternate-background-color:#202731;border:none;selection-background-color:#275088}
 QHeaderView::section{background:#263342;color:#e5e7eb;border:none;padding:8px}
 QScrollArea{border:none;background:transparent}
@@ -59,11 +65,11 @@ QToolTip{background:#28374c;color:white}
 
 SECOES = {
     1: [("Sistema e hardware", ("Hardware", "Informações do sistema", "Versão do Windows", "DirectX • diagnóstico", "Ativação")),
-        ("Integridade e recuperação", ("Verificar SFC", "Reparar SFC", "Verificar DISM", "Reparar DISM", "Verificar disco", "Memória RAM", "Saúde dos discos", "Ponto de restauração")),
+        ("Integridade e recuperação", ("Verificar integridade", "Reparar Windows", "Verificar disco", "Reparar disco", "Memória RAM", "Saúde dos discos", "Recuperação do Windows")),
         ("Segurança e eventos", ("Segurança", "Verificação rápida", "Remover malware", "Confiabilidade", "Eventos"))],
-    2: [("Arquivos e armazenamento", ("Arquivos temporários", "Pasta temporária", "Temporários Windows", "Limpeza de disco", "Esvaziar lixeira", "Cache da Store", "Pasta Prefetch", "Analisar armazenamento", "Limpeza seletiva")),
+    2: [("Arquivos e armazenamento", ("Arquivos temporários", "Pasta temporária", "Temporários Windows", "Limpeza de disco", "Esvaziar lixeira", "Cache da Store", "Pasta Prefetch", "Analisar armazenamento", "Limpeza seletiva", "Limpeza de componentes")),
         ("Registro", ("Corrigir referências do registro",))],
-    3: [("Desempenho e reparo", ("Otimizar discos", "Inicialização", "Verificar e Reparar Windows", "Manutenção personalizada", "Avaliar desempenho do computador", "Reparar barra de tarefas", "Atualizar ícones")),
+    3: [("Desempenho e reparo", ("Otimizar discos", "Inicialização", "Manutenção personalizada", "Avaliar desempenho do computador", "Reparar barra de tarefas", "Atualizar ícones")),
         ("Energia", ("Planos de energia", "Tela e suspensão", "Diagnóstico energético", "Hibernação")),
         ("Jogos e gráficos", ("Modo de Jogo", "Xbox Game Bar", "Gráficos e HAGS"))],
     4: [("Informações e conexões", ("Informações de rede", "Adaptadores de rede", "Estatísticas", "Conexões ativas", "Consultar senhas Wi-Fi")),
@@ -145,6 +151,26 @@ class Curve(QWidget):
         p.end()
 
 
+class Gauge(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.value=None
+        self.setFixedSize(54,54)
+
+    def set_value(self,value):
+        self.value=value
+        self.update()
+
+    def paintEvent(self,event):
+        p=QPainter(self); p.setRenderHint(QPainter.Antialiasing)
+        rect=QRectF(5,5,44,44)
+        p.setPen(QPen(QColor("#303844"),5,Qt.SolidLine,Qt.RoundCap))
+        p.drawArc(rect,0,360*16)
+        if self.value is not None:
+            p.setPen(QPen(QColor("#83c9ed"),5,Qt.SolidLine,Qt.RoundCap))
+            p.drawArc(rect,90*16,-round(max(0,min(100,self.value))*360*16/100))
+        p.end()
+
 class Window(QWidget):
     andamento = Signal(int, int, str)
 
@@ -204,11 +230,13 @@ class Window(QWidget):
         area.addWidget(self.stack, 1)
         self.grids = []
         self.metrics = []
+        self.gauges = []
         for i in range(len(PAGES)):
             w = QWidget()
             w.setObjectName("page")
             l = QVBoxLayout(w)
-            l.setSpacing(12)
+            l.setContentsMargins(10, 8, 10, 8)
+            l.setSpacing(8)
             if i == 7:
                 self.history(l)
                 self.stack.addWidget(w)
@@ -257,7 +285,7 @@ class Window(QWidget):
                         l.addWidget(label(titulo, "section"))
                         self.grid(l, nomes, icone)
                         usados.update(nomes)
-                restantes = [n for n in GROUPS[i] if n not in usados]
+                restantes = [n for n in GROUPS[i] if n not in usados and n != "Ponto de restauração"]
                 if restantes:
                     if usados:
                         l.addWidget(label("Outras ferramentas", "section"))
@@ -281,6 +309,7 @@ class Window(QWidget):
         self.status.hide()
         self.atividade = button("Ver operação em andamento", lambda: self.progress.show() if self.progress else None)
         self.atividade.hide()
+        area.addWidget(self.status)
         area.addWidget(self.atividade)
         self.go(0)
         self.reflow()
@@ -328,12 +357,42 @@ class Window(QWidget):
 
     def grid(self, l, names, i):
         g = QGridLayout()
-        g.setSpacing(10)
+        g.setSpacing(8)
         l.addLayout(g)
         bs = []
         for n in names:
-            b = self.action(n, i, "action")
-            b.setFixedHeight(44)
+            b = self.action(n, None, "action")
+            b.setText("")
+            b.setAccessibleName(tr(n))
+            b.setMinimumWidth(0)
+            b.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+            b.setFixedHeight(62)
+            h = QHBoxLayout(b)
+            h.setContentsMargins(9, 5, 8, 5)
+            h.setSpacing(8)
+            badge = QLabel()
+            badge.setObjectName("actionIcon")
+            badge.setFixedSize(34,34)
+            badge.setAlignment(Qt.AlignCenter)
+            badge.setPixmap(QIcon(str(ASSETS / "icones" / (icone_acao(n, i)+".svg"))).pixmap(21,21))
+            h.addWidget(badge)
+            words = QVBoxLayout()
+            words.setSpacing(1)
+            title = label(n, "actionTitle")
+            title.setWordWrap(True)
+            title.setMinimumWidth(0)
+            description = label(descricao_acao(n) or DICAS[n], "actionDescription")
+            description.setWordWrap(True)
+            description.setMinimumWidth(0)
+            description.setMaximumHeight(28)
+            words.addWidget(title)
+            words.addWidget(description)
+            h.addLayout(words,1)
+            for child in (badge,title,description):
+                child.setAttribute(Qt.WA_TransparentForMouseEvents)
+            arrow = label("›", "sub")
+            arrow.setAttribute(Qt.WA_TransparentForMouseEvents)
+            h.addWidget(arrow)
             bs.append(b)
         self.grids.append((g, bs))
 
@@ -347,7 +406,7 @@ class Window(QWidget):
         largura = max(1, self.width() - 197 - 12 - 40)
         for g, bs in self.grids:
             espaco = largura - (26 if g.parentWidget().objectName() == "card" else 0)
-            minimo = max(b.minimumSizeHint().width() for b in bs)
+            minimo = 280
             cols = max(1, min(3, (espaco + g.spacing()) // (minimo + g.spacing())))
             for b in bs:
                 g.removeWidget(b)
@@ -378,8 +437,14 @@ class Window(QWidget):
             d = label("Aguardando", "sub")
             d.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
             c = Curve()
-            for x in (a, d, c):
-                v.addWidget(x)
+            head=QHBoxLayout()
+            head.addWidget(a,1)
+            gauge=Gauge() if n!="Rede" else None
+            if gauge:head.addWidget(gauge)
+            self.gauges.append(gauge)
+            v.addLayout(head)
+            v.addWidget(d)
+            v.addWidget(c)
             self.metrics.append((f, a, d, c))
         fast = box(l)
         fast.addWidget(label("Acesso rápido e otimização", "section"))
@@ -387,9 +452,9 @@ class Window(QWidget):
             fast,
             [
                 "Arquivos temporários",
-                "Verificar SFC",
+                "Verificar integridade",
                 "Otimizar discos",
-                "Ponto de restauração",
+                "Buscar arquivos",
                 "Modo de Jogo",
                 "Inicialização",
             ],
@@ -464,6 +529,7 @@ class Window(QWidget):
             for j, v in enumerate([cpu, u, ram.percent, disk.percent, rx]):
                 f, a, d, c = self.metrics[j]
                 c.append(v)
+                if self.gauges[j]:self.gauges[j].set_value(v)
                 a.setText(
                     "N/D" if v is None else f"{v:.0f}%" if j != 4 else f"↓ {v:.1f}"
                 )
@@ -493,6 +559,18 @@ class Window(QWidget):
                 t.item(r, 1).text(), t.item(r, 1).data(Qt.UserRole)
             )
         )
+        filters=QHBoxLayout()
+        self.history_query=QLineEdit()
+        self.history_query.setPlaceholderText("Buscar por data, operação ou resultado…")
+        self.history_group=QComboBox()
+        self.history_group.addItem("Todas as categorias",None)
+        for idx, group in GROUPS.items():
+            self.history_group.addItem(tr(PAGES[idx]),idx)
+        filters.addWidget(self.history_query,1)
+        filters.addWidget(self.history_group)
+        l.addLayout(filters)
+        self.history_query.textChanged.connect(self.filtrar_historico)
+        self.history_group.currentIndexChanged.connect(self.filtrar_historico)
         l.addWidget(label("Clique duas vezes para consultar os detalhes.", "sub"))
         l.addWidget(t)
         try:
@@ -513,6 +591,15 @@ class Window(QWidget):
         except OSError:
             pass
 
+    def filtrar_historico(self,*_):
+        q=self.history_query.text().casefold()
+        group=self.history_group.currentData()
+        for i in range(self.table.rowCount()):
+            items=[self.table.item(i,j) for j in range(3)]
+            if any(item is None for item in items):continue
+            matches=not q or q in " ".join(item.text() for item in items).casefold()
+            self.table.setRowHidden(i,not(matches and (group is None or items[1].text() in GROUPS[group])))
+
     def row(self, row):
         t = self.table
         t.insertRow(0)
@@ -524,6 +611,7 @@ class Window(QWidget):
             t.setItem(0, j, cell)
         if t.rowCount() > 500:
             t.removeRow(500)
+        self.filtrar_historico()
 
     def showtext(self, name, s, export=False):
         dlg = QDialog(self)
@@ -611,15 +699,21 @@ class Window(QWidget):
         dlg.deleteLater()
 
     def mostrar_etapa(self, indice, total, nome):
-        if not self.busy or self.pending[1] != "fila":
+        if not self.busy or self.pending[1] not in ("fila","sequencia"):
             return
         barra = self.progress.findChild(QProgressBar)
         barra.setRange(0, total)
         barra.setValue(indice)
-        barra.setFormat("%v de %m concluídos")
+        barra.setTextVisible(True)
+        barra.setFormat("%v de %m etapas")
         self.etapa.setText(f"Etapa {indice+1} de {total} • {nome}")
+        if self.pending[1]=="sequencia":
+            for k,(line,title) in enumerate(self.etapas_ui):
+                prefix="✓" if k<indice else "●" if k==indice else "○"
+                line.setText(prefix+"  "+title)
+                line.setStyleSheet("color:"+("#82d9bb" if k<indice else "#91bdf9" if k==indice else "#929eae"))
         self.status.setText(f"Etapa {indice+1} de {total} • {nome[:40]}")
-        if indice + 1 == total:
+        if indice + 1 == total and self.pending[1]=="fila":
             self.parar.setEnabled(False)
 
     def revisar_fila(self, name, modo, ids):
@@ -793,13 +887,32 @@ class Window(QWidget):
         if cmd == "diagnostico_rede":
             self.dispatch(name, "", diagnosticar_rede)
             return
-        if name in ("Verificar DISM", "Verificar SFC", "Reparar DISM", "Reparar SFC"):
-            if name.startswith("Reparar") and not self.confirm("O Windows irá verificar e tentar corrigir os danos identificados. Continuar?"):
+        if cmd in ("integridade_windows","reparar_windows"):
+            reparar=cmd=="reparar_windows"
+            if reparar and not self.confirm("Reparar a imagem do Windows com DISM e, após sua conclusão, executar o SFC? Pode usar o Windows Update.","Iniciar reparação"):
                 return
-            self.dispatch(name, "integridade", lambda: verificar_integridade(name))
+            self.dispatch(name,"sequencia",lambda: integridade_windows(reparar,self.andamento.emit))
+            self.etapa=label("Preparando operações…","sub")
+            self.progress.layout().insertWidget(2,self.etapa)
+            self.etapas_ui=[]
+            for title in (("Reparar imagem do Windows","Reparar arquivos protegidos") if reparar else ("Verificar imagem do Windows","Verificar arquivos protegidos")):
+                line=label("○  "+title,"sub")
+                self.etapas_ui.append((line,title))
+                self.progress.layout().insertWidget(self.progress.layout().count()-2,line)
             return
-        if cmd == "diagnostico":
-            self.dispatch(name, cmd, diagnosticar_windows)
+        if cmd == "componentes":
+            self.dispatch(name,"componentes",analisar_componentes)
+            return
+        if cmd == "reparar_disco":
+            if self.confirm(f"Corrigir erros na unidade {DRIVE}? Salve seu trabalho. O Windows poderá solicitar o agendamento para a próxima reinicialização. A confirmação do agendamento será feita no console.","Reparar disco"):
+                try:
+                    sp.Popen([str(SYS/"chkdsk.exe"),DRIVE,"/f"],cwd=SYS,creationflags=sp.CREATE_NEW_CONSOLE)
+                    self.complete(name,("Solicitado","Confira a janela do CHKDSK."))
+                except OSError as exc:self.complete(name,exc)
+            return
+        if cmd == "recuperacao_windows":
+            if self.confirm("Reiniciar agora nas opções avançadas do Windows? Salve todos os documentos e feche os aplicativos antes de continuar.","Reiniciar"):
+                self.dispatch(name,"",lambda: launch("!shutdown.exe /r /o /t 0"))
             return
         if cmd == "advanced":
             self.dispatch(name, cmd, advanced)
@@ -877,17 +990,22 @@ class Window(QWidget):
 
     def dispatch(self, name, mode, fn):
         self.busy = True
+        self.status.hide()
         self.status.setText(name + " • Em andamento…")
         self.progress = QDialog(self)
         self.progress.setWindowTitle(tr(name))
         self.atividade.show()
         layout = QVBoxLayout(self.progress)
-        self.progress.setFixedWidth(405)
+        self.progress.setMinimumWidth(460)
+        layout.setContentsMargins(20,18,20,18)
+        layout.setSpacing(12)
+        layout.addWidget(label(name,"heading"))
         description = label(DICAS.get(name, "Processando…"))
         description.setWordWrap(True)
         layout.addWidget(description)
         indicator = QProgressBar()
         indicator.setRange(0, 0)
+        indicator.setTextVisible(False)
         layout.addWidget(indicator)
         layout.addWidget(
             label(
@@ -929,6 +1047,15 @@ class Window(QWidget):
                 if ok and perfil.strip() and self.confirm("Exibir a senha salva deste perfil nesta tela? Ela não será gravada no histórico."):
                     self.dispatch(name, "wifi-secret", lambda: manutencao.wifi_perfil(perfil.strip()))
             return
+        if mode == "componentes" and not isinstance(r,Exception):
+            recomendado,raw=r
+            if recomendado=="yes":
+                self.complete(name,("Análise concluída","O DISM recomenda limpar componentes antigos."),detalhes=raw)
+                if self.confirm("Remover componentes substituídos conforme recomendação do Windows? A operação pode demorar.","Iniciar limpeza"):
+                    self.dispatch(name,"",limpar_componentes)
+            else:
+                self.complete(name,("Sem necessidade" if recomendado=="no" else "Inconclusivo","Limpeza não iniciada."),detalhes=raw)
+            return
         if mode == "registro" and not isinstance(r, Exception):
             entradas, total, falhas = r
             if not self.resumo_registro(name, len(entradas), total, falhas):
@@ -955,14 +1082,6 @@ class Window(QWidget):
                 self.showtext(name, "Nenhum disco identificado.")
             else:
                 self.mostrar_cartoes(name, detalhes_smart + nativos)
-            return
-        if mode == "integridade" and not isinstance(r, Exception):
-            estado, resumo, raw = r
-            self.complete(name, (estado, resumo), detalhes=raw)
-            if estado == "Reparo necessário":
-                acao = "Reparar DISM" if name == "Verificar DISM" else "Reparar SFC"
-                if name.startswith("Verificar") and self.confirm("Deseja iniciar o reparo agora?"):
-                    self.start(acao)
             return
         if mode == "programas" and not isinstance(r, Exception):
             if not r:
@@ -1005,21 +1124,6 @@ class Window(QWidget):
             return
         if mode == "pastas":
             self.showtext(name, r, export=True)
-            return
-        if mode == "diagnostico":
-            estado, texto = r
-            self.complete(name, ("Imagem saudável • revisar SFC" if estado == "Healthy" else "Revisão necessária", texto))
-            if estado == "Repairable" and self.confirm(
-                "Reparar a imagem do Windows com DISM e verificar novamente? Pode usar o Windows Update."
-            ):
-                self.dispatch(name, "diagnostico-pos", reparar_imagem)
-            elif "Arquivos protegidos • Reparo necessário" in texto and self.confirm("Executar reparo SFC dos arquivos protegidos? O Windows corrige somente o que identificar como necessário."):
-                self.dispatch(name, "", lambda: launch(ACTIONS["Reparar SFC"]))
-            return
-        if mode == "diagnostico-pos":
-            self.complete(name, r)
-            if "Arquivos protegidos • Reparo necessário" in r[1] and self.confirm("Executar SFC para reparar arquivos protegidos após o DISM?"):
-                self.dispatch(name, "", lambda: launch(ACTIONS["Reparar SFC"]))
             return
         if mode == "info":
             self.got_hw(r)
@@ -1173,18 +1277,26 @@ class Window(QWidget):
         scroll=QScrollArea()
         scroll.setWidgetResizable(True)
         content=QWidget()
-        cards=QVBoxLayout(content)
+        hardware = nome == "Hardware"
+        if hardware:
+            header=QHBoxLayout()
+            header.addWidget(label("Hardware","heading"))
+            header.addStretch()
+            header.addWidget(button("Ver detalhes completos",lambda: self.hardware_detalhes("Processador"),style="blue"))
+            layout.addLayout(header)
+        cards=QGridLayout(content) if hardware else QVBoxLayout(content)
         texto=[]
-        for titulo, campos in cartoes:
-            card=box(cards)
+        for idx,(titulo, campos) in enumerate(cartoes):
+            if hardware:
+                frame=QFrame(); frame.setObjectName("card")
+                card=QVBoxLayout(frame); card.setContentsMargins(13,11,13,11); card.setSpacing(7)
+                cards.addWidget(frame,idx//2,idx%2)
+            else:
+                card=box(cards)
             h=label(titulo,"heading")
             h.setWordWrap(True)
             card.addWidget(h)
             texto.append(titulo)
-            if nome == "Hardware" and titulo in ("Processador", "Placa de vídeo", "Memória RAM", "Placa-mãe", "Discos", "BIOS"):
-                h.setCursor(Qt.PointingHandCursor)
-                h.mousePressEvent = lambda event, t=titulo: self.hardware_detalhes(t) if event.button() == Qt.LeftButton else None
-                card.addWidget(button("Ver detalhes", lambda t=titulo: self.hardware_detalhes(t), style="blue"), 0, Qt.AlignLeft)
             for k,v in campos.items():
                 linha=QHBoxLayout()
                 a=label(k,"sub"); a.setWordWrap(True)
@@ -1192,7 +1304,10 @@ class Window(QWidget):
                 linha.addWidget(a,1); linha.addWidget(b,2)
                 card.addLayout(linha)
                 texto.append(f"{k}: {v}")
-        cards.addStretch()
+        if hardware:
+            cards.setRowStretch((len(cartoes)+1)//2,1)
+        else:
+            cards.addStretch()
         scroll.setWidget(content)
         layout.addWidget(scroll)
         rodape=QHBoxLayout()
@@ -1206,7 +1321,7 @@ class Window(QWidget):
         rodape.addStretch()
         rodape.addWidget(button("Fechar",dlg.accept,style="blue"))
         layout.addLayout(rodape)
-        dlg.resize(min(760,self.width()-40),min(570,self.height()-40))
+        dlg.resize(min(1050 if hardware else 760,self.width()-40),min(590,self.height()-40))
         dlg.exec()
         dlg.deleteLater()
 
@@ -1237,10 +1352,12 @@ class Window(QWidget):
 
     def complete(self, name, result, detalhes=None):
         state, msg = ("Erro", str(result)) if isinstance(result, Exception) else result
-        row = [time.strftime("%d/%m/%Y %H:%M:%S"), name, state, msg[:4000] or state]
+        row = [time.strftime("%d/%m/%Y %H:%M:%S"), name, state, (msg + ("\n\n"+str(detalhes) if detalhes else ""))[:4000] or state]
         self.row(row)
         self.status.setText(name + " • " + state)
         self.status.setStyleSheet("color:" + cor_estado(state))
+        self.status.show()
+        QTimer.singleShot(7000,lambda current=self.status.text(): self.status.hide() if not self.busy and self.status.text()==current else None)
         try:
             DATA.mkdir(exist_ok=True)
             with self.logfile.open("a", encoding="utf8") as f:

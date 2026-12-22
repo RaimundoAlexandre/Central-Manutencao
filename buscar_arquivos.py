@@ -19,8 +19,9 @@ def tamanho(n):
 
 class TelaBusca(QDialog):
     progresso=Signal(str)
+    unidade_pronta=Signal()
     def __init__(self,parent):
-        super().__init__(parent);self.setWindowTitle(tr("Buscar arquivos"));self.resize(900,560)
+        super().__init__(parent);self.setWindowTitle(tr("Buscar arquivos"));self.resize(1024,576)
         self.job=None;self.update_job=None;self.kind="";self.stop=Event();self.pending=False;self.closing=False
         self.selected_volumes={};self.ready=False;self.first=True
         self.icons={};self.provider=QFileIconProvider()
@@ -49,8 +50,8 @@ class TelaBusca(QDialog):
         self.table.customContextMenuRequested.connect(self.menu);self.table.cellDoubleClicked.connect(lambda *_:self.acao("open"))
         self.table.itemSelectionChanged.connect(self.estado);layout.addWidget(self.table,1)
         self.notice=texto("Consultando unidades…","sub");layout.addWidget(self.notice)
-        self.index_notice=texto("O índice é atualizado automaticamente enquanto esta janela está aberta; a primeira indexação requer confirmação.","sub")
-        layout.addWidget(self.index_notice);self.progresso.connect(self.index_notice.setText)
+        self.index_notice=texto("A indexação começa automaticamente e permanece em segundo plano enquanto esta janela estiver aberta.","sub")
+        layout.addWidget(self.index_notice);self.progresso.connect(self.index_notice.setText);self.unidade_pronta.connect(self.mudou)
         row=QHBoxLayout();layout.addLayout(row)
         self.buttons={}
         for key,label in (("open","Abrir"),("folder","Mostrar na pasta"),("copy","Copiar arquivo(s)"),("path","Copiar caminho")):
@@ -58,8 +59,9 @@ class TelaBusca(QDialog):
         row.addStretch();self.close_button=QPushButton(tr("Fechar"));self.close_button.clicked.connect(self.reject);row.addWidget(self.close_button)
         self.timer=QTimer(self);self.timer.setSingleShot(True);self.timer.setInterval(200);self.timer.timeout.connect(self.buscar)
         self.auto_timer=QTimer(self);self.auto_timer.setInterval(60000);self.auto_timer.timeout.connect(lambda:self.indexar(auto=True))
-        self.query.textChanged.connect(self.mudou);self.scope.currentIndexChanged.connect(self.mudou)
+        self.query.textChanged.connect(self.mudou);self.scope.currentIndexChanged.connect(self.mudou);self.scope.currentIndexChanged.connect(lambda *_:self.indexar(auto=True))
         self.extension.currentTextChanged.connect(self.mudou);self.size_filter.currentIndexChanged.connect(self.mudou);self.date_filter.currentIndexChanged.connect(self.mudou)
+        self.query.setFocus()
         self.estado()
     def showEvent(self,event):
         super().showEvent(event)
@@ -88,6 +90,7 @@ class TelaBusca(QDialog):
         if self.update_job or not self.ready or self.closing:return
         roots=self.roots()
         if not roots:return
+        self.indexed_scope=set(roots)
         self.stop.clear()
         def build():
             live=index.volumes();done=0
@@ -95,10 +98,12 @@ class TelaBusca(QDialog):
                 if self.stop.is_set():break
                 if live.get(root)!=identity:raise RuntimeError("A unidade mudou. Feche e abra a busca novamente.")
                 dest=index.database(root,identity);previous=index.estado(dest)
-                if auto and (previous is None or time.time()-previous[0]<index.INTERVAL):continue
+                if auto and previous is not None and time.time()-previous[0]<index.INTERVAL:continue
                 self.progresso.emit(f"{'Atualizando' if previous else 'Criando'} índice de {root}…")
                 result=index.montar(root,dest,self.stop,lambda n:self.progresso.emit(f"Verificando {root}: {n:,} arquivos"),lambda:index.volumes().get(root)==identity)
-                if result is not None:done+=1
+                if result is not None:
+                    done+=1
+                    self.unidade_pronta.emit()
             return done,self.stop.is_set()
         self.update_job=Tarefa(build,self)
         self.update_job.resultado.connect(self.index_result);self.update_job.finished.connect(self.index_fim)
@@ -111,6 +116,7 @@ class TelaBusca(QDialog):
         if done and not self.closing:self.mudou()
     def index_fim(self):
         self.update_job.deleteLater();self.update_job=None;self.estado();self.finalizar()
+        if not self.closing and not self.stop.is_set() and set(self.roots()) != self.indexed_scope:self.indexar(auto=True)
     def filtros(self):
         ext=self.extension.currentText().strip().casefold()
         if ext in ("","todas"):ext=""
@@ -170,7 +176,7 @@ class TelaBusca(QDialog):
                     folder=QTableWidgetItem(str(Path(path).parent));folder.setToolTip(path);self.table.setItem(i,3,folder)
             finally:self.table.blockSignals(False);self.table.setUpdatesEnabled(True)
             self.estado()
-            if not cached:self.notice.setText("Índice indisponível ou antigo. Clique em Atualizar índice para começar.")
+            if not cached:self.notice.setText("Preparando o índice. Os resultados serão exibidos após a primeira indexação.")
             else:
                 stamp=time.strftime("%d/%m/%Y %H:%M",time.localtime(date))
                 elapsed=f" • {timing[0]:.3f} s".replace(".",",") if timing else ""

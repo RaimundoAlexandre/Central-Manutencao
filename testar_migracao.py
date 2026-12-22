@@ -21,7 +21,7 @@ def install(exe,root,update=False):
 def main():
     with tempfile.TemporaryDirectory(prefix="WinOptimus-CI-") as tmp:
         root=Path(tmp)/"app"
-        install(Path("old-release/WinOptimus-Setup.exe"),root)
+        install(Path(os.environ.get("WINOPTIMUS_OLD_SETUP","old-release/WinOptimus-Setup.exe")),root)
         (root/"Dados").mkdir(exist_ok=True)
         (root/"Dados/teste.txt").write_text("dados")
         (root/"Ferramentas/teste.txt").write_text("ferramenta")
@@ -54,7 +54,7 @@ def main():
             assert helper.wait(15)==0
             assert (root/"Dados/teste.txt").read_text()=="dados"
             assert (root/"Ferramentas/teste.txt").read_text()=="ferramenta"
-            print("Migração 1.3.2 e ativação incremental com binário real aprovadas.")
+            print("Migração e ativação incremental com binário real aprovadas:", os.environ.get("WINOPTIMUS_OLD_SETUP","old-release/WinOptimus-Setup.exe"))
         finally:
             if oldparent.poll() is None: oldparent.terminate()
             if helper is not None and helper.poll() is None: helper.terminate()

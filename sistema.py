@@ -279,6 +279,13 @@ GROUPS[6].update({"Vídeos e áudios": "midia", "Navegação privada com Tor": "
 GROUPS[6].update({"Configurações do mouse": "main.cpl", "Privacidade do Windows e Office": "privacidade_windows"})
 GROUPS[5]["Aplicativos nativos"] = "apps_nativos"
 GROUPS[6].update({"Buscar arquivos": "buscar_arquivos", "Identificar arquivos bloqueados": "arquivos_bloqueados"})
+# Unificar o acesso às operações de integridade, mantendo as rotinas internas.
+for _nome in ("Verificar SFC","Reparar SFC","Verificar DISM","Reparar DISM"):
+    GROUPS[1].pop(_nome)
+GROUPS[1].update({"Verificar integridade":"integridade_windows", "Reparar Windows":"reparar_windows",
+                  "Reparar disco":"reparar_disco", "Recuperação do Windows":"recuperacao_windows"})
+GROUPS[3].pop("Verificar e Reparar Windows")
+GROUPS[2]["Limpeza de componentes"]="componentes"
 ACTIONS = {k: v for g in GROUPS.values() for k, v in g.items()}
 GROUPS[5].pop("Buscar pacote")
 DATA = ROOT / "Dados"
@@ -497,8 +504,7 @@ def package_batch(mode, ids, cancelar=None, progresso=None):
     return executar_fila(list(dict.fromkeys(ids)), lambda x: package(mode, x), cancelar, progresso)
 
 
-VERIFICACOES = ("Diagnosticar rede", "Saúde dos discos", "Verificar DISM",
-                "Verificar SFC", "Verificar disco")
+VERIFICACOES = ("Diagnosticar rede", "Saúde dos discos", "Verificar integridade", "Verificar disco")
 
 
 def verificar_lote(itens, cancelar, progresso):
@@ -509,6 +515,8 @@ def verificar_lote(itens, cancelar, progresso):
             return diagnosticar_rede()
         if nome == "Saúde dos discos":
             return saude_discos()
+        if nome == "Verificar integridade":
+            return integridade_windows(False)
         return launch(ACTIONS[nome])
     return executar_fila(itens, verificar, cancelar, progresso)
 
@@ -594,7 +602,7 @@ def diagnosticar_windows():
               "NonRepairable": "A imagem não admite reparo pelo DISM."}
     resultado.insert(0, "Imagem do Windows • " + resumo.get(estado, "Diagnóstico inconclusivo."))
     try:
-        saida = launch(ACTIONS["Verificar SFC"])[1]
+        saida = launch("!sfc.exe /verifyonly")[1]
         status, resumo_sfc = resultado_sfc(saida)
         resultado.append("Arquivos protegidos • " + status + ": " + resumo_sfc)
     except Exception as erro:
@@ -662,3 +670,39 @@ def verificar_integridade(nome):
     raw=launch(cmd)[1]
     estado,resumo=resultado_sfc(raw)
     return estado,resumo,raw
+
+def integridade_windows(reparar=False, progresso=lambda *_:None):
+    """DISM antecede SFC. Uma falha do DISM interrompe a sequência de reparo."""
+    etapas = ("Reparar imagem do Windows", "Reparar arquivos protegidos") if reparar else (
+        "Verificar imagem do Windows", "Verificar arquivos protegidos")
+    progresso(0,2,etapas[0])
+    if reparar:
+        dism = run([SYS/"Dism.exe","/Online","/Cleanup-Image","/RestoreHealth"])
+        estado_imagem = "Reparo da imagem concluído pelo DISM."
+    else:
+        estado = ps("(Repair-WindowsImage -Online -ScanHealth).ImageHealthState.ToString()").strip()
+        estado_imagem = {"Healthy":"Imagem íntegra.", "Repairable":"Imagem com danos reparáveis.",
+                          "NonRepairable":"Imagem com danos não reparáveis pelo DISM."}.get(estado,"Imagem: diagnóstico inconclusivo.")
+        dism = estado
+    progresso(1,2,etapas[1])
+    try:
+        raw = run([SYS/"sfc.exe","/scannow" if reparar else "/verifyonly"])
+    except Exception as erro:
+        return "Falha parcial", estado_imagem+"\nSFC não concluído: "+str(erro)
+    status, resumo = resultado_sfc(raw)
+    if not reparar and estado != "Healthy" and status != "Falha":
+        status = "Reparo necessário" if estado in ("Repairable","NonRepairable") else "Inconclusivo"
+    return status, estado_imagem+"\n"+resumo+"\n\nDISM: "+dism+"\n\nSFC: "+raw
+
+def analisar_componentes():
+    raw = run([SYS/"Dism.exe","/Online","/Cleanup-Image","/AnalyzeComponentStore","/English"])
+    match = re.search(r"Component Store Cleanup Recommended\s*:\s*(Yes|No)\b",raw,re.I)
+    return (match.group(1).lower() if match else None),raw
+
+def limpar_componentes():
+    # Revalidação evita executar limpeza com base em análise desatualizada.
+    recomendado,saida=analisar_componentes()
+    if recomendado != "yes":
+        return "Sem reparo" if recomendado == "no" else "Inconclusivo",saida
+    raw=run([SYS/"Dism.exe","/Online","/Cleanup-Image","/StartComponentCleanup"])
+    return "Executado",raw

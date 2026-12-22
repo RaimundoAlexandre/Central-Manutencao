@@ -342,7 +342,10 @@ def ler_favoritos(path, validos):
     try:
         dados = json.loads(path.read_text(encoding="utf8"))
         if isinstance(dados, list):
-            return {x for x in dados if isinstance(x, str) and x in validos}
+            aliases={"Verificar SFC":"Verificar integridade","Verificar DISM":"Verificar integridade",
+                     "Reparar SFC":"Reparar Windows","Reparar DISM":"Reparar Windows",
+                     "Verificar e Reparar Windows":"Verificar integridade"}
+            return {aliases.get(x,x) for x in dados if isinstance(x,str) and aliases.get(x,x) in validos}
     except (OSError, ValueError):
         pass
     return set()

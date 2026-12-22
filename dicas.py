@@ -102,3 +102,53 @@ DICAS.update({
     "Buscar arquivos": "Localiza arquivos por nome usando um índice local atualizado sob demanda.",
     "Identificar arquivos bloqueados": "Consulta processos que utilizam um arquivo, sem encerrá-los.",
 })
+
+
+# Descrições compactas, independentes das explicações técnicas dos tooltips.
+DESCRICOES = {
+    "Hardware":"Componentes do computador", "Informações do sistema":"Especificações do Windows",
+    "Versão do Windows":"Edição e compilação", "DirectX • diagnóstico":"Vídeo e áudio",
+    "Ativação":"Licenciamento do Windows", "Verificar disco":"Identificar erros no disco",
+    "Memória RAM":"Diagnóstico de memória", "Saúde dos discos":"Indicadores de saúde",
+    "Segurança":"Central de segurança", "Verificação rápida":"Analisar ameaças",
+    "Remover malware":"Ferramenta nativa", "Confiabilidade":"Histórico de estabilidade",
+    "Eventos":"Registros do sistema", "Buscar arquivos":"Localizar arquivos",
+    "Arquivos temporários":"Gerenciar armazenamento", "Otimizar discos":"Otimização de HD e SSD",
+    "Modo de Jogo":"Configurações de jogos", "Inicialização":"Aplicativos de inicialização",
+    "Verificar integridade":"Arquivos e imagem do Windows", "Reparar Windows":"Reparar imagem e arquivos",
+    "Reparar disco":"Corrigir erros do volume", "Recuperação do Windows":"Reiniciar em opções avançadas",
+    "Limpeza de componentes":"Componentes antigos do Windows",
+    "Gerar QR Code":"Criar códigos offline", "Identificar arquivos bloqueados":"Localizar processos",
+    "Recuperar arquivos apagados":"Windows File Recovery",
+}
+def descricao_acao(nome):
+    return DESCRICOES.get(nome,"")
+
+def icone_acao(nome,grupo):
+    n=nome.casefold()
+    for palavras,icone in (
+        (("buscar","localizar","bloquead"),"search"),
+        (("disco","armazenamento"),"disk"),
+        (("hardware","memória"),"cpu"),
+        (("segurança","malware","integridade","sfc","dism","verificação"),"shield"),
+        (("reparar","corrigir"),"repair"),
+        (("rede","dns","wi-fi","ping","rota"),"network"),
+        (("arquivo","limpeza","lixeira","resíduo"),"file"),
+        (("restaura","recupera","histórico","eventos","confiabilidade"),"history"),
+        (("energia","deslig","inicialização","hibernação"),"power"),
+        (("programa","aplicativo","winget","instalar"),"package"),
+        (("windows","sistema","directx","vídeo"),"monitor"),
+    ):
+        if any(p in n for p in palavras):return icone
+    return str(grupo)
+
+DICAS.update({
+"Verificar integridade":"Analisa a imagem do Windows e verifica arquivos protegidos sem reparo.",
+"Reparar Windows":"Executa DISM RestoreHealth e depois SFC scannow, após confirmação.",
+"Reparar disco":"Executa CHKDSK /f na unidade do sistema; pode exigir reinicialização.",
+"Recuperação do Windows":"Reinicia o computador nas opções avançadas após confirmação.",
+"Limpeza de componentes":"Analisa o WinSxS e permite limpeza quando recomendada, sem ResetBase.",
+})
+
+for _nome in ("Verificar SFC","Verificar DISM","Reparar SFC","Reparar DISM","Verificar e Reparar Windows"):
+    DICAS.pop(_nome,None)

@@ -182,6 +182,17 @@ Revise a ação antes de continuar.|Review the action before continuing.|Revise 
     p,*v=linha.split("|"); T[p]=dict(zip(("en","es","fr","de"),v))
 
 
+for linha in """Verificar integridade|Check Windows integrity|Verificar integridad|Vérifier l’intégrité|Integrität prüfen
+Reparar Windows|Repair Windows|Reparar Windows|Réparer Windows|Windows reparieren
+Reparar disco|Repair disk|Reparar disco|Réparer le disque|Datenträger reparieren
+Recuperação do Windows|Windows recovery|Recuperación de Windows|Récupération Windows|Windows-Wiederherstellung
+Limpeza de componentes|Component cleanup|Limpieza de componentes|Nettoyage des composants|Komponentenbereinigung
+Ver detalhes completos|View full details|Ver detalles completos|Voir tous les détails|Alle Details anzeigen
+Copiar seção|Copy section|Copiar sección|Copier la section|Abschnitt kopieren
+Copiar tudo|Copy all|Copiar todo|Tout copier|Alles kopieren
+""".splitlines():
+    p,*v=linha.split("|"); T[p]=dict(zip(("en","es","fr","de"),v))
+
 def tr(s):
     if IDIOMA=="pt":
         return {"Políticas de grupo":"Políticas do Windows", "Verificar DISM":"Verificar imagem do Windows","Reparar DISM":"Reparar imagem do Windows","Verificar SFC":"Verificar arquivos do sistema","Reparar SFC":"Reparar arquivos do sistema","Gráficos e HAGS":"Configurações gráficas"}.get(s,s)

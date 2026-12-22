@@ -134,8 +134,19 @@ def montar(root,dest,stop,progress=lambda n:None,valid=lambda:True):
     db=sqlite3.connect(tmp)
     try:
         _schema(db)
+        db.execute("DROP TRIGGER entries_ai")
         result=_scan(root,db,"entries",stop,progress)
         if result is None or stop.is_set():return None
+        progress(result[0])
+        db.set_progress_handler(lambda:1 if stop.is_set() else 0,10000)
+        try:
+            db.execute("INSERT INTO files(files) VALUES('rebuild')")
+        except sqlite3.OperationalError:
+            if stop.is_set():return None
+            raise
+        finally:db.set_progress_handler(None,0)
+        db.execute("""CREATE TRIGGER entries_ai AFTER INSERT ON entries BEGIN
+          INSERT INTO files(rowid,folded) VALUES(new.id,new.folded); END""")
         db.execute("INSERT INTO meta VALUES (?,?,?)",(time.time(),*result))
         db.commit();db.execute("PRAGMA journal_mode=WAL");db.close();db=None
         if stop.is_set():return None

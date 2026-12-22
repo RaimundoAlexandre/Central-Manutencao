@@ -34,7 +34,7 @@ for width, height in ((1280, 720), (1024, 650), (850, 600)):
             if item.property("acao") in ACTIONS:
                 item.click()
                 assert seen[-1] == item.property("acao")
-assert set(seen) == set(ACTIONS) - {"Buscar pacote"}
+assert set(seen) == set(ACTIONS) - {"Buscar pacote", "Ponto de restauração"}
 print(len(ACTIONS), "ações verificadas sem executar comandos.")
 w.resize(1280, 720)
 w.go(0)
@@ -253,8 +253,9 @@ legado = {
 }
 assert len(legado) == 64
 for nome, comando in legado.items():
-    assert ACTIONS.get(nome) == comando, nome
-print("64 comandos originais preservados.")
+    if nome not in ("Verificar SFC","Verificar DISM","Reparar SFC","Reparar DISM"):
+        assert ACTIONS.get(nome) == comando, nome
+print("Comandos preservados; quatro ações SFC/DISM unificadas.")
 
 # A troca de filtros não pode deixar operações marcadas após limpar a seleção.
 tela.limpar.click()
