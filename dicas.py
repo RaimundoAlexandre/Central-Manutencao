@@ -80,7 +80,7 @@ DICAS["Limpeza seletiva"] = "Analisa temporários, caches e relatórios antigos 
 
 DICAS.update({
     "Corrigir referências do registro": "Identifica referências inválidas de aplicativos, inicialização e desinstaladores. Revise cada item antes de removê-lo.",
-    "Otimizar memória RAM": "Agrupa o consumo por aplicativo e permite solicitar o fechamento normal dos selecionados.",
+    "Avaliar desempenho do computador": "Executa a avaliação nativa do Windows e compara os resultados com avaliações anteriores.",
     "Reparar barra de tarefas": "Reinicia a interface do Explorer da sessão atual após confirmação.",
     "Atualizar ícones": "Solicita ao Windows a atualização dos ícones exibidos.",
     "Consultar senhas Wi-Fi": "Consulta o perfil Wi-Fi escolhido. Não salva as senhas no histórico.",

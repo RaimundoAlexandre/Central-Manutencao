@@ -1,14 +1,9 @@
-## WinOptimus 1.3.3 — transição para atualização incremental
+## WinOptimus 1.3.4
 
-- Última migração prevista por instalador completo para quem utiliza 1.3.2 ou anterior.
-- Atualizador integrado compara SHA-256 dos arquivos locais e baixa somente os novos ou alterados.
-- Geração candidata preparada separadamente; ativação somente após a inicialização validada.
-- Dados, favoritos e ferramentas opcionais continuam fora das gerações atualizáveis.
-- GitHub Actions compila, verifica a migração e publica os artefatos a partir da mesma compilação.
-- Otimização de RAM: fechamento normal e seletivo de aplicativos de usuário, sem forçar processos.
-- Resultados de SFC/DISM mais claros; progresso sem percentuais fictícios; botões proporcionais e janelas compactas.
-- Catálogo WinGet: ícones locais e tentativas assíncronas de favicon oficial para aplicativos conhecidos, com cache e alternativa genérica.
+- Avaliação de desempenho nativa WinSAT, com pontuações históricas, métricas disponíveis e comparação de avaliações. Substitui a função redundante de otimização de RAM; o monitoramento e o diagnóstico de memória permanecem.
+- Hardware: detalhes dos componentes em abas, informações reais de CPU, GPU, memória, placa-mãe, BIOS e discos, com cópia e exportação.
+- Registro: resumo visual de referências analisadas, possíveis erros e falhas de leitura; mantém revisão e confirmação antes de corrigir.
+- Atualização incremental preservada. Instalações 1.3.3 ou posteriores baixam somente os arquivos novos ou alterados.
+- Sem dependências externas novas. A disponibilidade de dados varia conforme o hardware e o Windows.
 
-O WinOptimus reúne ferramentas para manutenção, diagnóstico e gerenciamento de programas do Windows.
-O download oficial é gratuito: [WinOptimus-Setup.exe](https://github.com/RaimundoAlexandre/Central-Manutencao/releases/latest/download/WinOptimus-Setup.exe).
-A licença do código próprio permanece MIT.
+Download oficial gratuito: [WinOptimus-Setup.exe](https://github.com/RaimundoAlexandre/Central-Manutencao/releases/latest/download/WinOptimus-Setup.exe).

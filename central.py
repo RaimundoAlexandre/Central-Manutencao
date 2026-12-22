@@ -1,5 +1,7 @@
 import limpeza
 import manutencao
+from desempenho import TelaDesempenho
+from hardware import TelaHardware
 import registro
 import residuos
 import smart
@@ -61,7 +63,7 @@ SECOES = {
         ("Segurança e eventos", ("Segurança", "Verificação rápida", "Remover malware", "Confiabilidade", "Eventos"))],
     2: [("Arquivos e armazenamento", ("Arquivos temporários", "Pasta temporária", "Temporários Windows", "Limpeza de disco", "Esvaziar lixeira", "Cache da Store", "Pasta Prefetch", "Analisar armazenamento", "Limpeza seletiva")),
         ("Registro", ("Corrigir referências do registro",))],
-    3: [("Desempenho e reparo", ("Otimizar discos", "Inicialização", "Verificar e Reparar Windows", "Manutenção personalizada", "Otimizar memória RAM", "Reparar barra de tarefas", "Atualizar ícones")),
+    3: [("Desempenho e reparo", ("Otimizar discos", "Inicialização", "Verificar e Reparar Windows", "Manutenção personalizada", "Avaliar desempenho do computador", "Reparar barra de tarefas", "Atualizar ícones")),
         ("Energia", ("Planos de energia", "Tela e suspensão", "Diagnóstico energético", "Hibernação")),
         ("Jogos e gráficos", ("Modo de Jogo", "Xbox Game Bar", "Gráficos e HAGS"))],
     4: [("Informações e conexões", ("Informações de rede", "Adaptadores de rede", "Estatísticas", "Conexões ativas", "Consultar senhas Wi-Fi")),
@@ -676,8 +678,10 @@ class Window(QWidget):
         if cmd == "registro":
             self.dispatch(name, "registro", registro.analisar)
             return
-        if cmd == "ram":
-            self.dispatch(name, "ram", manutencao.memoria_aplicativos)
+        if cmd == "winsat":
+            dlg = TelaDesempenho(self)
+            dlg.exec()
+            dlg.deleteLater()
             return
         if cmd == "explorer":
             if self.confirm("Reiniciar o Explorer? Salve o trabalho e interrompa operações de cópia antes de continuar. As janelas do Explorer poderão fechar."):
@@ -896,8 +900,7 @@ class Window(QWidget):
             return
         if mode == "registro" and not isinstance(r, Exception):
             entradas, total, falhas = r
-            if not entradas:
-                self.showtext(name, f"Referências examinadas: {total}\nCategorias: caminhos de aplicativos, inicialização, desinstaladores ausentes.\nFalhas de leitura: {falhas}.\nNenhuma referência comprovadamente inválida encontrada nos critérios selecionados.")
+            if not self.resumo_registro(name, len(entradas), total, falhas):
                 return
             dlg = Seletor(self, f"{name} • {len(entradas)} de {total} referências", [
                 (e.categoria, e.chave.rsplit("\\",1)[-1]+" "+e.nome, str(i), e.chave+" • "+e.valor)
@@ -932,17 +935,6 @@ class Window(QWidget):
                 acao = "Reparar DISM" if name == "Verificar DISM" else "Reparar SFC"
                 if name.startswith("Verificar") and self.confirm("Deseja iniciar o reparo agora?"):
                     self.start(acao)
-            return
-        if mode == "ram" and not isinstance(r, Exception):
-            if not r:
-                self.showtext(name, "Nenhum aplicativo de usuário com janela visível encontrado. O Windows gerencia a memória automaticamente.")
-                return
-            dlg = Seletor(self, name, [("Aplicativos", g["nome"] + f"  •  {g['mem']/2**20:.0f} MiB", str(i), g["exe"]) for i,g in enumerate(r)], pacotes=True, remoto=False)
-            dlg.abrir.setText("Revisar fechamento")
-            sel = [r[int(i)] for i in dlg.selecionados()] if dlg.exec() else []
-            dlg.deleteLater()
-            if sel and self.confirm("Solicitar o fechamento normal dos aplicativos selecionados? Salve seus trabalhos antes de continuar. Nenhum processo será encerrado à força."):
-                self.dispatch(name, "", lambda: manutencao.fechar_aplicativos(sel))
             return
         if mode == "programas" and not isinstance(r, Exception):
             if not r:
@@ -1096,6 +1088,39 @@ class Window(QWidget):
             return
         self.complete(name, r)
 
+    def resumo_registro(self, nome, invalidas, total, falhas):
+        dlg = QDialog(self)
+        dlg.setWindowTitle(tr(nome))
+        layout = QVBoxLayout(dlg)
+        layout.addWidget(label("Resultado da análise do registro", "heading"))
+        if falhas:
+            state, mensagem = "warning", "Análise parcial: algumas referências não puderam ser lidas."
+        elif invalidas:
+            state, mensagem = "warning", "Foram encontradas referências para revisão."
+        else:
+            state, mensagem = "success", "Nenhuma referência inválida encontrada nos critérios examinados."
+        if not total and not invalidas:
+            state, mensagem = "warning", "Nenhuma referência pôde ser examinada."
+        resumo = label(mensagem, state); resumo.setWordWrap(True); layout.addWidget(resumo)
+        row = QHBoxLayout(); layout.addLayout(row)
+        for titulo, valor, estilo in (("Examinadas", total, "metric"), ("Possíveis erros", invalidas, "warning" if invalidas else "success"), ("Falhas de leitura", falhas, "warning" if falhas else "success")):
+            card = box(row); card.addWidget(label(titulo, "sub")); card.addWidget(label(str(valor), estilo))
+        nota = label("Escopo: caminhos de aplicativos, inicialização e desinstaladores. Nenhuma alteração foi feita.", "sub")
+        nota.setWordWrap(True); layout.addWidget(nota)
+        footer = QHBoxLayout(); footer.addStretch()
+        if invalidas:
+            footer.addWidget(button("Revisar referências", dlg.accept, style="blue"))
+        footer.addWidget(button("Fechar", dlg.reject)); layout.addLayout(footer)
+        dlg.resize(460, dlg.sizeHint().height())
+        revisar = dlg.exec() == QDialog.Accepted and bool(invalidas)
+        dlg.deleteLater()
+        return revisar
+
+    def hardware_detalhes(self, componente):
+        dlg = TelaHardware(self, componente)
+        dlg.exec()
+        dlg.deleteLater()
+
     def mostrar_cartoes(self,nome,cartoes):
         dlg=QDialog(self)
         dlg.setWindowTitle(tr(nome))
@@ -1111,6 +1136,10 @@ class Window(QWidget):
             h.setWordWrap(True)
             card.addWidget(h)
             texto.append(titulo)
+            if nome == "Hardware" and titulo in ("Processador", "Placa de vídeo", "Memória RAM", "Placa-mãe", "Discos", "BIOS"):
+                h.setCursor(Qt.PointingHandCursor)
+                h.mousePressEvent = lambda event, t=titulo: self.hardware_detalhes(t) if event.button() == Qt.LeftButton else None
+                card.addWidget(button("Ver detalhes", lambda t=titulo: self.hardware_detalhes(t), style="blue"), 0, Qt.AlignLeft)
             for k,v in campos.items():
                 linha=QHBoxLayout()
                 a=label(k,"sub"); a.setWordWrap(True)
@@ -1173,7 +1202,7 @@ class Window(QWidget):
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")
         except OSError:
             QMessageBox.warning(self,"WinOptimus","Não foi possível salvar o histórico. O resultado permanece nesta sessão.")
-        if state not in ("Solicitado", "Iniciado") or name == "Otimizar memória RAM":
+        if state not in ("Solicitado", "Iniciado"):
             from visual import resultado
             if name == "Esvaziar lixeira" and state == "Executado" and not msg:
                 msg = "A lixeira foi esvaziada."

@@ -48,7 +48,7 @@ def ausente(p):
     return False
 
 
-def _verificar(w, hive, view, chave, nome, categoria):
+def _verificar(w, hive, view, chave, nome, categoria, falha=None):
     try:
         with w.OpenKey(hive, chave, 0, w.KEY_READ | view) as k:
             valor, tipo = w.QueryValueEx(k, nome)
@@ -77,7 +77,13 @@ def _verificar(w, hive, view, chave, nome, categoria):
                     if not ausente(Path(os.path.expandvars(str(local).strip('"')))):
                         return None
             return Entrada(hive, view, chave, nome, valor, tipo, categoria, excluir)
-    except (OSError, ValueError):
+    except FileNotFoundError:
+        return None
+    except OSError:
+        if falha is not None:
+            falha()
+        return None
+    except ValueError:
         return None
 
 
@@ -85,6 +91,9 @@ def analisar():
     import winreg as w
     encontrados, total, falhas = [], 0, 0
     vistos = set()
+    def contar_falha():
+        nonlocal falhas
+        falhas += 1
     for hive in (w.HKEY_CURRENT_USER, w.HKEY_LOCAL_MACHINE):
         for view in (w.KEY_WOW64_64KEY, w.KEY_WOW64_32KEY):
             for base, categoria in ((APP, "Caminhos de aplicativos"), (RUN, "Inicialização"), (UNINSTALL, "Desinstaladores ausentes")):
@@ -99,7 +108,7 @@ def analisar():
                     falhas += 1; continue
                 for chave, nome in alvos:
                     total += 1
-                    entrada = _verificar(w, hive, view, chave, nome, categoria)
+                    entrada = _verificar(w, hive, view, chave, nome, categoria, contar_falha)
                     if entrada:
                         # Mantém as duas visões de HKLM distintas. Em HKCU, Run é compartilhada.
                         ident = (hive, 0 if hive == w.HKEY_CURRENT_USER else view, chave.casefold(), nome.casefold(), entrada.valor)

@@ -68,7 +68,7 @@ Gráficos e HAGS|Graphics settings|Configuración gráfica|Paramètres graphique
 Hibernação|Hibernation|Hibernación|Hibernation|Ruhezustand
 Verificar e Reparar Windows|Check and repair Windows|Verificar y reparar Windows|Vérifier et réparer Windows|Windows prüfen und reparieren
 Manutenção personalizada|Custom maintenance|Mantenimiento personalizado|Maintenance personnalisée|Eigene Wartung
-Otimizar memória RAM|Optimize RAM|Optimizar RAM|Optimiser la RAM|RAM optimieren
+Avaliar desempenho do computador|Assess computer performance|Evaluar rendimiento del equipo|Évaluer les performances du PC|Computerleistung bewerten
 Reparar barra de tarefas|Repair taskbar|Reparar barra de tareas|Réparer la barre des tâches|Taskleiste reparieren
 Atualizar ícones|Refresh icons|Actualizar iconos|Actualiser les icônes|Symbole aktualisieren
 Estatísticas|Statistics|Estadísticas|Statistiques|Statistiken

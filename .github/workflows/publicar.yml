@@ -86,6 +86,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Falha de sintaxe' }
           .\.buildenv\Scripts\python.exe -c "from central import QApplication, Window, STYLE; from selecao import Seletor; app=QApplication([]); app.setStyleSheet(STYLE); w=Window(False); [w.go(i) for i in range(len(w.nav))]; s=Seletor(w,'WinGet',[('Navegadores','Exemplo','Exemplo.App','Descrição')],pacotes=True); assert not s.lista.item(0).icon().isNull(); w.close(); s.close()"
           if ($LASTEXITCODE -ne 0) { throw 'A interface não iniciou corretamente' }
+          .\.buildenv\Scripts\python.exe testar_novidades.py
+          if ($LASTEXITCODE -ne 0) { throw 'Falha nas novidades da versão' }
       - name: Verificar protocolo incremental
         if: steps.versao.outputs.existing == 'false'
         shell: pwsh

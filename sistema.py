@@ -272,7 +272,7 @@ GROUPS[6]["Gerar QR Code"] = "qr"
 GROUPS[3]["Manutenção personalizada"] = "fila"
 GROUPS[2]["Limpeza seletiva"] = "limpeza_seletiva"
 GROUPS[2]["Corrigir referências do registro"] = "registro"
-GROUPS[3].update({"Otimizar memória RAM": "ram", "Reparar barra de tarefas": "explorer", "Atualizar ícones": "icones"})
+GROUPS[3].update({"Avaliar desempenho do computador": "winsat", "Reparar barra de tarefas": "explorer", "Atualizar ícones": "icones"})
 GROUPS[4]["Consultar senhas Wi-Fi"] = "wifi"
 GROUPS[5].update({"Detalhes dos aplicativos": "programas", "Desinstalar com WinGet": "uninstall", "Revisar resíduos de aplicativos": "residuos"})
 GROUPS[6].update({"Vídeos e áudios": "midia", "Navegação privada com Tor": "tor", "Recuperar arquivos apagados": "winfr"})
