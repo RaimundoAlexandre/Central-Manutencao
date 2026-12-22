@@ -4,6 +4,12 @@ on:
     branches: [main]
     paths: ['versao.py']
   workflow_dispatch:
+    inputs:
+      recover_run:
+        description: 'ID de uma execução com build aprovado, para recuperar somente a publicação'
+        required: false
+        type: string
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -11,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   gerar:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || inputs.recover_run == '')
     runs-on: windows-2025
     timeout-minutes: 20
     outputs:
@@ -114,42 +120,80 @@ jobs:
           retention-days: 3
   publicar:
     needs: gerar
-    if: needs.gerar.outputs.existing == 'false'
+    if: always() && github.ref == 'refs/heads/main' && ((needs.gerar.result == 'success' && needs.gerar.outputs.existing == 'false') || (github.event_name == 'workflow_dispatch' && inputs.recover_run != ''))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/download-artifact@v4
+        if: github.event_name != 'workflow_dispatch' || inputs.recover_run == ''
         with:
           name: WinOptimus-release
           path: release
+      - name: Recuperar artefato validado
+        if: github.event_name == 'workflow_dispatch' && inputs.recover_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.recover_run }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          gh run view "$SOURCE_RUN" --json headSha,headBranch,workflowName,jobs > source.json
+          python - <<'PYVERIFY'
+          import json,os
+          d=json.load(open("source.json"))
+          assert d["headBranch"]=="main" and d["workflowName"]=="Publicar WinOptimus"
+          assert any(j["name"]=="gerar" and j["conclusion"]=="success" for j in d["jobs"])
+          with open(os.environ["GITHUB_ENV"],"a") as f: f.write("RECOVER_SHA="+d["headSha"]+"\n")
+          PYVERIFY
+          gh run download "$SOURCE_RUN" --name WinOptimus-release --dir release
       - name: Publicar release estável
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.gerar.outputs.tag }}
-          VERSION: ${{ needs.gerar.outputs.version }}
         run: |
           set -euo pipefail
+          VERSION=$(python -c 'from versao import VERSION; print(VERSION)')
+          TAG="v$VERSION"
+          TARGET="${RECOVER_SHA:-$GITHUB_SHA}"
           cd release
           sha256sum -c WinOptimus-Setup.exe.sha256
           cd ..
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "A versão já existe; não será sobrescrita."
-            exit 0
+          python -c 'import json,sys; assert json.load(open("release/incremental/WinOptimus-manifest.json"))["version"] == sys.argv[1]' "$VERSION"
+          # O endpoint por tag não retorna rascunhos. Liste releases autenticadas.
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
+          release_id=$(python -c 'import json,sys; print(next((r["id"] for p in json.load(open("releases.json")) for r in p if r["tag_name"]==sys.argv[1]),""))' "$TAG")
+          if [[ -z "$release_id" ]]; then
+            gh release create "$TAG" --target "$TARGET" --title "WinOptimus $VERSION" --notes-file NOTAS_RELEASE.md --draft
+            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
+            release_id=$(python -c 'import json,sys; print(next(r["id"] for p in json.load(open("releases.json")) for r in p if r["tag_name"]==sys.argv[1]))' "$TAG")
           fi
-          gh release create "$TAG" release/WinOptimus-Setup.exe release/WinOptimus-Setup.exe.sha256 release/incremental/WinOptimus-manifest.json \
-            --target "$GITHUB_SHA" --title "WinOptimus $VERSION" --notes-file NOTAS_RELEASE.md --draft
-          find release/incremental -name 'file-*.bin' -print0 | xargs -0 -r -n 30 gh release upload "$TAG"
-          release_id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .id)
+          gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" > draft.json
+          python -c 'import json,sys; d=json.load(open("draft.json")); assert d["draft"] and d["target_commitish"]==sys.argv[1], "Rascunho diferente do build validado"' "$TARGET"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases/$release_id/assets?per_page=100" > release/assets.json
+          python - <<'PYVERIFY'
+          import json,hashlib,pathlib
+          files=[*pathlib.Path("release").glob("WinOptimus-Setup.exe*"),pathlib.Path("release/incremental/WinOptimus-manifest.json"),*pathlib.Path("release/incremental").glob("file-*.bin")]
+          assets={a["name"]:a for page in json.load(open("release/assets.json")) for a in page}
+          with open("missing.txt","w") as missing:
+              for p in files:
+                  if p.name not in assets:
+                      missing.write(str(p)+"\n")
+                      continue
+                  a=assets[p.name]
+                  assert a["size"]==p.stat().st_size and a["digest"]=="sha256:"+hashlib.sha256(p.read_bytes()).hexdigest(),p.name
+          PYVERIFY
+          if [[ -s missing.txt ]]; then xargs -r -n 30 gh release upload "$TAG" < missing.txt; fi
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases/$release_id/assets?per_page=100" > release/assets.json
           python - <<'PYVERIFY'
           import json,hashlib,pathlib
           files=[*pathlib.Path("release").glob("WinOptimus-Setup.exe*"),*pathlib.Path("release/incremental").iterdir()]
           assets={a["name"]:a for page in json.load(open("release/assets.json")) for a in page}
+          assert len(assets)==len(files), "Arquivos inesperados na publicação"
           for p in files:
               a=assets[p.name]
               assert a["size"]==p.stat().st_size, p.name
