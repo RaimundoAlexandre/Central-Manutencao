@@ -51,8 +51,8 @@ Windows Update|Abre as opções de atualização do sistema.
 Recursos opcionais|Ativa ou desativa componentes do Windows.
 Agendar desligamento|Programa o desligamento após o número de minutos escolhido.
 Cancelar desligamento|Cancela o desligamento pendente do Windows.
-3DP Chip|Abre o executável fornecido na pasta Ferramentas.
-Instalador DirectX|Inicia o instalador local de bibliotecas do DirectX.
+3DP Chip|Abre a ferramenta local ou oferece o download oficial.
+Instalador DirectX|Abre o instalador local ou oferece o download oficial da Microsoft.
 Painel de Controle|Abre a central clássica de configurações.
 Propriedades do sistema|Acessa memória virtual, variáveis de ambiente e nome do PC.
 Som|Gerencia dispositivos clássicos de reprodução e gravação.
@@ -65,3 +65,29 @@ Pasta do aplicativo|Abre o diretório desta cópia portátil.
 Ferramentas locais|Abre o diretório dos executáveis opcionais.
 Dados e histórico|Abre a pasta de registros, relatórios e cópias de rede.""".splitlines()
 )
+
+DICAS.update({
+    "Verificar e Reparar Windows": "Diagnostica a imagem e os arquivos protegidos com DISM e SFC. Reparos exigem confirmação.",
+    "Saúde dos discos": "Apresenta saúde, contadores do Windows e SMART quando disponíveis.",
+    "Remover malware": "Abre a ferramenta de remoção da Microsoft (MRT), se disponível.",
+    "Analisar armazenamento": "Localiza arquivos grandes, duplicados e pastas vazias sem excluir dados.",
+    "Diagnosticar rede": "Verifica as interfaces, a rota padrão e a configuração de DNS sem alterar ajustes.",
+    "Gerar QR Code": "Cria uma imagem offline para copiar ou salvar como PNG.",
+})
+
+DICAS["Manutenção personalizada"] = "Escolha verificações para executar em sequência, sem reparos automáticos."
+DICAS["Limpeza seletiva"] = "Analisa temporários, caches e relatórios antigos do perfil. Revise os arquivos e confirme antes de excluir."
+
+DICAS.update({
+    "Corrigir referências do registro": "Identifica referências inválidas de aplicativos, inicialização e desinstaladores. Revise cada item antes de removê-lo.",
+    "Otimizar memória RAM": "Exibe consumo por processo e recomendações; não força a liberação de memória.",
+    "Reparar barra de tarefas": "Reinicia a interface do Explorer da sessão atual após confirmação.",
+    "Atualizar ícones": "Solicita ao Windows a atualização dos ícones exibidos.",
+    "Consultar senhas Wi-Fi": "Consulta o perfil Wi-Fi escolhido. Não salva as senhas no histórico.",
+    "Detalhes dos aplicativos": "Consulte nome, versão, fabricante e tamanho dos programas registrados.",
+    "Desinstalar com WinGet": "Desinstala os pacotes selecionados e permite revisar as sobras detectadas.",
+    "Revisar resíduos de aplicativos": "Identifica possíveis resíduos por registros de desinstalação; permite enviá-los à Lixeira.",
+    "Vídeos e áudios": "Conversão local e download autorizado com yt-dlp, FFmpeg e Deno portáteis.",
+    "Navegação privada com Tor": "Abre o Tor Browser localizado no computador pelo desktop; não altera a rede do sistema.",
+    "Recuperar arquivos apagados": "Configure o Windows File Recovery oficial da Microsoft, quando instalado.",
+})

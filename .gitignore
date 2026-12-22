@@ -9,3 +9,9 @@ build/
 Dados/
 Ferramentas/*
 !Ferramentas/Leia.txt
+!Ferramentas/Licencas/
+Ferramentas/Licencas/*
+!Ferramentas/Licencas/LICENCAS_TERCEIROS.txt
+
+release/
+geracao.log

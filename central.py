@@ -1,4 +1,18 @@
+import limpeza
+import manutencao
+import registro
+import residuos
+import smart
+import ferramentas as ferramentas_ext
+from versao import VERSION, APP_MUTEX
+from tela_atualizacao import verificar_atualizacoes
+from idioma import tr, IDIOMAS, ESCOLHA, salvar as salvar_idioma
+from midia import midia
+from recuperacao import recuperar
+from threading import Event
+from utilitarios import gerar_qr, analisar_pasta
 from dicas import DICAS
+from selecao import Seletor, CATALOGO, CATALOGO_EXTRA, ler_favoritos, salvar_favoritos
 from sistema import *
 import re, platform, datetime
 from PySide6.QtWidgets import *
@@ -15,7 +29,7 @@ QLabel#metric{font-size:22px;font-weight:bold;color:#86bbff}
 QLabel#sub{color:#a7b7ca;font-size:12px}
 QPushButton,QComboBox,QLineEdit,QSpinBox{background:#232c38;border:1px solid #354150;border-radius:6px;padding:7px 10px}
 QPushButton:hover{background:#294672;border-color:#598bd1}
-QPushButton#nav{background:transparent;text-align:left;border:none;padding:10px}
+QPushButton#nav{background:transparent;text-align:left;border:none;padding:8px 10px}
 QPushButton#nav:hover,QPushButton#nav:checked{background:#253b59;color:#91c2ff}
 QPushButton#blue{background:#2563cd;border:none;font-weight:600}
 QPushButton#blue:hover{background:#397fee}
@@ -29,7 +43,7 @@ QToolTip{background:#28374c;color:white}
 
 
 def label(s, style=""):
-    x = QLabel(s)
+    x = QLabel(tr(s))
     x.setObjectName(style)
     x.setTextFormat(Qt.PlainText)
     return x
@@ -46,7 +60,7 @@ def box(layout, h=False, style="card", weight=0):
 
 
 def button(title, fn, icon=None, style=""):
-    b = QPushButton(title)
+    b = QPushButton(tr(title))
     b.setObjectName(style)
     if icon is not None:
         b.setIcon(QIcon(str(ASSETS / f"icones/{icon}.svg")))
@@ -98,14 +112,17 @@ class Curve(QWidget):
 
 
 class Window(QWidget):
+    andamento = Signal(int, int, str)
+
     def __init__(self, live=True):
         super().__init__()
         self.setObjectName("root")
-        self.setWindowTitle("Central de Manutenção")
+        self.setWindowTitle(f"WinOptimus {VERSION}")
         self.setWindowIcon(QIcon(str(ASSETS / "central.ico")))
         self.resize(1280, 720)
         self.progress = None
         self.jobs = set()
+        self.andamento.connect(self.mostrar_etapa, Qt.QueuedConnection)
         self.busy = False
         self.hw = {}
         self.sensor = {}
@@ -115,11 +132,17 @@ class Window(QWidget):
         main.setContentsMargins(0, 0, 12, 0)
         side = box(main, False, "side")
         side.parentWidget().setFixedWidth(197)
+        side.setSpacing(5)
         logo = label("")
         logo.setPixmap(self.windowIcon().pixmap(40, 40))
         side.addWidget(logo)
-        side.addWidget(label("Central de Manutenção"))
-        side.addSpacing(10)
+        side.addWidget(label("WinOptimus"))
+        self.arquivo_favoritos = DATA / "favoritos.json"
+        self.favoritos = ler_favoritos(self.arquivo_favoritos, ACTIONS)
+        buscar = button("Buscar e favoritos", self.buscar)
+        buscar.setShortcut(QKeySequence("Ctrl+K"))
+        buscar.setToolTip("Pesquisar ferramentas e gerenciar favoritos (Ctrl+K)")
+        side.addWidget(buscar)
         self.nav = []
         for i, n in enumerate(PAGES):
             b = button(
@@ -137,10 +160,12 @@ class Window(QWidget):
         main.addLayout(area, 1)
         bar = box(area, True, "")
         self.title = label("", "heading")
+        self.title.setWordWrap(True)
         bar.addWidget(self.title, 1)
         bar.addWidget(self.action("Limpeza de disco"))
         bar.addWidget(self.action("Ponto de restauração"))
         self.stack = QStackedWidget()
+        self.stack.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
         area.addWidget(self.stack, 1)
         self.grids = []
         self.metrics = []
@@ -155,6 +180,7 @@ class Window(QWidget):
                 continue
             scroll = QScrollArea()
             scroll.setWidgetResizable(True)
+            scroll.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
             scroll.setWidget(w)
             self.stack.addWidget(scroll)
             if i == 0:
@@ -164,11 +190,12 @@ class Window(QWidget):
                 pic = label("")
                 pic.setPixmap(self.windowIcon().pixmap(84, 84))
                 card.addWidget(pic)
-                card.addWidget(label("Central de Manutenção   •   1.2", "heading"))
+                card.addWidget(label(f"WinOptimus   •   {VERSION}", "heading"))
                 card.addWidget(label("Criador   •   Raimundo Alexandre"))
                 card.addWidget(
                     label("Manutenção e diagnóstico portátil para Windows", "sub")
                 )
+                card.addWidget(button("Verificar atualizações", lambda: verificar_atualizacoes(self), style="blue"), 0, Qt.AlignLeft)
                 url = "https://github.com/RaimundoAlexandre"
                 card.addWidget(
                     button(
@@ -195,8 +222,22 @@ class Window(QWidget):
                 text.setWordWrap(True)
                 l.addWidget(text)
                 self.grid(l, GROUPS[i], [0, 1, 2, 3, 4, 9, 5, 6, 7, 8][i])
+                if i == 8:
+                    card=box(l)
+                    card.addWidget(label("Idioma","heading"))
+                    combo=QComboBox()
+                    for codigo, nome in IDIOMAS.items(): combo.addItem(nome,codigo)
+                    combo.setCurrentIndex(combo.findData(ESCOLHA))
+                    card.addWidget(combo)
+                    def mudar_idioma(c=combo):
+                        try:
+                            salvar_idioma(c.currentData())
+                            QMessageBox.information(self,"WinOptimus","Reinicie o aplicativo / Restart the application.")
+                        except OSError as e: QMessageBox.warning(self,"WinOptimus",str(e))
+                    card.addWidget(button("Salvar idioma", mudar_idioma))
             l.addStretch()
         self.status = label("Pronto", "sub")
+        self.status.setWordWrap(True)
         area.addWidget(self.status)
         self.go(0)
         self.reflow()
@@ -231,7 +272,8 @@ class Window(QWidget):
 
     def go(self, i):
         self.stack.setCurrentIndex(i)
-        self.title.setText("Painel de controle" if not i else PAGES[i])
+        self.title.setText(tr("Painel de controle" if not i else PAGES[i]))
+        self.reflow()
         for j, b in enumerate(self.nav):
             b.setChecked(i == j)
 
@@ -256,13 +298,18 @@ class Window(QWidget):
         self.reflow()
 
     def reflow(self):
-        cols = 3 if self.width() >= 990 else 2 if self.width() >= 740 else 1
+        # Use a largura do conteúdo e as medidas reais dos botões, inclusive
+        # quando a fonte do Windows ou a escala de exibição for maior.
+        largura = max(1, self.width() - 197 - 12 - 40)
         for g, bs in self.grids:
+            espaco = largura - (26 if g.parentWidget().objectName() == "card" else 0)
+            minimo = max(b.minimumSizeHint().width() for b in bs)
+            cols = max(1, min(3, (espaco + g.spacing()) // (minimo + g.spacing())))
             for b in bs:
                 g.removeWidget(b)
             for j, b in enumerate(bs):
                 g.addWidget(b, j // cols, j % cols)
-        k = 5 if self.width() >= 990 else 3 if self.width() >= 770 else 2
+        k = max(1, min(5, (largura + 6) // 154))
         for j, (frame, *_) in enumerate(self.metrics):
             self.stats.removeWidget(frame)
             self.stats.addWidget(frame, j // k, j % k)
@@ -275,8 +322,12 @@ class Window(QWidget):
             f = QFrame()
             f.setObjectName("card")
             v = QVBoxLayout(f)
-            v.addWidget(label(n))
+            nome = label(n)
+            nome.setWordWrap(True)
+            nome.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+            v.addWidget(nome)
             a = label("—", "metric")
+            a.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
             d = label("Aguardando", "sub")
             d.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
             c = Curve()
@@ -309,6 +360,8 @@ class Window(QWidget):
         self.os.setWordWrap(True)
         self.up = label("", "sub")
         self.space = label("", "sub")
+        self.up.setWordWrap(True)
+        self.space.setWordWrap(True)
         for x in (self.os, self.up, self.space):
             right.addWidget(x)
         right.addWidget(self.action("Hardware", 1, "blue"))
@@ -433,7 +486,7 @@ class Window(QWidget):
 
     def showtext(self, name, s, export=False):
         dlg = QDialog(self)
-        dlg.setWindowTitle(name)
+        dlg.setWindowTitle(tr(name))
         l = QVBoxLayout(dlg)
         area = QPlainTextEdit()
         area.setReadOnly(True)
@@ -443,7 +496,7 @@ class Window(QWidget):
 
         def save():
             p, _ = QFileDialog.getSaveFileName(
-                dlg, "Salvar relatório", "Hardware.txt", "Texto (*.txt)"
+                dlg, "Salvar relatório", "Armazenamento.txt" if name == "Analisar armazenamento" else "Hardware.txt", "Texto (*.txt)"
             )
             if p:
                 try:
@@ -475,25 +528,107 @@ class Window(QWidget):
             bar.addWidget(button("Exportar TXT", save))
         bar.addStretch()
         bar.addWidget(button("Fechar", dlg.accept, style="blue"))
-        dlg.resize(
-            min(740, self.width() - 50),
-            min(475, 155 + 19 * (s.count("\n") + len(s) // 70)),
-        )
+        dlg.resize(min(760, self.width()-40), min(530, max(260, 155 + 19 * (s.count("\n") + len(s) // 70))))
         dlg.exec()
 
-    def confirm(self, s):
+    def confirm(self, s, acao="Continuar"):
         m = QMessageBox(self)
         m.setWindowTitle("Confirmar operação")
         m.setTextFormat(Qt.PlainText)
-        m.setText(s)
-        ok = m.addButton("Continuar", QMessageBox.AcceptRole)
+        if s.count("\n") > 12 or len(s) > 650:
+            titulo, _, itens = s.partition("\n\n")
+            m.setText(titulo + " Confira a lista em Mostrar detalhes.")
+            m.setDetailedText(itens or s)
+        else:
+            m.setText(s)
+        ok = m.addButton(acao, QMessageBox.AcceptRole)
         no = m.addButton("Cancelar", QMessageBox.RejectRole)
         m.setDefaultButton(no)
         m.exec()
         return m.clickedButton() == ok
 
+    def buscar(self):
+        registros = [(PAGES[i], n, n, DICAS[n]) for i, grupo in GROUPS.items() for n in grupo]
+        anterior = self.favoritos.copy()
+        dlg = Seletor(self, "Ferramentas e favoritos", registros, favoritos=self.favoritos)
+        aceito = dlg.exec()
+        if anterior != self.favoritos:
+            try:
+                salvar_favoritos(self.arquivo_favoritos, self.favoritos)
+            except OSError:
+                self.status.setText("Favoritos alterados apenas nesta sessão.")
+        if aceito and dlg.escolha:
+            self.start(dlg.escolha)
+        dlg.deleteLater()
+
+    def catalogo(self, name, rows):
+        instalados = {r[1].casefold() for r in rows}
+        registros = []
+        for grupo, apps in CATALOGO.items():
+            for titulo, ident in apps.items():
+                suffix = "  •  Instalado" if ident.casefold() in instalados else ""
+                registros.append((grupo, titulo + suffix, ident, ident))
+        extras=[(grupo,titulo+("  •  Instalado" if ident.casefold() in instalados else ""),ident,ident)
+                for grupo,apps in CATALOGO_EXTRA.items() for titulo,ident in apps.items()]
+        dlg = Seletor(self, "Instalar aplicativos", registros, pacotes=True, mais=extras)
+        if not rows:
+            dlg.setWindowTitle("Instalar aplicativos • inventário indisponível")
+        if dlg.exec():
+            term = dlg.consulta
+            ids = dlg.selecionados()
+            if term:
+                self.dispatch(name, "packages:install", lambda: package_rows("search", term))
+            elif ids:
+                self.revisar_fila(name, "install", ids)
+        dlg.deleteLater()
+
+    def mostrar_etapa(self, indice, total, nome):
+        if not self.busy or self.pending[1] != "fila":
+            return
+        barra = self.progress.findChild(QProgressBar)
+        barra.setRange(0, total)
+        barra.setValue(indice)
+        barra.setFormat("%v de %m concluídos")
+        self.etapa.setText(f"Etapa {indice+1} de {total} • {nome}")
+        self.status.setText(f"Etapa {indice+1} de {total} • {nome[:40]}")
+        if indice + 1 == total:
+            self.parar.setEnabled(False)
+
+    def revisar_fila(self, name, modo, ids):
+        itens = list(dict.fromkeys(ids))
+        if not itens:
+            return
+        verbo = {"install": "Instalar", "upgrade": "Atualizar", "uninstall": "Desinstalar", "verificar": "Verificar sem reparar"}[modo]
+        if not self.confirm(f"{verbo} em sequência ({len(itens)})?\n\n" + "\n".join(itens)):
+            return
+        cancelar = Event()
+        def executar():
+            if modo == "verificar":
+                return verificar_lote(itens, cancelar, self.andamento.emit)
+            if modo == "uninstall":
+                return executar_fila(itens, residuos.desinstalar, cancelar, self.andamento.emit)
+            return package_batch(modo, itens, cancelar, self.andamento.emit)
+        self.dispatch(name, "fila", executar)
+        self.etapa = label("Preparando operações…")
+        self.etapa.setWordWrap(True)
+        self.progress.layout().insertWidget(1, self.etapa)
+        self.parar = button("Parar após a etapa atual", cancelar.set)
+        self.parar.clicked.connect(lambda: self.parar.setEnabled(False))
+        self.parar.clicked.connect(lambda: self.parar.setText("Parada solicitada"))
+        self.parar.setVisible(len(itens) > 1)
+        self.progress.layout().addWidget(self.parar)
+
+    def selecionar_operacoes(self, name, modo, registros):
+        dlg = Seletor(self, name, registros, pacotes=True, remoto=False)
+        if dlg.exec():
+            self.revisar_fila(name, modo, dlg.selecionados())
+        dlg.deleteLater()
+
     def start(self, name):
         cmd = ACTIONS[name]
+        if cmd == "mrt.exe" and not (SYS / cmd).is_file():
+            self.showtext(name, "O MRT não está disponível neste Windows. Consulte a ferramenta Segurança para abrir o Microsoft Defender.")
+            return
         if (
             cmd.endswith((".msc", ".cpl", ".exe"))
             and not cmd.startswith(("!", "$"))
@@ -515,6 +650,93 @@ class Window(QWidget):
             self.progress.show()
             self.progress.raise_()
             return
+        if cmd == "registro":
+            self.dispatch(name, "registro", registro.analisar)
+            return
+        if cmd == "ram":
+            self.dispatch(name, "", manutencao.memoria)
+            return
+        if cmd == "explorer":
+            if self.confirm("Reiniciar o Explorer? Salve o trabalho e interrompa operações de cópia antes de continuar. As janelas do Explorer poderão fechar."):
+                self.dispatch(name, "", manutencao.explorer_reparar)
+            return
+        if cmd == "icones":
+            self.dispatch(name, "", manutencao.atualizar_icones)
+            return
+        if cmd == "wifi":
+            self.dispatch(name, "wifi-list", manutencao.wifi_lista)
+            return
+        if cmd == "programas":
+            self.dispatch(name, "programas", manutencao.programas)
+            return
+        if cmd == "uninstall":
+            self.dispatch(name, "packages:uninstall", lambda: package_rows("list"))
+            return
+        if cmd == "residuos":
+            self.dispatch(name, "residuos", residuos.analisar)
+            return
+        if cmd == "midia":
+            midia(self)
+            return
+        if cmd == "tor":
+            from privacidade import abrir_tor
+            abrir_tor(self)
+            return
+        if cmd == "winfr":
+            recuperar(self)
+            return
+        if cmd == "limpeza_seletiva":
+            self.dispatch(name, "previa_limpeza", limpeza.analisar)
+            return
+        if cmd == "fila":
+            self.selecionar_operacoes(name, "verificar",
+                [("Diagnóstico", n, n, DICAS[n]) for n in VERIFICACOES])
+            return
+        if cmd == "qr":
+            gerar_qr(self)
+            return
+        if cmd == "armazenamento":
+            opcoes = {}
+            for part in psutil.disk_partitions(all=False):
+                try:
+                    u = psutil.disk_usage(part.mountpoint)
+                except OSError:
+                    continue
+                opcoes[f"{part.mountpoint} • {part.fstype} • {u.free/2**30:.1f} GiB livres de {u.total/2**30:.1f} GiB"] = part.mountpoint
+            escolha, ok = QInputDialog.getItem(self, name, "Escolha uma unidade ou uma pasta específica:", [*opcoes, "Selecionar pasta específica…"], 0, False)
+            if not ok:
+                return
+            pasta = opcoes.get(escolha) or QFileDialog.getExistingDirectory(self, "Escolha a pasta a analisar")
+            if not pasta:
+                return
+            limite, ok = QInputDialog.getInt(self, name, "Arquivos grandes a partir de (MiB)", 100, 1, 1000000)
+            if not ok:
+                return
+            escolha = QMessageBox.question(self, name,
+                "Procurar também arquivos duplicados? A leitura pode demorar.",
+                QMessageBox.Yes | QMessageBox.No | QMessageBox.Cancel, QMessageBox.No)
+            if escolha == QMessageBox.Cancel:
+                return
+            cancelar = Event()
+            self.dispatch(name, "pastas", lambda: analisar_pasta(
+                pasta, limite * 1048576, escolha == QMessageBox.Yes, cancelar))
+            self.progress.layout().addWidget(button("Cancelar análise", cancelar.set))
+            return
+        if cmd == "discos":
+            if not ferramentas_ext.localizar("smart"):
+                ferramentas_ext.obter(self, "smart")
+            self.dispatch(name, "discos", smart.diagnostico)
+            return
+        if cmd == "$Start-MpScan -ScanType QuickScan":
+            if self.confirm("Iniciar a verificação rápida do Microsoft Defender?"):
+                self.dispatch(name, "", verificar_defender)
+            return
+        if cmd == "diagnostico_rede":
+            self.dispatch(name, "", diagnosticar_rede)
+            return
+        if cmd == "diagnostico":
+            self.dispatch(name, cmd, diagnosticar_windows)
+            return
         if cmd == "advanced":
             self.dispatch(name, cmd, advanced)
             return
@@ -533,9 +755,8 @@ class Window(QWidget):
                 return
             term = ""
             if cmd in ("install", "search"):
-                term, ok = QInputDialog.getText(self, name, "Nome do programa (ex.: Chrome, VLC, Firefox)")
-                if not ok or not term.strip():
-                    return
+                self.dispatch(name, "catalogo", lambda: package_rows("list"))
+                return
             query = "upgrade" if cmd == "upgrade" else "search"
             self.dispatch(name, "packages:" + ("upgrade" if cmd == "upgrade" else "install"), lambda: package_rows(query, term.strip()))
             return
@@ -565,17 +786,10 @@ class Window(QWidget):
                 return
             cmd = f"!shutdown.exe /s /t {n*60}"
         if cmd in ("chip", "directx"):
-            folder = ROOT / "Ferramentas"
-            files = (
-                ["3DP_Chip.exe"] if cmd == "chip" else ["dxwebsetup.exe", "DXSETUP.exe"]
-            )
-            file = next((folder / x for x in files if (folder / x).is_file()), None)
-            if not file:
-                self.complete(
-                    name,
-                    FileNotFoundError("Coloque em Ferramentas: " + " ou ".join(files)),
-                )
+            file = ferramentas_ext.obter(self, cmd)
+            if file is None:
                 return
+            folder = file.parent
             if not self.confirm(
                 "Executar como administrador? Verifique a procedência e a assinatura digital.\n"
                 + str(file)
@@ -640,8 +854,103 @@ class Window(QWidget):
         self.progress.deleteLater()
         self.progress = None
         self.status.setText("Pronto")
+        if mode in ("wifi-list", "wifi-secret"):
+            if isinstance(r, Exception):
+                self.showtext(name, "Não foi possível consultar os perfis nesta conta.")
+                return
+            self.showtext(name, r)
+            if mode == "wifi-list":
+                perfil, ok = QInputDialog.getText(self, name, "Nome exato do perfil Wi-Fi:")
+                if ok and perfil.strip() and self.confirm("Exibir a senha salva deste perfil nesta tela? Ela não será gravada no histórico."):
+                    self.dispatch(name, "wifi-secret", lambda: manutencao.wifi_perfil(perfil.strip()))
+            return
+        if mode == "registro" and not isinstance(r, Exception):
+            entradas, total, falhas = r
+            if not entradas:
+                self.showtext(name, f"Referências examinadas: {total}\nCategorias: caminhos de aplicativos, inicialização, desinstaladores ausentes.\nFalhas de leitura: {falhas}.\nNenhuma referência comprovadamente inválida encontrada nos critérios selecionados.")
+                return
+            dlg = Seletor(self, f"{name} • {len(entradas)} de {total} referências", [
+                (e.categoria, e.chave.rsplit("\\",1)[-1]+" "+e.nome, str(i), e.chave+" • "+e.valor)
+                for i,e in enumerate(entradas)], pacotes=True, remoto=False)
+            itens = [entradas[int(i)] for i in dlg.selecionados()] if dlg.exec() else []
+            dlg.deleteLater()
+            if itens and self.confirm("Excluir permanentemente as referências selecionadas? Sem backup.\n\n" + "\n".join(e.chave+" "+e.nome for e in itens)):
+                self.dispatch(name, "", lambda: registro.corrigir(itens))
+            return
+        if mode == "residuos" and not isinstance(r, Exception):
+            itens, evidencias = r
+            if not itens:
+                self.showtext(name, f"Registros de desinstalação consultados: {evidencias}. Nenhuma pasta com correspondência segura encontrada. Não é possível determinar a origem de todas as pastas antigas.")
+                return
+            dlg=Seletor(self,name,[("Possível resíduo", n, str(i),str(p)) for i,(n,p) in enumerate(itens)],pacotes=True,remoto=False)
+            escolhidos=[itens[int(i)] for i in dlg.selecionados()] if dlg.exec() else []
+            dlg.deleteLater()
+            if escolhidos and self.confirm("Mover as pastas selecionadas para a Lixeira? Revise se contêm dados que deseja manter.\n\n"+"\n".join(str(p) for _,p in escolhidos)):
+                self.dispatch(name, "", lambda: residuos.remover(escolhidos))
+            return
+        if mode == "discos" and not isinstance(r, Exception):
+            nativos, detalhes_smart = r
+            if not nativos and not detalhes_smart:
+                self.showtext(name, "Nenhum disco identificado.")
+            else:
+                self.mostrar_cartoes(name, detalhes_smart + nativos)
+            return
+        if mode == "programas" and not isinstance(r, Exception):
+            if not r:
+                self.showtext(name, "Nenhum programa registrado encontrado.")
+                return
+            dlg = Seletor(self, name, manutencao.registros_programas(r), remoto=False)
+            dlg.abrir.setText("Abrir desinstalador do Windows")
+            if dlg.exec():
+                self.complete(name, launch("appwiz.cpl"))
+            dlg.deleteLater()
+            return
+        if mode == "catalogo":
+            self.catalogo(name, [] if isinstance(r, Exception) else r)
+            return
+        if mode == "previa_limpeza":
+            if isinstance(r, Exception):
+                self.showtext(name, "Não foi possível consultar o perfil local. Nenhum arquivo foi alterado.")
+                return
+            arquivos, falhas = r
+            dlg = limpeza.Previa(self, arquivos, falhas)
+            itens = dlg.selecionados() if dlg.exec() else []
+            dlg.deleteLater()
+            if itens:
+                total = limpeza.tamanho(sum(a.tamanho for a in itens))
+                if self.confirm(f"Excluir permanentemente {len(itens)} arquivo(s) ({total}) sem passar pela Lixeira?"
+                                + "\n\n" + "\n".join(str(a.caminho) for a in itens), acao="Excluir permanentemente"):
+                    self.dispatch(name, "limpeza_final", lambda: limpeza.limpar(itens))
+            return
+        if mode == "limpeza_final" and isinstance(r, Exception):
+            r = RuntimeError("Limpeza interrompida. Repita a análise para conferir o estado dos arquivos.")
         if isinstance(r, Exception):
             self.complete(name, r)
+            return
+        if mode == "fila":
+            estado, texto = r
+            resumo = texto.split("\n\n", 1)[0]
+            self.complete(name, (estado, resumo), detalhes=texto)
+            if name == "Desinstalar com WinGet" and self.confirm("Analisar os resíduos dos aplicativos desinstalados?"):
+                self.dispatch(name, "residuos", residuos.analisar)
+            return
+        if mode == "pastas":
+            self.showtext(name, r, export=True)
+            return
+        if mode == "diagnostico":
+            estado, texto = r
+            self.complete(name, ("Imagem saudável • revisar SFC" if estado == "Healthy" else "Revisão necessária", texto))
+            if estado == "Repairable" and self.confirm(
+                "Reparar a imagem do Windows com DISM e verificar novamente? Pode usar o Windows Update."
+            ):
+                self.dispatch(name, "diagnostico-pos", reparar_imagem)
+            elif self.confirm("Executar reparo SFC dos arquivos protegidos? O Windows corrige somente o que identificar como necessário."):
+                self.dispatch(name, "", lambda: launch(ACTIONS["Reparar SFC"]))
+            return
+        if mode == "diagnostico-pos":
+            self.complete(name, r)
+            if self.confirm("Executar SFC para reparar arquivos protegidos após o DISM?"):
+                self.dispatch(name, "", lambda: launch(ACTIONS["Reparar SFC"]))
             return
         if mode == "info":
             self.got_hw(r)
@@ -651,25 +960,8 @@ class Window(QWidget):
             if not r:
                 self.showtext(name, "Nenhum pacote selecionável encontrado. Tente outro nome ou confira o WinGet.")
                 return
-            dlg = QDialog(self)
-            dlg.setWindowTitle(name)
-            layout = QVBoxLayout(dlg)
-            layout.addWidget(label("Selecione os programas desejados."))
-            table = QListWidget()
-            for fields in r:
-                item = QListWidgetItem(" • ".join(fields))
-                item.setData(Qt.UserRole, fields[1])
-                item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
-                item.setCheckState(Qt.Unchecked)
-                table.addItem(item)
-            layout.addWidget(table)
-            layout.addWidget(button("Continuar", dlg.accept, style="blue"))
-            layout.addWidget(button("Cancelar", dlg.reject))
-            dlg.resize(760, 450)
-            if dlg.exec():
-                ids = [table.item(i).data(Qt.UserRole) for i in range(table.count()) if table.item(i).checkState() == Qt.Checked]
-                if ids and self.confirm("Executar a operação nos " + str(len(ids)) + " programas selecionados?"):
-                    self.dispatch(name, "", lambda: package_batch(mode.split(":")[1], ids))
+            registros = [("WinGet", " • ".join(f), f[1], " • ".join(f)) for f in r]
+            self.selecionar_operacoes(name, mode.split(":")[1], registros)
             return
         if mode == "power":
             items = plans(r)
@@ -679,7 +971,7 @@ class Window(QWidget):
             options = [n + (" • ativo" if a else "") for g, n, a in items]
             current = next((i for i, x in enumerate(items) if x[2]), 0)
             dlg = QDialog(self)
-            dlg.setWindowTitle(name)
+            dlg.setWindowTitle(tr(name))
             layout = QVBoxLayout(dlg)
             combo = QComboBox()
             combo.addItems(options)
@@ -755,12 +1047,51 @@ class Window(QWidget):
             return
         self.complete(name, r)
 
-    def details(self, r):
-        self.showtext(
-            "Hardware", "\\n\\n".join(f"{k}   •   {v}" for k, v in r.items()), True
-        )
+    def mostrar_cartoes(self,nome,cartoes):
+        dlg=QDialog(self)
+        dlg.setWindowTitle(tr(nome))
+        layout=QVBoxLayout(dlg)
+        scroll=QScrollArea()
+        scroll.setWidgetResizable(True)
+        content=QWidget()
+        cards=QVBoxLayout(content)
+        texto=[]
+        for titulo, campos in cartoes:
+            card=box(cards)
+            h=label(titulo,"heading")
+            h.setWordWrap(True)
+            card.addWidget(h)
+            texto.append(titulo)
+            for k,v in campos.items():
+                linha=QHBoxLayout()
+                a=label(k,"sub"); a.setWordWrap(True)
+                b=label(str(v)); b.setWordWrap(True); b.setTextInteractionFlags(Qt.TextSelectableByMouse)
+                linha.addWidget(a,1); linha.addWidget(b,2)
+                card.addLayout(linha)
+                texto.append(f"{k}: {v}")
+        cards.addStretch()
+        scroll.setWidget(content)
+        layout.addWidget(scroll)
+        rodape=QHBoxLayout()
+        rodape.addWidget(button("Copiar",lambda: QApplication.clipboard().setText("\n".join(texto))))
+        def salvar():
+            p,_=QFileDialog.getSaveFileName(dlg,"Salvar relatório",nome+".txt","Texto (*.txt)")
+            if p:
+                try: Path(p).write_text("\n".join(texto),encoding="utf-8-sig")
+                except OSError as e: QMessageBox.warning(dlg,"Erro",str(e))
+        rodape.addWidget(button("Exportar TXT",salvar))
+        rodape.addStretch()
+        rodape.addWidget(button("Fechar",dlg.accept,style="blue"))
+        layout.addLayout(rodape)
+        dlg.resize(min(760,self.width()-40),min(570,self.height()-40))
+        dlg.exec()
+        dlg.deleteLater()
 
-    def complete(self, name, result):
+    def details(self, r):
+        titulos={"CPU":"Processador","GPU":"Placa de vídeo","RAM":"Memória RAM","Windows":"Sistema operacional"}
+        self.mostrar_cartoes("Hardware",[(titulos.get(k,k),{"Informações":str(v).replace(" | "," • ").replace("\\n","\n")}) for k,v in r.items()])
+
+    def complete(self, name, result, detalhes=None):
         state, msg = ("Erro", str(result)) if isinstance(result, Exception) else result
         row = [time.strftime("%d/%m/%Y %H:%M:%S"), name, state, msg[:4000] or state]
         self.row(row)
@@ -774,17 +1105,26 @@ class Window(QWidget):
                 name + " • " + state + " • Histórico apenas nesta sessão"
             )
         if state not in ("Solicitado", "Iniciado"):
-            self.showtext(name, msg or "O comando terminou sem saída de texto.")
+            self.showtext(name, detalhes or msg or "O comando terminou sem saída de texto.")
 
 
 if __name__ == "__main__":
     admin()
     app = QApplication(sys.argv)
+    # Impede instalação/atualização concorrente e duas instâncias ativas.
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
+    kernel.CreateMutexW.restype = ctypes.c_void_p
+    ctypes.set_last_error(0)
+    app_mutex = kernel.CreateMutexW(None, False, APP_MUTEX)
+    if not app_mutex or ctypes.get_last_error() == 183:
+        QMessageBox.information(None, "WinOptimus", "O WinOptimus já está aberto ou não pôde iniciar.")
+        sys.exit(1)
     app.setStyle("Fusion")
     app.setStyleSheet(STYLE)
-    tr = QTranslator()
-    if tr.load("qtbase_pt_BR", QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
-        app.installTranslator(tr)
+    qt_translator = QTranslator()
+    if qt_translator.load(QLocale.system(), "qtbase", "_", QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
+        app.installTranslator(qt_translator)
     win = Window()
     screen = app.primaryScreen().availableGeometry()
     win.resize(min(1280, screen.width() - 20), min(720, screen.height() - 50))

@@ -1,1 +1,6 @@
-Coloque aqui 3DP_Chip.exe e dxwebsetup.exe ou DXSETUP.exe com seus arquivos originais. Use somente fontes confiáveis.
+Ferramentas opcionais — sem executáveis redistribuídos.
+O WinOptimus procura na pasta Ferramentas, locais conhecidos e PATH.
+Caso necessário, use Localizar executável ou Download oficial.
+FFmpeg: extraia ffmpeg.exe e ffprobe.exe (preferencialmente juntos).
+3DP Chip e DirectX: use somente os instaladores oficiais.
+Não é necessário instalar novamente ferramentas já disponíveis.

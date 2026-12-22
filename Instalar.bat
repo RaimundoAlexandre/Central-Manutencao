@@ -1,0 +1,36 @@
+@echo off
+setlocal DisableDelayedExpansion
+pushd "%~dp0" || exit /b 1
+echo [1/5] Preparando Python...
+set "PY=py -3"
+py -3 -V >nul 2>&1 || set "PY=python"
+%PY% -c "import sys;assert sys.version_info>=(3,10) and sys.maxsize>2**32" || goto erro
+if not defined ISCC (echo Inno Setup nao encontrado. Use Gerar-instalador.vbs. & goto erro)
+if not exist "%ISCC%" (echo Compilador Inno Setup nao encontrado. & goto erro)
+if exist dist\WinOptimus\Dados (echo Preserve seus dados. Mova a pasta dist\WinOptimus antes de compilar. & goto erro)
+if not exist .buildenv\Scripts\python.exe (
+  %PY% -m venv .buildenv || goto erro
+)
+set "P=.buildenv\Scripts\python.exe"
+echo [2/5] Preparando dependencias...
+"%P%" -m pip install -r requirements.txt || goto erro
+echo [3/5] Gerando WinOptimus...
+"%P%" -c "from versao import VERSION; print(VERSION)" > .buildenv\winoptimus-version.txt || goto erro
+set /p APPVER=<.buildenv\winoptimus-version.txt
+if not defined APPVER goto erro
+"%P%" -m PyInstaller --noconfirm --clean --onedir --windowed --name WinOptimus --uac-admin --icon central.ico --add-data "central.ico;." --add-data "icones;icones" central.py || goto erro
+echo [4/5] Incluindo ferramentas...
+if not exist dist\WinOptimus\Ferramentas mkdir dist\WinOptimus\Ferramentas
+copy /Y "Ferramentas\Leia.txt" "dist\WinOptimus\Ferramentas\Leia.txt" >nul || goto erro
+copy /Y "Ferramentas\Licencas\LICENCAS_TERCEIROS.txt" "dist\WinOptimus\Ferramentas\LICENCAS_TERCEIROS.txt" >nul || goto erro
+"%P%" licencas_build.py "dist\WinOptimus\Licencas" || goto erro
+echo [5/5] Gerando instalador independente...
+"%ISCC%" "/DAppVersion=%APPVER%" WinOptimus.iss || goto erro
+"%P%" -c "import hashlib,pathlib; p=pathlib.Path('release/WinOptimus-Setup.exe'); h=hashlib.file_digest(p.open('rb'),'sha256').hexdigest() if hasattr(hashlib,'file_digest') else hashlib.sha256(p.read_bytes()).hexdigest(); pathlib.Path(str(p)+'.sha256').write_text(h+'  '+p.name+'\n', encoding='ascii')" || goto erro
+echo [OK] Instalador e SHA-256 gerados em release.
+popd
+exit /b 0
+:erro
+echo [ERRO] Confira o log de geracao.
+popd
+exit /b 1

@@ -1,15 +1,57 @@
-CENTRAL DE MANUTENÇÃO   |   Raimundo Alexandre
-https://github.com/RaimundoAlexandre
+WINOPTIMUS 1.3.1 — ETAPA 1
+Criador: Raimundo Alexandre Galdino | Código próprio: MIT
 
-Extraia em uma pasta própria e confiável. Para compilar no Windows use Python 3.12 x64 com pip e internet, execute Compilar.bat como usuário comum. Não é preciso ativar ambiente virtual. O script cria .buildenv, executa testes sem manutenção e recria dist/Central. Antes de recompilar, copie seus Dados e Ferramentas para fora de dist, pois o PyInstaller substitui a pasta de saída.
+PARA VOCÊ, DESENVOLVEDOR:
+1. Extraia TODO este ZIP em uma pasta.
+2. Tenha Python 3.12 x64 e Inno Setup 6.3 ou superior instalados.
+   Inno Setup: https://jrsoftware.org/isdl.php (somente uma vez).
+3. Dê dois cliques em Gerar-instalador.vbs. O CMD fica oculto;
+   uma janela mostra a etapa de geração. Se falhar, ela oferece o log.
+4. O instalador será criado em release\WinOptimus-Setup.exe.
+   Ao final, a janela oferece instalar agora.
+   O arquivo WinOptimus-Setup.exe.sha256 também é gerado em release.
+   Instalar.bat é interno; não é necessário abri-lo diretamente.
 
-Copie dist/Central inteira para o destino. Abra Central.exe e autorize o UAC. O programa exige privilégios administrativos. Se usar credenciais de outra conta, os ajustes pessoais serão daquela conta. Use somente cópias confiáveis e protegidas contra alterações. Não remova o pendrive durante a execução.
-Em Ferramentas use os nomes indicados em Leia.txt. Instaladores locais também recebem privilégios elevados. Confira origem e assinatura antes de abrir. Componentes externos não são distribuídos.
+PARA QUEM VAI USAR O APLICATIVO:
+Distribua somente WinOptimus-Setup.exe. O instalador tem interface gráfica,
+funciona offline e não exige Python nem cópia manual de ferramentas.
+O destino padrão é Documentos\WinOptimus do usuário, com escolha de
+outra pasta, atalho na área de trabalho e desinstalador.
+Ao abrir o app pela primeira vez, autorize a elevação administrativa.
 
-Uso
-• Clique duas vezes nas linhas do histórico para consultar detalhes. Solicitado indica envio ao Windows. Executado indica retorno zero. Confira o resultado apresentado para saber se houve reparo. Logs em Dados podem conter informações do computador. Não compartilhe essa pasta sem revisar.
-• A limpeza de temporários abre Armazenamento. Escolha Arquivos temporários e confira as categorias. Ajustes de jogos, DNS e otimização de unidades utilizam as janelas do Windows. Os ajustes avançados ficam dentro de Planos de energia. Propriedades avançadas de rede oferece edição direta dos valores informados pelo driver. A alteração pode reiniciar o adaptador. As opções variam com a edição, o equipamento e o driver.
-• A cópia de ajustes da rede em Dados é uma referência para reversão manual. Para reverter uma alteração reaplique o valor registrado em Dados\\Rede. Como alternativa, em Dispositivos, abra Adaptadores de rede, selecione o desejado, Propriedades e Avançado. Reaplique os valores salvos. Alterar a rede pode desconectar a sessão. Não faça isso remotamente.
-• O painel indica taxa agregada de rede em Mbps, uso do volume do sistema e ocupação do motor de GPU mais ativo quando disponível. A temperatura ACPI é de uma zona térmica do sistema. N/D significa indisponível. Hardware permite copiar ou exportar o inventário.
-• Recursos locais funcionam offline. Atualizações, reparos com fonte online, GitHub e testes externos podem exigir rede. O relatório energético pode levar cerca de um minuto.
-• O teste automatizado simula encaminhamento dos botões sem executar operações administrativas. Verifique em Windows 10/11 x64 o UAC, telemetria, atalhos, respostas e comportamento em outra unidade antes de usar em produção. Comece com Hardware e Gerenciador de tarefas. Cancele uma confirmação e confira se nenhuma ação foi executada.
+ATUALIZAÇÕES:
+No aplicativo, entre em Sobre > Verificar atualizações.
+O programa consulta releases estáveis do repositório oficial,
+compara versões e, com sua confirmação, baixa o instalador, confere o
+SHA-256, fecha a interface, aplica e reabre o WinOptimus.
+Se a v1.3.1 ainda não estiver publicada, a mensagem informa que não há
+release estável; após publicá-la, a consulta informa que já está atualizado.
+
+PUBLICAÇÃO NO GITHUB (depois de gerar e validar o instalador):
+https://github.com/RaimundoAlexandre/Central-Manutencao/releases/new
+Tag: v1.3.1 (use v1.3.2 quando as melhorias visuais forem autorizadas).
+Anexe os dois arquivos de release: WinOptimus-Setup.exe e
+WinOptimus-Setup.exe.sha256. Não renomeie esses arquivos.
+Publique como release estável, não como rascunho ou pré-release.
+O SHA-256 publicado no GitHub ou o arquivo auxiliar é exigido pelo app.
+O hash detecta corrupção; não substitui assinatura digital de código.
+O Windows poderá mostrar SmartScreen por se tratar de software sem assinatura.
+
+SEGURANÇA E PRESERVAÇÃO:
+Dados, favoritos, configurações, ferramentas já presentes e atalhos não
+são removidos pela atualização. O instalador preserva o executável e
+_internal anteriores em .winoptimus-rollback antes de substituir.
+Em falha normal de instalação tenta restaurar esses componentes; se a
+energia for interrompida ou a restauração falhar, preserve essa pasta de
+recuperação e não apague Dados. A geração não envolve compilação remota.
+
+FERRAMENTAS:
+Os executáveis opcionais não acompanham o instalador público.
+O WinOptimus reconhece ferramentas existentes na pasta Ferramentas,
+no PATH e em locais conhecidos. Caso não encontre, oferece localizar
+o executável ou abrir a página oficial. Não baixa automaticamente.
+Tor Browser e Windows File Recovery continuam opcionais.
+Consulte Ferramentas/Licencas/LICENCAS_TERCEIROS.txt antes de publicar.
+
+ETAPA 2: melhorias visuais NÃO implementadas nesta versão.
+A publicação da v1.3.2 depende da aprovação da v1.3.1.

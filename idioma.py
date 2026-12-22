@@ -1,0 +1,150 @@
+"""Interface principal em português, inglês, espanhol, francês e alemão.
+As saídas nativas conservam o idioma do Windows; alguns detalhes técnicos em PT-BR.
+"""
+from PySide6.QtCore import QLocale
+from sistema import DATA
+
+IDIOMAS={"auto":"Automático / Automatic","pt":"Português","en":"English","es":"Español","fr":"Français","de":"Deutsch"}
+try:
+    ESCOLHA=(DATA/"idioma.txt").read_text(encoding="utf8").strip()
+except OSError:
+    ESCOLHA="auto"
+if ESCOLHA not in IDIOMAS: ESCOLHA="auto"
+IDIOMA=QLocale.system().name().split("_")[0] if ESCOLHA=="auto" else ESCOLHA
+if IDIOMA not in IDIOMAS or IDIOMA=="auto": IDIOMA="pt"
+T={}
+for linha in """Início|Home|Inicio|Accueil|Start
+Diagnóstico|Diagnostics|Diagnóstico|Diagnostic|Diagnose
+Limpeza|Cleanup|Limpieza|Nettoyage|Bereinigung
+Otimização|Optimization|Optimización|Optimisation|Optimierung
+Rede|Network|Red|Réseau|Netzwerk
+Programas|Apps|Programas|Applications|Programme
+Ferramentas|Tools|Herramientas|Outils|Werkzeuge
+Histórico|History|Historial|Historique|Verlauf
+Configurações|Settings|Configuración|Paramètres|Einstellungen
+Sobre|About|Acerca de|À propos|Über
+Painel de controle|Dashboard|Panel de control|Tableau de bord|Übersicht
+Buscar e favoritos|Search and favorites|Buscar y favoritos|Recherche et favoris|Suche und Favoriten
+Hardware e monitoramento|Hardware and monitoring|Hardware y monitoreo|Matériel et suivi|Hardware und Überwachung
+Acesso rápido e otimização|Quick access|Acceso rápido|Accès rapide|Schnellzugriff
+Pronto|Ready|Listo|Prêt|Bereit
+Aguardando|Waiting|Esperando|En attente|Warten
+Memória RAM|RAM memory|Memoria RAM|Mémoire RAM|Arbeitsspeicher
+Armazenamento|Storage|Almacenamiento|Stockage|Speicher
+Hardware|Hardware|Hardware|Matériel|Hardware
+Verificar SFC|Check system files|Verificar archivos|Vérifier les fichiers|Systemdateien prüfen
+Reparar SFC|Repair system files|Reparar archivos|Réparer les fichiers|Systemdateien reparieren
+Verificar DISM|Check Windows image|Verificar imagen|Vérifier l’image|Windows-Abbild prüfen
+Reparar DISM|Repair Windows image|Reparar imagen|Réparer l’image|Windows-Abbild reparieren
+Verificar disco|Check disk|Verificar disco|Vérifier le disque|Datenträger prüfen
+Confiabilidade|Reliability|Confiabilidad|Fiabilité|Zuverlässigkeit
+Eventos|Events|Eventos|Événements|Ereignisse
+Informações do sistema|System information|Información del sistema|Informations système|Systeminformationen
+DirectX • diagnóstico|DirectX diagnostics|Diagnóstico DirectX|Diagnostic DirectX|DirectX-Diagnose
+Ativação|Activation|Activación|Activation|Aktivierung
+Segurança|Security|Seguridad|Sécurité|Sicherheit
+Verificação rápida|Quick scan|Análisis rápido|Analyse rapide|Schnellscan
+Ponto de restauração|Restore point|Punto de restauración|Point de restauration|Wiederherstellungspunkt
+Versão do Windows|Windows version|Versión de Windows|Version de Windows|Windows-Version
+Saúde dos discos|Disk health|Salud de discos|Santé des disques|Datenträgerzustand
+Remover malware|Remove malware|Eliminar malware|Supprimer les malwares|Malware entfernen
+Arquivos temporários|Temporary files|Archivos temporales|Fichiers temporaires|Temporäre Dateien
+Pasta temporária|Temp folder|Carpeta temporal|Dossier temporaire|Temp-Ordner
+Temporários Windows|Windows temp files|Temporales de Windows|Temporaires Windows|Windows-Temp
+Limpeza de disco|Disk cleanup|Limpieza de disco|Nettoyage du disque|Datenträgerbereinigung
+Esvaziar lixeira|Empty recycle bin|Vaciar papelera|Vider la corbeille|Papierkorb leeren
+Cache da Store|Store cache|Caché de Store|Cache du Store|Store-Cache
+Pasta Prefetch|Prefetch folder|Carpeta Prefetch|Dossier Prefetch|Prefetch-Ordner
+Analisar armazenamento|Analyze storage|Analizar almacenamiento|Analyser le stockage|Speicher analysieren
+Limpeza seletiva|Selective cleanup|Limpieza selectiva|Nettoyage sélectif|Selektive Bereinigung
+Corrigir referências do registro|Fix registry references|Corregir registro|Corriger le registre|Registry-Einträge korrigieren
+Otimizar discos|Optimize disks|Optimizar discos|Optimiser les disques|Datenträger optimieren
+Inicialização|Startup apps|Inicio automático|Démarrage|Autostart
+Planos de energia|Power plans|Planes de energía|Modes d’alimentation|Energiesparpläne
+Tela e suspensão|Screen and sleep|Pantalla y suspensión|Écran et veille|Bildschirm und Standby
+Diagnóstico energético|Power diagnostics|Diagnóstico energético|Diagnostic énergie|Energiediagnose
+Modo de Jogo|Game mode|Modo de juego|Mode Jeu|Spielmodus
+Gráficos e HAGS|Graphics settings|Configuración gráfica|Paramètres graphiques|Grafikeinstellungen
+Hibernação|Hibernation|Hibernación|Hibernation|Ruhezustand
+Verificar e Reparar Windows|Check and repair Windows|Verificar y reparar Windows|Vérifier et réparer Windows|Windows prüfen und reparieren
+Manutenção personalizada|Custom maintenance|Mantenimiento personalizado|Maintenance personnalisée|Eigene Wartung
+Otimizar memória RAM|Optimize RAM|Optimizar RAM|Optimiser la RAM|RAM optimieren
+Reparar barra de tarefas|Repair taskbar|Reparar barra de tareas|Réparer la barre des tâches|Taskleiste reparieren
+Atualizar ícones|Refresh icons|Actualizar iconos|Actualiser les icônes|Symbole aktualisieren
+Estatísticas|Statistics|Estadísticas|Statistiques|Statistiken
+Limpar cache DNS|Clear DNS cache|Limpiar caché DNS|Vider le cache DNS|DNS-Cache leeren
+Rastrear rota|Trace route|Rastrear ruta|Tracer la route|Route verfolgen
+Conexões ativas|Active connections|Conexiones activas|Connexions actives|Aktive Verbindungen
+Propriedades avançadas|Advanced properties|Propiedades avanzadas|Propriétés avancées|Erweiterte Eigenschaften
+Adaptadores de rede|Network adapters|Adaptadores de red|Cartes réseau|Netzwerkadapter
+Informações de rede|Network information|Información de red|Informations réseau|Netzwerkinformationen
+Diagnosticar rede|Network diagnostics|Diagnosticar red|Diagnostic réseau|Netzwerkdiagnose
+Consultar senhas Wi-Fi|Saved Wi-Fi passwords|Contraseñas Wi-Fi|Mots de passe Wi-Fi|WLAN-Passwörter
+Desinstalar programas|Uninstall apps|Desinstalar programas|Désinstaller|Programme deinstallieren
+Programas instalados|Installed apps|Programas instalados|Applications installées|Installierte Programme
+Instalar com WinGet|Install with WinGet|Instalar con WinGet|Installer avec WinGet|Mit WinGet installieren
+Atualizar com WinGet|Update with WinGet|Actualizar con WinGet|Mettre à jour avec WinGet|Mit WinGet aktualisieren
+Detalhes dos aplicativos|App details|Detalles de programas|Détails des applications|Programmdetails
+Desinstalar com WinGet|Uninstall with WinGet|Desinstalar con WinGet|Désinstaller avec WinGet|Mit WinGet deinstallieren
+Revisar resíduos de aplicativos|Review app leftovers|Revisar residuos|Vérifier les résidus|Programmreste prüfen
+Gerenciador de tarefas|Task manager|Administrador de tareas|Gestionnaire des tâches|Task-Manager
+Dispositivos|Devices|Dispositivos|Périphériques|Geräte
+Gerenciar discos|Disk management|Administrar discos|Gestion des disques|Datenträgerverwaltung
+Recursos|Resource monitor|Monitor de recursos|Moniteur de ressources|Ressourcenmonitor
+Serviços|Services|Servicios|Services|Dienste
+Agendador|Task scheduler|Programador de tareas|Planificateur|Aufgabenplanung
+Recursos opcionais|Optional features|Características opcionales|Fonctionnalités facultatives|Optionale Features
+Agendar desligamento|Schedule shutdown|Programar apagado|Planifier l’arrêt|Herunterfahren planen
+Cancelar desligamento|Cancel shutdown|Cancelar apagado|Annuler l’arrêt|Herunterfahren abbrechen
+Instalador DirectX|DirectX installer|Instalador DirectX|Installation DirectX|DirectX-Installation
+Painel de Controle|Control panel|Panel de control|Panneau de configuration|Systemsteuerung
+Propriedades do sistema|System properties|Propiedades del sistema|Propriétés système|Systemeigenschaften
+Som|Sound|Sonido|Son|Sound
+Políticas de grupo|Group policy|Directivas de grupo|Stratégie de groupe|Gruppenrichtlinien
+Gerar QR Code|Create QR code|Generar código QR|Créer un code QR|QR-Code erstellen
+Vídeos e áudios|Video and audio|Vídeos y audio|Vidéo et audio|Video und Audio
+Navegação privada com Tor|Tor Browser|Navegación Tor|Navigation Tor|Tor-Browser
+Recuperar arquivos apagados|Recover deleted files|Recuperar archivos|Récupérer les fichiers|Gelöschte Dateien wiederherstellen
+Pasta do aplicativo|App folder|Carpeta de programa|Dossier de l’application|Programmordner
+Ferramentas locais|Local tools|Herramientas locales|Outils locaux|Lokale Werkzeuge
+Dados e histórico|Data and history|Datos e historial|Données et historique|Daten und Verlauf
+Copiar|Copy|Copiar|Copier|Kopieren
+Fechar|Close|Cerrar|Fermer|Schließen
+Cancelar|Cancel|Cancelar|Annuler|Abbrechen
+Continuar|Continue|Continuar|Continuer|Fortfahren
+Exportar TXT|Export TXT|Exportar TXT|Exporter TXT|TXT exportieren
+Idioma|Language|Idioma|Langue|Sprache
+Salvar idioma|Save language|Guardar idioma|Enregistrer la langue|Sprache speichern
+Confirmar operação|Confirm operation|Confirmar operación|Confirmer l’opération|Vorgang bestätigen
+Ver mais|Show more|Ver más|Voir plus|Mehr anzeigen
+Limpar seleção|Clear selection|Limpiar selección|Effacer la sélection|Auswahl löschen
+Pesquisar no WinGet|Search WinGet|Buscar en WinGet|Rechercher dans WinGet|WinGet durchsuchen
+Todas as categorias|All categories|Todas las categorías|Toutes les catégories|Alle Kategorien
+Somente favoritas|Favorites only|Solo favoritos|Favoris uniquement|Nur Favoriten
+Abrir ferramenta|Open tool|Abrir herramienta|Ouvrir l’outil|Werkzeug öffnen
+Verificar atualizações|Check for updates|Buscar actualizaciones|Rechercher des mises à jour|Nach Updates suchen
+Atualizações do WinOptimus|WinOptimus updates|Actualizaciones de WinOptimus|Mises à jour WinOptimus|WinOptimus-Updates
+Versão instalada|Installed version|Versión instalada|Version installée|Installierte Version
+Atualizar agora|Update now|Actualizar ahora|Mettre à jour|Jetzt aktualisieren
+Você já possui a versão mais recente.|You already have the latest version.|Ya tiene la versión más reciente.|Vous avez déjà la dernière version.|Sie haben bereits die neueste Version.
+Nova versão disponível|New version available|Nueva versión disponible|Nouvelle version disponible|Neue Version verfügbar
+Consultando GitHub…|Checking GitHub…|Consultando GitHub…|Consultation de GitHub…|GitHub wird abgefragt…
+Baixando atualização…|Downloading update…|Descargando actualización…|Téléchargement…|Update wird heruntergeladen…
+Cancelando download…|Cancelling download…|Cancelando descarga…|Annulation…|Download wird abgebrochen…
+Aguarde…|Please wait…|Espere…|Veuillez patienter…|Bitte warten…
+Aguarde a operação atual terminar.|Wait for the current operation to finish.|Espere a que termine la operación.|Attendez la fin de l’opération.|Warten Sie, bis der Vorgang abgeschlossen ist.
+O WinOptimus será fechado e reaberto automaticamente após a instalação. Continuar?|WinOptimus will close and reopen automatically after installation. Continue?|WinOptimus se cerrará y abrirá automáticamente. ¿Continuar?|WinOptimus sera fermé et rouvert automatiquement. Continuer ?|WinOptimus wird automatisch geschlossen und neu gestartet. Fortfahren?
+""".splitlines():
+    p,*v=linha.split("|"); T[p]=dict(zip(("en","es","fr","de"),v))
+
+
+def tr(s):
+    if IDIOMA=="pt": return s
+    prefixo=s[:len(s)-len(s.lstrip())]
+    return prefixo+T.get(s.strip(),{}).get(IDIOMA,s.strip())
+
+
+def salvar(codigo):
+    if codigo not in IDIOMAS: return
+    DATA.mkdir(exist_ok=True)
+    (DATA/"idioma.txt").write_text(codigo,encoding="utf8")

@@ -263,7 +263,20 @@ for key in ("Adaptadores", "DNS e conexões", "Configuração IP", "Endereços M
     GROUPS[4].pop(key)
 GROUPS[4]["Adaptadores de rede"] = "ncpa.cpl"
 GROUPS[4]["Informações de rede"] = "backup"
+GROUPS[1].update({"Saúde dos discos": "discos", "Remover malware": "mrt.exe"})
+GROUPS[2]["Analisar armazenamento"] = "armazenamento"
+GROUPS[3]["Verificar e Reparar Windows"] = "diagnostico"
+GROUPS[4]["Diagnosticar rede"] = "diagnostico_rede"
+GROUPS[6]["Gerar QR Code"] = "qr"
+GROUPS[3]["Manutenção personalizada"] = "fila"
+GROUPS[2]["Limpeza seletiva"] = "limpeza_seletiva"
+GROUPS[2]["Corrigir referências do registro"] = "registro"
+GROUPS[3].update({"Otimizar memória RAM": "ram", "Reparar barra de tarefas": "explorer", "Atualizar ícones": "icones"})
+GROUPS[4]["Consultar senhas Wi-Fi"] = "wifi"
+GROUPS[5].update({"Detalhes dos aplicativos": "programas", "Desinstalar com WinGet": "uninstall", "Revisar resíduos de aplicativos": "residuos"})
+GROUPS[6].update({"Vídeos e áudios": "midia", "Navegação privada com Tor": "tor", "Recuperar arquivos apagados": "winfr"})
 ACTIONS = {k: v for g in GROUPS.values() for k, v in g.items()}
+GROUPS[5].pop("Buscar pacote")
 DATA = ROOT / "Dados"
 
 
@@ -362,7 +375,9 @@ def package(mode, term):
     args = [exe, mode]
     if mode == "search" and term:
         args += ["--query", term]
-    if mode in ("install", "upgrade") and term:
+    if mode == "search" and not term:
+        args += ["--query", ""]
+    if mode in ("install", "upgrade", "uninstall") and term:
         args += ["--id", term, "--exact", "--interactive"]
     args += ["--source", "winget"]
     return "Executado", run(args + ["--disable-interactivity"], True)
@@ -424,7 +439,7 @@ def change_net(item, new):
 def package_rows(mode, term=""):
     # WinGet emits fixed-width columns; locate columns by header positions.
     output = package(mode, term)[1]
-    lines = output.splitlines()
+    lines = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", output).splitlines()
     for i, line in enumerate(lines):
         if re.fullmatch(r"\s*-{5,}\s*", line) and i:
             header = lines[i-1]
@@ -432,7 +447,11 @@ def package_rows(mode, term=""):
             if len(cols) < 3:
                 continue
             rows = []
+            inicio, fim = cols[1].start(), cols[2].start()
             for row in lines[i+1:]:
+                # Uma linha desalinhada pode transformar parte do ID em outro pacote.
+                if len(row) <= fim or not row[inicio-1].isspace() or not row[fim-1].isspace():
+                    continue
                 fields = [row[m.start():cols[j+1].start() if j+1<len(cols) else None].strip() for j,m in enumerate(cols)]
                 if len(fields)>2 and fields[0] and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*", fields[1]) and fields[2] and "…" not in fields[1]:
                     rows.append(fields)
@@ -440,11 +459,172 @@ def package_rows(mode, term=""):
     return []
 
 
-def package_batch(mode, ids):
-    results = []
-    for ident in ids:
+def executar_fila(itens, executar, cancelar=None, progresso=None):
+    linhas, detalhes = [], []
+    falhas = 0
+    total = len(itens)
+    if not total:
+        raise ValueError("Selecione ao menos uma operação.")
+    for i, item in enumerate(itens):
+        if cancelar is not None and cancelar.is_set():
+            linhas.extend(f"{nome} • Pendente (cancelado)" for nome in itens[i:])
+            estado = "Interrompido"
+            break
+        if progresso:
+            progresso(i, total, item)
         try:
-            results.append(ident + ": " + package(mode, ident)[1])
-        except Exception as exc:
-            results.append(ident + ": ERRO: " + str(exc))
-    return ("Falha parcial" if any(": ERRO:" in x for x in results) else "Executado", "\n\n".join(results))
+            status, saida = executar(item)
+        except Exception as erro:
+            falhas += 1
+            status, saida = "Falha", str(erro)
+        linhas.append(f"{item} • {status}")
+        if saida:
+            detalhes.append(f"{item}\n{saida}")
+    else:
+        estado = "Erro" if falhas == total else "Falha parcial" if falhas else "Executado"
+    return estado, "\n".join(linhas) + "\n\n" + "\n\n".join(detalhes)
+
+
+def package_batch(mode, ids, cancelar=None, progresso=None):
+    if mode not in ("install", "upgrade", "uninstall"):
+        raise ValueError("Operação inválida.")
+    if any(not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*", x) for x in ids):
+        raise ValueError("Identificador de pacote inválido.")
+    return executar_fila(list(dict.fromkeys(ids)), lambda x: package(mode, x), cancelar, progresso)
+
+
+VERIFICACOES = ("Diagnosticar rede", "Saúde dos discos", "Verificar DISM",
+                "Verificar SFC", "Verificar disco")
+
+
+def verificar_lote(itens, cancelar, progresso):
+    if any(x not in VERIFICACOES for x in itens):
+        raise ValueError("Somente verificações sem reparo são permitidas.")
+    def verificar(nome):
+        if nome == "Diagnosticar rede":
+            return diagnosticar_rede()
+        if nome == "Saúde dos discos":
+            return saude_discos()
+        return launch(ACTIONS[nome])
+    return executar_fila(itens, verificar, cancelar, progresso)
+
+
+def dados_discos():
+    return read_json("""
+    $ErrorActionPreference='SilentlyContinue'
+    $itens=@(foreach($d in Get-PhysicalDisk){
+      $r=$null
+      try {$r=$d | Get-StorageReliabilityCounter -ErrorAction Stop} catch {}
+      [pscustomobject]@{
+        FriendlyName=$d.FriendlyName; MediaType=[int]$d.MediaType; BusType=$d.BusType.ToString()
+        HealthStatus=[int]$d.HealthStatus; OperationalStatus=($d.OperationalStatus -join ', ')
+        Size=$d.Size; SerialNumber=$d.SerialNumber
+        Temperature=$r.Temperature; TemperatureMax=$r.TemperatureMax; Wear=$r.Wear
+        PowerOnHours=$r.PowerOnHours; ReadErrorsTotal=$r.ReadErrorsTotal
+        ReadErrorsUncorrected=$r.ReadErrorsUncorrected; WriteErrorsTotal=$r.WriteErrorsTotal
+        WriteErrorsUncorrected=$r.WriteErrorsUncorrected; StartStopCycleCount=$r.StartStopCycleCount
+      }
+    })
+    ConvertTo-Json -InputObject $itens -Compress
+    """)
+
+
+def disk_cards(discos):
+    estados = {0: "Saudável", 1: "Atenção", 2: "Com falha", 5: "Desconhecido"}
+    tipos = {3: "HD", 4: "SSD", 5: "Memória persistente"}
+    campos = {"Temperature": ("Temperatura", " °C"), "TemperatureMax": ("Temperatura máxima", " °C"),
+              "Wear": ("Desgaste informado", "%"), "PowerOnHours": ("Horas de uso", " h"),
+              "ReadErrorsTotal": ("Erros de leitura", ""), "ReadErrorsUncorrected": ("Erros de leitura não corrigidos", ""),
+              "WriteErrorsTotal": ("Erros de escrita", ""), "WriteErrorsUncorrected": ("Erros de escrita não corrigidos", ""),
+              "StartStopCycleCount": ("Ciclos de partida/parada", "")}
+    cards = []
+    for d in discos:
+        tipo = tipos.get(d.get("MediaType"), "Não informado")
+        bus = d.get("BusType") or ""
+        status = estados.get(d.get("HealthStatus"), "Não informado")
+        info = {"Saúde informada pelo Windows": status, "Tipo": f"{tipo} {bus}".strip(),
+                "Capacidade": f"{(d.get('Size') or 0)/2**30:.1f} GiB"}
+        for key,(nome,unidade) in campos.items():
+            v = d.get(key)
+            info[nome] = f"{v}{unidade}" if v is not None and not (key.startswith("Temperature") and v == 0) else "Não informado"
+        if all(info[n] == "Não informado" for n,_ in campos.values()):
+            info["Contadores"] = "O controlador não disponibilizou dados de confiabilidade. Não é possível concluir a saúde física pelo nome do disco."
+        cards.append((str(d.get("FriendlyName") or "Disco"),info))
+    return cards
+
+
+def saude_discos():
+    discos = dados_discos()
+    if not discos:
+        raise RuntimeError("O Windows não informou o estado dos discos.")
+    return "Consultado", "\n\n".join(n+"\n"+"\n".join(f"{k}: {v}" for k,v in campos.items()) for n,campos in disk_cards(discos))
+
+
+def verificar_defender():
+    # Start-MpScan não retorna relatório; consulta status e detecções da janela da verificação.
+    raw = ps("""
+    $inicio=Get-Date
+    Start-MpScan -ScanType QuickScan
+    $s=Get-MpComputerStatus
+    $d=@(Get-MpThreatDetection -ErrorAction SilentlyContinue | Where-Object {$_.InitialDetectionTime -ge $inicio})
+    [pscustomobject]@{inicio=[string]$s.QuickScanStartTime;fim=[string]$s.QuickScanEndTime;
+      concluida=($s.QuickScanEndTime -ge $inicio.AddSeconds(-5));realtime=$s.RealTimeProtectionEnabled;
+      ameaças=$d.Count;definicoes=[string]$s.AntivirusSignatureLastUpdated} | ConvertTo-Json -Compress
+    """)
+    d=json.loads(raw)
+    return ("Verificação concluída" if d.get("concluida") else "Verificação solicitada",
+            f"Início: {d.get('inicio')}\nFim registrado: {d.get('fim')}\nDetecções registradas durante a operação: {d.get('ameaças')}\n"
+            f"Proteção em tempo real: {'Ativa' if d.get('realtime') else 'Inativa'}\n"
+            f"Definições atualizadas em: {d.get('definicoes')}\n"
+            "Confira Segurança do Windows > Histórico de proteção para detalhes. Ausência de detecção não garante ausência de malware.")
+
+def diagnosticar_windows():
+    resultado = []
+    try:
+        estado = ps("(Repair-WindowsImage -Online -ScanHealth).ImageHealthState.ToString()").strip()
+    except Exception as erro:
+        estado = "Indisponível"
+        resultado.append(str(erro))
+    resumo = {"Healthy": "Nenhuma corrupção detectada na imagem.",
+              "Repairable": "O Windows identificou danos reparáveis na imagem.",
+              "NonRepairable": "A imagem não admite reparo pelo DISM."}
+    resultado.insert(0, "Imagem do Windows • " + resumo.get(estado, "Diagnóstico inconclusivo."))
+    try:
+        saida = launch(ACTIONS["Verificar SFC"])[1]
+        resultado.append("Arquivos protegidos • confira o resultado do SFC:\n" +
+                         (saida[-1600:] or "Sem resposta conclusiva."))
+    except Exception as erro:
+        resultado.append("Verificação do SFC não concluída:\n" + str(erro)[-1600:])
+    return estado, "\n\n".join(resultado)
+
+
+def reparar_imagem():
+    # launch revalida a necessidade imediatamente antes da alteração.
+    estado, detalhe = launch("restore")
+    if estado != "Executado":
+        return estado, detalhe
+    situacao, relatorio = diagnosticar_windows()
+    return ("Imagem validada" if situacao == "Healthy" else "Revisão necessária", relatorio)
+
+
+def diagnosticar_rede():
+    dados = read_json("""
+    $interfaces = @(Get-NetIPConfiguration | Where-Object {$_.NetAdapter.Status -eq 'Up'})
+    [pscustomobject]@{
+      ativas=$interfaces.Count
+      gateway=@($interfaces | Where-Object {$_.IPv4DefaultGateway -or $_.IPv6DefaultGateway}).Count
+      dns=@($interfaces.DNSServer | Where-Object {$_.ServerAddresses}).Count
+    } | ConvertTo-Json -Compress
+    """)
+    linhas = [f"Interfaces ativas: {dados['ativas']}",
+              "Rota padrão: " + ("encontrada" if dados["gateway"] else "não encontrada"),
+              "Servidor DNS configurado: " + ("sim" if dados["dns"] else "não identificado")]
+    if not dados["ativas"]:
+        linhas.append("Confira o cabo ou a conexão Wi-Fi.")
+    elif not dados["gateway"]:
+        linhas.append("Confira o roteador e as configurações de endereço IP.")
+    elif not dados["dns"]:
+        linhas.append("Revise o DNS nas propriedades do adaptador.")
+    else:
+        linhas.append("Configuração local detectada. Use Ping para testar o destino desejado.")
+    return "Consultado", "\n".join(linhas)

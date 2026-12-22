@@ -1,0 +1,19 @@
+WinOptimus 1.3.1 — componentes opcionais de terceiros
+A licença MIT aplica-se ao código próprio. Nenhum executável opcional
+é redistribuído neste pacote ou no instalador gerado por Instalar.bat.
+O usuário pode obter os componentes diretamente dos respectivos projetos,
+sob suas próprias licenças. Cópias locais existentes não são removidas.
+
+DirectX: https://www.microsoft.com/pt-br/download/details.aspx?id=35
+3DP Chip: https://www.3dpchip.com/3dp/chip_down_lite.php?pl=pt_br
+FFmpeg/FFprobe: https://ffmpeg.org/download.html
+yt-dlp: https://github.com/yt-dlp/yt-dlp/releases
+Deno: https://github.com/denoland/deno/releases
+Smartmontools: https://www.smartmontools.org/
+Tor Browser: https://www.torproject.org/download/
+Windows File Recovery: https://apps.microsoft.com/detail/9n26s50ln705
+
+As dependências Python/Qt empacotadas pelo PyInstaller são distintas
+das ferramentas opcionais. A geração coleta os avisos e versões em Licencas/DEPENDENCIAS.txt.
+Conferir as licenças, avisos e condições de
+redistribuição das versões efetivamente compiladas antes da publicação.
