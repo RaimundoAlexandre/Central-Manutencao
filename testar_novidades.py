@@ -1,4 +1,4 @@
-"""Verificações pontuais para a 1.3.5; sem executar WinSAT nem alterar o registro."""
+"""Verificações pontuais para a 1.3.6; sem executar WinSAT nem alterar o registro."""
 import os, tempfile
 from pathlib import Path
 from unittest.mock import patch
@@ -63,4 +63,31 @@ assert formatar(34,"tipo")=="DDR5"
 assert formatar(None,"MHz")=="Não disponível"
 # Valida a ABI do DXGI no Windows; adaptadores podem não existir na VM.
 assert isinstance(adaptadores_dxgi(),list)
-print("Novidades da 1.3.5 verificadas.")
+print("Novidades da 1.3.6 verificadas.")
+
+# Políticas: nenhum teste altera o registro real.
+import politicas, limpeza
+assert ACTIONS["Políticas de grupo"]=="politicas"
+assert ACTIONS["Cache da Store"]=="cache_store"
+with tempfile.TemporaryDirectory() as tmp, patch.object(politicas,"DATA",Path(tmp)), patch.object(politicas,"verificar_pc"):
+    values={key:None for key in politicas.CAMPOS}
+    def fake_write(key,value): values[key]=value
+    with patch.object(politicas,"ler",side_effect=values.__getitem__), patch.object(politicas,"escrever",side_effect=fake_write):
+        politicas.transacao({"auto":1})
+        assert values["auto"]==1 and politicas.diario()["auto"]["original"] is None
+        politicas.transacao({"auto":0})
+        assert values["auto"]==0
+        politicas.transacao(restaurar=True,changes={})
+        assert values["auto"] is None and not politicas.diario()
+        try: politicas.transacao({"band":101})
+        except ValueError: pass
+        else: raise AssertionError("Limite inválido aceito")
+with tempfile.TemporaryDirectory() as tmp, patch.object(limpeza,"perfil",return_value=Path(tmp)):
+    cache=Path(tmp)/"Packages/Microsoft.WindowsStore_8wekyb3d8bbwe/LocalCache"
+    cache.mkdir(parents=True)
+    localstate=cache.parent/"LocalState";localstate.mkdir()
+    sample=cache/"sample.bin";sample.write_bytes(b"cache")
+    personal=localstate/"settings.dat";personal.write_bytes(b"preservar")
+    with patch.object(limpeza,"remover_windows",side_effect=lambda item: item.caminho.unlink() is None):
+        state,message=limpeza.cache_store()
+        assert state=="Concluído" and not sample.exists() and personal.exists()

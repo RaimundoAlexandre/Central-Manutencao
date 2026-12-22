@@ -1,6 +1,6 @@
 ; Compilado localmente pelo Inno Setup 6.3+ ou 7.
 #ifndef AppVersion
-#define AppVersion "1.3.5"
+#define AppVersion "1.3.6"
 #endif
 [Setup]
 AppId={{A58BFE8A-8BFA-43CD-BB32-6798609B7801}

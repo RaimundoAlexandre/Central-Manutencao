@@ -244,3 +244,51 @@ class Previa(QDialog):
         itens = self.selecionados()
         self.revisar.setEnabled(bool(itens))
         self.resumo.setText(f"{len(itens)} selecionados de {len(self.linhas)} • Espaço selecionado: {tamanho(sum(a.tamanho for a in itens))} • Total encontrado: {tamanho(sum(a.tamanho for _, a in self.linhas))}")
+
+
+def cache_store():
+    """Remove somente arquivos de cache local da Store do perfil atual.
+    Não abre a loja, não redefine o aplicativo e não toca LocalState/Settings.
+    """
+    pasta=perfil()/"Packages/Microsoft.WindowsStore_8wekyb3d8bbwe/LocalCache"
+
+    def verificar_diretorio(diretorio):
+        for parte in (*reversed(diretorio.parents),diretorio):
+            info=parte.lstat()
+            if not stat.S_ISDIR(info.st_mode) or getattr(info,"st_file_attributes",0)&0x400:
+                raise OSError("Diretório redirecionado; operação recusada.")
+
+    try:
+        verificar_diretorio(pasta)
+    except FileNotFoundError:
+        return "Sem exclusões","Não há pasta de cache local da Store neste perfil."
+    removidos=total=ignorados=0
+    pendentes=[pasta]
+    while pendentes:
+        dir_atual=pendentes.pop()
+        try:
+            verificar_diretorio(dir_atual)
+            for caminho in dir_atual.iterdir():
+                try:
+                    info=caminho.lstat()
+                    atributos=getattr(info,"st_file_attributes",0)
+                    if atributos&0x1405 or stat.S_ISLNK(info.st_mode):
+                        ignorados+=1;continue
+                    if stat.S_ISDIR(info.st_mode):
+                        pendentes.append(caminho);continue
+                    if not stat.S_ISREG(info.st_mode) or info.st_nlink!=1 or not info.st_ino:
+                        ignorados+=1;continue
+                    verificar_diretorio(caminho.parent)
+                    item=Arquivo("Cache da Store",caminho,info.st_size,info.st_mtime_ns,info.st_ino,info.st_dev)
+                    if remover_windows(item):
+                        removidos+=1;total+=item.tamanho
+                    else:
+                        ignorados+=1
+                except OSError:
+                    ignorados+=1
+        except OSError:
+            ignorados+=1
+    estado="Parcial" if ignorados else "Concluído" if removidos else "Sem exclusões"
+    return estado,(f"Cache local da Microsoft Store: {removidos} arquivo(s) removido(s), {tamanho(total)}.\n"
+                   f"Ignorados (em uso, protegidos ou indisponíveis): {ignorados}. "
+                   "A Store não foi aberta nem redefinida; dados e configurações foram preservados.")

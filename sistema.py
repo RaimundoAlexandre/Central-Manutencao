@@ -186,7 +186,7 @@ GROUPS = {
         "Temporários Windows": "wtemp",
         "Limpeza de disco": "cleanmgr.exe",
         "Esvaziar lixeira": "$Clear-RecycleBin -Force",
-        "Cache da Store": "wsreset.exe",
+        "Cache da Store": "cache_store",
     },
     3: {
         "Otimizar discos": "dfrgui.exe",
@@ -259,7 +259,7 @@ GROUPS[5] = {
     "Atualizar com WinGet": "upgrade",
     "Buscar pacote": "search",
 }
-GROUPS[6]["Políticas de grupo"] = "gpedit.msc"
+GROUPS[6]["Políticas de grupo"] = "politicas"
 for key in ("Adaptadores", "DNS e conexões", "Configuração IP", "Endereços MAC", "Salvar ajustes atuais"):
     GROUPS[4].pop(key)
 GROUPS[4]["Adaptadores de rede"] = "ncpa.cpl"

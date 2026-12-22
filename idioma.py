@@ -102,7 +102,16 @@ Instalador DirectX|DirectX installer|Instalador DirectX|Installation DirectX|Dir
 Painel de Controle|Control panel|Panel de control|Panneau de configuration|Systemsteuerung
 Propriedades do sistema|System properties|Propiedades del sistema|Propriétés système|Systemeigenschaften
 Som|Sound|Sonido|Son|Sound
-Políticas de grupo|Group policy|Directivas de grupo|Stratégie de groupe|Gruppenrichtlinien
+Políticas de grupo|Windows policies|Directivas de Windows|Stratégies Windows|Windows-Richtlinien
+Políticas do Windows|Windows policies|Directivas de Windows|Stratégies Windows|Windows-Richtlinien
+Compartilhamento de atualizações|Update sharing|Compartir actualizaciones|Partage des mises à jour|Updatefreigabe
+Limite de downloads em segundo plano|Background download limit|Límite de descargas en segundo plano|Limite de téléchargement en arrière-plan|Limit für Hintergrunddownloads
+Horário ativo|Active hours|Horas activas|Heures d'activité|Nutzungszeit
+Somente servidores Microsoft (sem compartilhamento)|Microsoft servers only (no sharing)|Solo servidores Microsoft (sin compartir)|Serveurs Microsoft uniquement (sans partage)|Nur Microsoft-Server (keine Freigabe)
+Somente rede local (sem internet)|Local network only (no internet)|Solo red local (sin internet)|Réseau local uniquement (sans Internet)|Nur lokales Netzwerk (kein Internet)
+Rede local e internet|Local network and internet|Red local e internet|Réseau local et Internet|Lokales Netzwerk und Internet
+Restaurar configurações originais|Restore original settings|Restaurar configuración original|Rétablir les paramètres d'origine|Originaleinstellungen wiederherstellen
+Editor completo|Full editor|Editor completo|Éditeur complet|Vollständiger Editor
 Gerar QR Code|Create QR code|Generar código QR|Créer un code QR|QR-Code erstellen
 Vídeos e áudios|Video and audio|Vídeos y audio|Vidéo et audio|Video und Audio
 Navegação privada com Tor|Tor Browser|Navegación Tor|Navigation Tor|Tor-Browser
@@ -169,7 +178,7 @@ Revise a ação antes de continuar.|Review the action before continuing.|Revise 
 
 def tr(s):
     if IDIOMA=="pt":
-        return {"Verificar DISM":"Verificar imagem do Windows","Reparar DISM":"Reparar imagem do Windows","Verificar SFC":"Verificar arquivos do sistema","Reparar SFC":"Reparar arquivos do sistema","Gráficos e HAGS":"Configurações gráficas"}.get(s,s)
+        return {"Políticas de grupo":"Políticas do Windows", "Verificar DISM":"Verificar imagem do Windows","Reparar DISM":"Reparar imagem do Windows","Verificar SFC":"Verificar arquivos do sistema","Reparar SFC":"Reparar arquivos do sistema","Gráficos e HAGS":"Configurações gráficas"}.get(s,s)
     prefixo=s[:len(s)-len(s.lstrip())]
     return prefixo+T.get(s.strip(),{}).get(IDIOMA,s.strip())
 

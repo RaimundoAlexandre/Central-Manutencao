@@ -1,7 +1,6 @@
-## WinOptimus 1.3.5 — correção da avaliação de desempenho
+## WinOptimus 1.3.6
 
-- Consulta a última avaliação válida do Windows na abertura da tela, via CIM, sem exigir um novo benchmark.
-- Mantém as pontuações disponíveis mesmo quando o Windows não fornece um relatório XML novo; identifica avaliações sem data confirmada.
-- Preserva precisão de duas casas decimais, histórico real, métricas disponíveis e atualização incremental.
-- Registro: botão explícito de início e horário da análise concluída, mantendo a revisão antes de remover referências.
-- Demais funcionalidades da 1.3.4 preservadas.
+- Políticas do Windows: controle das atualizações automáticas, compartilhamento de downloads, limite de banda e horário ativo. Exibe as políticas locais, preserva valores anteriores para reversão e evita alterações em computadores gerenciados identificados.
+- Atualizações manuais e serviços essenciais permanecem disponíveis; desativar atualizações automáticas requer confirmação de segurança. Políticas externas podem prevalecer.
+- Cache da Store: limpeza conservadora dos arquivos de cache local, sem abrir ou redefinir a loja e sem excluir dados ou configurações do aplicativo.
+- Mantém as correções e o atualizador incremental das versões anteriores.

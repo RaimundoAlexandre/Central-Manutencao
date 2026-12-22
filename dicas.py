@@ -22,7 +22,7 @@ Temporários Windows|Abre a pasta temporária do sistema.
 Pasta Prefetch|Abre os dados de inicialização para inspeção, sem excluir arquivos.
 Limpeza de disco|Escolha uma unidade e as categorias de arquivos a limpar.
 Esvaziar lixeira|Exclui permanentemente o conteúdo da Lixeira após confirmação.
-Cache da Store|Redefine o cache da Microsoft Store.
+Cache da Store|Limpa o cache local da Microsoft Store sem abrir ou redefinir o aplicativo.
 Otimizar discos|Abre a otimização nativa para SSDs e HDs.
 Inicialização|Gerencia aplicativos que iniciam com o Windows.
 Planos de energia|Consulta e troca o plano ativo ou abre os ajustes avançados.
@@ -34,7 +34,7 @@ Gráficos e HAGS|Ajusta a preferência de GPU e o agendamento quando disponível
 Hibernação|Ativa ou desativa a hibernação. Pode afetar a Inicialização Rápida.
 Adaptadores de rede|Abre as conexões de rede do Windows.
 Informações de rede|Consulta IP, MAC, DNS, adaptadores e salva um relatório.
-Políticas de grupo|Abre o editor de política de grupo quando disponível.
+Políticas de grupo|Gerencia políticas locais de atualizações, banda e horário ativo. Também oferece acesso ao editor completo.
 Estatísticas|Consulta contadores de tráfego e erros por adaptador.
 Limpar cache DNS|Descarta resoluções de nomes armazenadas localmente.
 Ping|Testa o tempo de resposta e a perda de pacotes de um destino.

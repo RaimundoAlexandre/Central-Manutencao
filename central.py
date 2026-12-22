@@ -675,6 +675,16 @@ class Window(QWidget):
             self.progress.show()
             self.progress.raise_()
             return
+        if cmd == "politicas":
+            from politicas import TelaPoliticas
+            dlg = TelaPoliticas(self)
+            dlg.exec()
+            dlg.deleteLater()
+            return
+        if cmd == "cache_store":
+            if self.confirm("Feche a Microsoft Store antes de continuar. Remover somente os arquivos de cache local da Store, sem abrir ou redefinir o aplicativo?"):
+                self.dispatch(name, "", limpeza.cache_store)
+            return
         if cmd == "registro":
             if self.iniciar_registro(name):
                 self.dispatch(name, "registro", registro.analisar)
@@ -836,7 +846,6 @@ class Window(QWidget):
             "Ponto de restauração": "Solicitar um novo ponto? O Windows pode limitar a frequência. Confira a data retornada.",
             "Memória RAM": "Abrir o diagnóstico? Salve tudo antes de aceitar a reinicialização.",
             "Limpar cache DNS": "Limpar as entradas DNS armazenadas?",
-            "Cache da Store": "Redefinir o cache da Microsoft Store?",
             "Verificação rápida": "Iniciar a verificação rápida do Defender?",
             "Cancelar desligamento": "Cancelar o desligamento pendente?",
         }
