@@ -25,3 +25,11 @@ Escopo: revisão estática dos fluxos de manutenção, dados, atualização, bus
 - Assinatura Authenticode adiada por decisão do proprietário; não há certificado disponível.
 
 - Qt 6.12 é a última série com suporte oficial ao Windows 10 (1809 ou posterior). A dependência foi limitada a essa série para não subir automaticamente a uma versão que abandone o Windows 10: https://doc.qt.io/qt-6.12/windows.html
+
+## Validação Windows finalizada
+- Execução 16: https://github.com/RaimundoAlexandre/Central-Manutencao/actions/runs/51179460447 — sucesso, candidato do commit acb49a7d9721d1cb931c2120146c482b37563cab. O limite superior do Qt 6.12 aplicado depois não altera os pacotes efetivamente testados (Qt 6.12.1).
+- 88 ações de interface simuladas, responsividade com fonte maior, regressões funcionais, 7 testes incrementais e 7 testes NTFS/SQLite aprovados (inclusive acesso nativo MFT/USN).
+- Dependências: PySide6-Essentials 6.12.1, PyInstaller 6.22.3, psutil 7.2.2, qrcode 8.3.1 e Send2Trash 1.8.3, além das transitivas. pip-audit não reportou vulnerabilidades conhecidas no ambiente analisado.
+- Benchmark no runner Windows, 5.000 arquivos sintéticos: indexação convencional 0,262 s; consulta mediana 1,945 ms; P95 2,112 ms; índice 1.941.504 bytes. Não representa a velocidade de toda uma unidade nem o desempenho em máquinas de usuários.
+- Candidato compilado (307 arquivos, 271 blobs); manifesto verificado. Instalador oficial da 1.3.4 validado pelo SHA-256, preparação pelo protocolo original e ativação usando o auxiliar binário original aprovadas. Dados e ferramentas preservados.
+- Ainda não executados: SMART/WinFR em equipamento real, testes manuais de operações administrativas, teste em Windows 10 de consumidor e medição em discos de usuários. Sem assinatura Authenticode conforme decisão do proprietário. Sem nova publicação; a release futura deverá repetir as verificações com sua versão definitiva.
