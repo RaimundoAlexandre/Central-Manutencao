@@ -1,3 +1,9 @@
+## WinOptimus 1.4.6
+
+- Recuperação: busca na unidade inteira, pasta específica e atalhos Imagens, Documentos e Downloads. A localização por diretórios alocados evita varrer outras árvores; inclui subpastas acessíveis pelos metadados. Se a pasta não estiver mais identificável, use a busca da unidade inteira.
+- Lixeira esvaziada: busca arquivos $R excluídos em diretórios SID da Lixeira moderna. Quando o par $I está disponível e consistente, apresenta o nome e caminho originais. Sem o par, mantém o nome $R. Não garante recuperação de pastas excluídas, arquivos sobrescritos ou apagados por TRIM.
+- Preserva filtros, seleção, temas, proteção da origem e recuperação em disco físico diferente. Mantém o atualizador existente desde a 1.3.13.
+
 ## WinOptimus 1.4.5
 
 - Recuperação integrada: busca de arquivos excluídos por metadados, seleção múltipla, filtros por nome, extensão e categoria, ícones por tipo e rolagem independente. Motor The Sleuth Kit 4.15.0 empacotado, sem console, Store ou instalação separada.
