@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QApplication,QPushButton
 from PySide6.QtTest import QTest
 from PySide6.QtCore import Qt
 from central import Window,STYLE
-from apps_nativos import TelaAppsNativos,APPS
+from apps_nativos import TelaAppsNativos,APPS,BLOAT
 from gerenciar_apps import TelaProgramas
 from inicializacao import TelaInicializacao
 from mouse import TelaMouse
@@ -19,6 +19,11 @@ from politicas import TelaPoliticas
 from privacidade_windows import TelaPrivacidade,FIELDS
 from selecao import Seletor,CATALOGO
 from tema import aplicar_tema
+from paineis_consulta import TelaConsultaVisual
+from desempenho import TelaDesempenho
+from selecao_manutencao import TelaManutencao
+from dicas import DICAS
+from sistema import VERIFICACOES
 
 app=QApplication([]);app.setStyle("Fusion");app.setStyleSheet(STYLE)
 w=Window(False);w.resize(1100,660);w.show()
@@ -49,6 +54,13 @@ rect2=dlg.lista.visualItemRect(dlg.lista.item(1))
 assert rect1.y()==rect2.y() and rect1.x()!=rect2.x(),(rect1,rect2)
 assert rect1.width()>=dlg.lista.gridSize().width()-16,(rect1,dlg.lista.gridSize())
 dlg.lista.item(0).setCheckState(Qt.Checked);assert dlg.remove.isEnabled()
+dlg.filtro.button(1).click();app.processEvents()
+bloat={dlg.lista.item(i).data(Qt.UserRole) for i in range(dlg.lista.count()) if not dlg.lista.item(i).isHidden()}
+dlg.filtro.button(2).click();app.processEvents()
+utils={dlg.lista.item(i).data(Qt.UserRole) for i in range(dlg.lista.count()) if not dlg.lista.item(i).isHidden()}
+assert bloat and utils and not bloat & utils and len(bloat|utils)==dlg.lista.count()
+assert bloat=={dlg.lista.item(i).data(Qt.UserRole) for i in range(dlg.lista.count()) if dlg.lista.item(i).data(Qt.UserRole+1)}
+dlg.filtro.button(0).click()
 fechar(dlg)
 
 dlg=TelaProgramas(w);dlg.primeira=False;dlg.carregadas.update(dlg.tables)
@@ -57,7 +69,13 @@ dlg.tables["inventario"].selectRow(0);capturar(dlg,"02-aplicativos-info")
 assert dlg.controls[6].isVisible() and not dlg.controls[3].isVisible()
 dlg.mode="upgrade";dlg.receber([["7-Zip","7zip.7zip","26.00","26.04","winget"]]);dlg.tabs.setCurrentIndex(1);dlg.tables["upgrade"].selectRow(0);capturar(dlg,"03-aplicativos-atualizacoes")
 assert dlg.controls[3].isVisible() and not dlg.controls[5].isVisible()
-dlg.mode="list";dlg.receber([["Discord","Discord.Discord","1.0","winget"]]);dlg.tabs.setCurrentIndex(2);dlg.tables["list"].selectRow(0);capturar(dlg,"04-aplicativos-desinstalacao")
+dlg.mode="list";dlg.receber([["Discord","Discord.Discord","1.0","winget"],["7-Zip","7zip.7zip","26.04","winget"]]);dlg.tabs.setCurrentIndex(2);dlg.tables["list"].selectRow(0)
+assert not dlg.controls[5].isEnabled()
+for i in range(2):dlg.tables["list"].item(i,0).setCheckState(Qt.Checked)
+assert dlg.marcados("list")==["Discord.Discord","7zip.7zip"] and "(2)" in dlg.controls[5].text()
+with patch("gerenciar_apps.confirmar",return_value=False) as c,patch.object(dlg,"executar") as ex:
+    dlg.acao("list");c.assert_called_once();ex.assert_not_called()
+capturar(dlg,"04-aplicativos-desinstalacao")
 assert dlg.controls[5].isVisible() and not dlg.controls[3].isVisible();fechar(dlg)
 
 with patch("selecao.Seletor.icone_online"):
@@ -81,7 +99,16 @@ dlg=TelaIntegrada(w,"Gerenciar discos");dlg.first=False;dlg.modo="discos_complet
 dlg=TelaIntegrada(w,"Windows Update");dlg.first=False;dlg.modo="historico";dlg.concluido([{"Title":"Atualização cumulativa do Windows","Date":"2026-12-21 10:45","Result":2,"Operation":1}]);capturar(dlg,"12-windows-update");fechar(dlg)
 dlg=TelaPoliticas(w);dlg.first=False;dlg.resultado(dict(auto=0,auoption=None,peer_efetivo=0,peer=0,band=30,start=8,end=18,active=1,restore=True));dlg.enable(True);capturar(dlg,"13-politicas");fechar(dlg)
 dlg=TelaPrivacidade(w);dlg.first=False;dlg.resultado({k:(None,tuple(v[3]),False,None) for k,v in FIELDS.items()});dlg.enable();capturar(dlg,"14-privacidade");fechar(dlg)
+som=[{"Name":n,"Manufacturer":"Exemplo","Status":"OK","PNPDeviceID":"TESTE"} for n in ("Realtek High Definition Audio","Dispositivo de áudio USB","NVIDIA High Definition Audio","AMD High Definition Audio","NVIDIA Virtual Audio Device")]
+dlg=TelaConsultaVisual(w,"Som");dlg.first=False;dlg.receber(som);capturar(dlg,"17-som");fechar(dlg)
+adap=[{"Name":"Ethernet","InterfaceDescription":"Realtek PCIe GbE Family Controller","Status":"Up","LinkSpeed":"1 Gbps","MacAddress":"00-11-22-33-44-55","MediaType":"802.3"}]
+dlg=TelaConsultaVisual(w,"Adaptadores de rede");dlg.first=False;dlg.receber(adap);capturar(dlg,"18-adaptadores");fechar(dlg)
+rede=[{"InterfaceAlias":"Ethernet","InterfaceDescription":"Realtek PCIe GbE","InterfaceIndex":2,"Status":"Up","IPv4":["192.168.1.105"],"PrefixLength":[24],"IPv4Gateway":["192.168.1.1"],"DNS":["1.1.1.1","8.8.8.8"],"Dhcp":"Automática (DHCP)","LinkSpeed":"1 Gbps","MacAddress":"00-11-22-33-44-55","IPv6":["fe80::1"]}]
+dlg=TelaConsultaVisual(w,"Informações de rede");dlg.first=False;dlg.receber(rede);capturar(dlg,"19-informacoes-rede");assert dlg.atual()==rede[0];fechar(dlg)
+dlg=TelaDesempenho(w);dlg.initial_read=True;dlg.concluir_consulta({"data":"Última avaliação do Windows","scores":{"SystemScore":8.15,"CpuScore":9.2,"MemoryScore":9.2,"GraphicsScore":9.9,"DiskScore":8.15},"metrics":{},"consulta":True});capturar(dlg,"20-desempenho");fechar(dlg)
+dlg=TelaManutencao(w,[("Diagnóstico",n,n,DICAS[n]) for n in VERIFICACOES]);dlg.marcar(True);assert dlg.selecionados()==list(VERIFICACOES);capturar(dlg,"21-manutencao");dlg.marcar(False);assert not dlg.revisar.isEnabled();fechar(dlg)
 w.go(8);capturar(w,"15-configuracoes")
 aplicar_tema(app,"claro");capturar(w,"16-configuracoes-claro")
+dlg=TelaConsultaVisual(w,"Informações de rede");dlg.first=False;dlg.receber(rede);capturar(dlg,"22-rede-claro");fechar(dlg)
 w.close()
 print("Capturas dos widgets reais geradas; verificações de fluxo e layout aprovadas.")

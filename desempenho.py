@@ -2,11 +2,12 @@
 import datetime as dt
 import json
 import math
+import time
 import xml.etree.ElementTree as ET
 from sistema import SYS, DATA, run, read_json
-from PySide6.QtCore import QThread, Signal, Qt
+from PySide6.QtCore import QThread, Signal, Qt, QTimer
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QGridLayout,
-    QFrame, QPushButton, QProgressBar, QComboBox)
+    QFrame, QPushButton, QProgressBar, QMenu)
 from visual import texto, confirmar
 from idioma import tr
 
@@ -163,52 +164,50 @@ class TelaDesempenho(QDialog):
     def __init__(self, parent):
         super().__init__(parent)
         self.setWindowTitle(tr("Avaliar desempenho do computador"))
-        self.resize(620, 480)
+        self.resize(840, 490)
         self.job = None
         self.rows = historico()
         self.current = None
         self.initial_read = False
-        layout = QVBoxLayout(self)
-        layout.addWidget(texto("Índice de desempenho do Windows", "heading"))
-        layout.addWidget(texto("Avaliação nativa WinSAT • escala histórica até 9,9; não é um benchmark de jogos modernos.", "sub"))
-        self.score = texto("— / 9,9", "metric")
-        layout.addWidget(self.score, 0, Qt.AlignHCenter)
-        self.cards = {}
-        grid = QGridLayout()
-        for i, (key, name) in enumerate(COMPONENTES.items()):
-            frame = QFrame(); frame.setObjectName("card")
-            card = QVBoxLayout(frame)
-            card.addWidget(texto(name, "section"))
-            score = texto("—", "metric"); metric = texto("Sem avaliação", "sub")
-            card.addWidget(score); card.addWidget(metric)
-            grid.addWidget(frame, i//2, i%2)
-            self.cards[key] = (score, metric)
-        layout.addLayout(grid)
-        layout.addWidget(texto("Desempenho 3D em jogos: não medido pelo WinSAT moderno.", "sub"))
-        self.status = texto("Nenhuma avaliação salva.", "sub"); layout.addWidget(self.status)
-        self.progress = QProgressBar(); self.progress.setRange(0,0); self.progress.hide(); layout.addWidget(self.progress)
-        bar = QHBoxLayout()
-        self.history = QComboBox(); self.history.currentIndexChanged.connect(self.render)
-        bar.addWidget(self.history, 1)
-        self.start = QPushButton(tr("Iniciar avaliação")); self.start.setObjectName("blue")
-        self.start.clicked.connect(self.iniciar); bar.addWidget(self.start)
-        self.close_button = QPushButton(tr("Fechar")); self.close_button.clicked.connect(self.accept)
-        bar.addWidget(self.close_button); layout.addLayout(bar)
+        from componentes import painel,cartao_grade,button
+        layout=QVBoxLayout(self);layout.setContentsMargins(18,16,18,16);layout.setSpacing(10)
+        painel(layout,"Avaliar desempenho do computador","Índice de desempenho do Windows • escala de 1 a 9,9.","cpu")
+        self.score=texto("— / 9,9","metric");layout.addWidget(self.score,0,Qt.AlignHCenter)
+        self.cards={};self.barras={}
+        grid=QGridLayout();grid.setSpacing(10);layout.addLayout(grid,1)
+        icones=("cpu","monitor","monitor","disk")
+        for i,(key,name) in enumerate(COMPONENTES.items()):
+            card=cartao_grade(grid,i,name,icones[i])
+            score=texto("—","metric");metric=texto("Sem avaliação","sub");metric.setWordWrap(True)
+            barra=QProgressBar();barra.setRange(0,99);barra.setValue(0);barra.setTextVisible(False);barra.setFixedHeight(7)
+            card.addWidget(score);card.addWidget(barra);card.addWidget(metric)
+            self.cards[key]=(score,metric);self.barras[key]=barra
+        layout.addWidget(texto("Resultados da última avaliação concluída • não mede desempenho em jogos modernos.","sub"))
+        self.status=texto("Nenhuma avaliação salva.","sub");self.status.setWordWrap(True);layout.addWidget(self.status)
+        self.progress=QProgressBar();self.progress.setRange(0,0);self.progress.setTextVisible(False);self.progress.setFixedHeight(8);self.progress.hide();layout.addWidget(self.progress)
+        self.timer=QTimer(self);self.timer.setInterval(1000);self.timer.timeout.connect(self.tempo)
+        self.relogio=texto("","sub");self.relogio.hide();layout.addWidget(self.relogio)
+        bar=QHBoxLayout();layout.addLayout(bar)
+        self.history=button("Último resultado",lambda:self.render(0),"history");bar.addWidget(self.history)
+        self.historico_button=QPushButton("Histórico");self.menu=QMenu(self.historico_button);self.historico_button.setMenu(self.menu);bar.addWidget(self.historico_button)
+        bar.addStretch();self.start=button("Iniciar avaliação",self.iniciar,style="blue");bar.addWidget(self.start)
+        self.close_button=button("Fechar",self.accept);bar.addWidget(self.close_button)
         self.refresh()
 
     def refresh(self):
-        self.history.blockSignals(True)
-        self.history.clear()
-        rows = self.rows + ([self.current] if self.current else [])
-        for row in reversed(rows):
-            name = row["data"].replace("T", " ")
-            if row.get("consulta") and name != "Última avaliação do Windows":
-                name = "Relatório correspondente • " + name
-            self.history.addItem(name)
-        if not rows:
-            self.history.addItem("Sem histórico")
-        self.history.blockSignals(False)
+        """Preserva históricos antigos sem expor um seletor técnico 'Windows'."""
+        self.menu.clear()
+        rows=self.rows+([self.current] if self.current else [])
+        for i,row in enumerate(reversed(rows)):
+            name=row["data"].replace("T"," ")
+            if row.get("consulta"):name="Windows • "+name
+            self.menu.addAction(name,lambda checked=False,index=i:self.render(index))
+        self.history.setEnabled(bool(rows));self.historico_button.setEnabled(len(rows)>1)
         self.render(0)
+
+    def tempo(self):
+        segundos=int(time.monotonic()-self.inicio)
+        self.relogio.setText(f"Tempo decorrido: {segundos//60:02d}:{segundos%60:02d}")
 
     def render(self, index):
         rows = self.rows + ([self.current] if self.current else [])
@@ -226,7 +225,8 @@ class TelaDesempenho(QDialog):
         self.score.setText(fmt("SystemScore"))
         for key,(score, metric) in self.cards.items():
             score.setText(fmt(key))
-            metric.setText(row["metrics"].get(key, "Métrica adicional indisponível"))
+            metric.setText(row["metrics"].get(key,"Métrica adicional indisponível"))
+            n=numero(scores.get(key));self.barras[key].setValue(round(n*10) if n is not None and n<=9.9 else 0)
         self.status.setText(row.get("aviso") or ("Comparação com a avaliação anterior." if prior else "Primeira avaliação registrada."))
 
     def showEvent(self, event):
@@ -236,8 +236,9 @@ class TelaDesempenho(QDialog):
             self.executar(consultar, self.concluir_consulta, "Consultando a última avaliação do Windows…")
 
     def executar(self, fn, slot, mensagem):
-        self.start.setEnabled(False); self.close_button.setEnabled(False); self.history.setEnabled(False)
-        self.progress.show(); self.status.setText(mensagem)
+        self.start.setEnabled(False);self.close_button.setEnabled(False);self.history.setEnabled(False);self.historico_button.setEnabled(False)
+        self.inicio=time.monotonic();self.relogio.show();self.tempo();self.timer.start()
+        self.progress.show();self.status.setText(mensagem)
         self.job = Tarefa(fn, self)
         self.job.resultado.connect(slot)
         self.job.finished.connect(self.finalizar)
@@ -268,7 +269,9 @@ class TelaDesempenho(QDialog):
 
     def finalizar(self):
         self.job.deleteLater(); self.job = None
-        self.progress.hide(); self.start.setEnabled(True); self.close_button.setEnabled(True); self.history.setEnabled(True)
+        self.timer.stop();self.relogio.hide();self.progress.hide();self.start.setEnabled(True);self.close_button.setEnabled(True)
+        rows=self.rows+([self.current] if self.current else [])
+        self.history.setEnabled(bool(rows));self.historico_button.setEnabled(len(rows)>1)
 
     def reject(self):
         if not self.job:

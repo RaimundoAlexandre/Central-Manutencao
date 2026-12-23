@@ -35,7 +35,7 @@ CONSULTAS = {
         ("HotFixID","Description","InstalledOn","InstalledBy"),("Identificador","Descrição","Instalado em","Responsável")),
     "Inicialização": ("Get-CimInstance Win32_StartupCommand | Select-Object Name,Location,User,Command",
         ("Name","Location","User","Command"),("Aplicativo","Origem","Usuário","Comando")),
-    "Adaptadores de rede": ("Get-NetAdapter | Select-Object Name,InterfaceDescription,Status,LinkSpeed,MacAddress",
+    "Adaptadores de rede": ("Get-NetAdapter | Select-Object Name,InterfaceDescription,Status,LinkSpeed,MacAddress,@{n='MediaType';e={if($_.MediaType){$_.MediaType.ToString()}}}",
         ("Name","InterfaceDescription","Status","LinkSpeed","MacAddress"),("Adaptador","Descrição","Estado","Velocidade","MAC")),
     "Conexões ativas": ("Get-NetTCPConnection | Select-Object LocalAddress,LocalPort,RemoteAddress,RemotePort,@{n='State';e={$_.State.ToString()}},OwningProcess",
         ("LocalAddress","LocalPort","RemoteAddress","RemotePort","State","OwningProcess"),("Local","Porta","Remoto","Porta","Estado","PID")),
@@ -63,6 +63,32 @@ def consultar(nome):
     dados = read_json("ConvertTo-Json -InputObject @(" + comando + ") -Depth 4 -Compress")
     if not isinstance(dados, list) or any(not isinstance(x, dict) for x in dados):
         raise RuntimeError("Resposta inválida do Windows.")
+    return dados
+
+def informacoes_rede():
+    """Identifica todas as interfaces sem misturar gateways/DNS de adaptadores diferentes."""
+    dados=read_json("""
+    $rows=@(Get-NetIPConfiguration -All | ForEach-Object {
+        $c=$_; $a=$c.NetAdapter
+        [ordered]@{InterfaceAlias=$c.InterfaceAlias;InterfaceDescription=$c.InterfaceDescription;
+            InterfaceIndex=$c.InterfaceIndex;Status=if($a){$a.Status.ToString()}else{''};
+            IPv4=@($c.IPv4Address | ForEach-Object {$_.IPAddress});
+            PrefixLength=@($c.IPv4Address | ForEach-Object {$_.PrefixLength});
+            IPv6=@($c.IPv6Address | ForEach-Object {$_.IPAddress});
+            IPv4Gateway=@($c.IPv4DefaultGateway | ForEach-Object {$_.NextHop});
+            IPv6Gateway=@($c.IPv6DefaultGateway | ForEach-Object {$_.NextHop});
+            DNS=@($c.DNSServer | ForEach-Object {$_.ServerAddresses});
+            Dhcp=if($c.NetIPv4Interface){$c.NetIPv4Interface.Dhcp.ToString()}else{''};
+            LinkSpeed=if($a){$a.LinkSpeed}else{''};MacAddress=if($a){$a.MacAddress}else{''}}
+    })
+    ConvertTo-Json -InputObject $rows -Depth 5 -Compress
+    """)
+    if not isinstance(dados,list) or any(not isinstance(d,dict) for d in dados):
+        raise RuntimeError("Resposta de rede inválida.")
+    for d in dados:
+        for campo in ("IPv4","IPv6","IPv4Gateway","IPv6Gateway","DNS","PrefixLength"):
+            if not isinstance(d.get(campo),list):d[campo]=[] if d.get(campo) is None else [d[campo]]
+        d["Dhcp"]={"Enabled":"Automática (DHCP)","Disabled":"Manual"}.get(d.get("Dhcp"),"Não informado")
     return dados
 
 def mapa_discos():

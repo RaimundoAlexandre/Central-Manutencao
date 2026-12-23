@@ -67,3 +67,10 @@ significa código escrito, não homologação visual ou execução real no Windo
 - A validação visual é feita com capturas dos widgets reais do Qt usando dados de teste; nenhuma alteração real do sistema durante a captura. Publicação condicionada à inspeção e à validação funcional.
 - Validação em Windows: duas execuções de captura Qt e regressão aprovadas; 16 telas revisadas na segunda execução, incluindo tema claro. Fundos de rolagem e largura dos cartões corrigidos após a primeira inspeção. Dados de teste simulados; não equivalem a testar alterações reais em um computador pessoal.
 - Candidato 1.3.11: execução de publicação condicionada à auditoria de dependências e testes de migração direta do atualizador. Configurações administrativas reais (mouse, inicialização, políticas, partições virtuais) e instalação DirectX ainda exigem testes manuais específicos; opções avançadas permanecem no Windows.
+
+## Revisão pós-1.3.11
+- Som, adaptadores e informações de rede: painéis visuais próprios, consulta automática, atualização manual e detalhes por registro, exportação de rede somente sob solicitação. Configurações avançadas ainda abrem o Windows.
+- Gerenciador de aplicativos: checkboxes explícitos em atualização/desinstalação, contador, revisão única, deduplicação dos IDs de fila. Aplicativos nativos: filtros mutuamente exclusivos preservando allowlist e seleção.
+- WinSAT: notas e barras proporcionais à escala, tempo decorrido, progresso indeterminado e histórico acessível em menu. Manutenção personalizada: quatro cartões com seleção, revisão e execução anterior preservadas.
+- DirectX: redistribuível oficial completo, extração e instalação silenciosa, validação Authenticode de executáveis, verificação posterior de DLLs x86/x64 e estado final conforme código e presença de componentes. Não atualiza a versão DirectX do Windows. Referência: https://learn.microsoft.com/windows/win32/dxtecharts/top-issues-for-windows-titles e https://www.microsoft.com/pt-br/download/details.aspx?id=8109.
+- A validação real do instalador Microsoft ocorre somente em VM descartável; não executa manutenção no computador do usuário.

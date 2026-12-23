@@ -33,7 +33,7 @@ Xbox Game Bar|Abre as opções da barra de jogos.
 Gráficos e HAGS|Ajusta a preferência de GPU e o agendamento quando disponível.
 Hibernação|Ativa ou desativa a hibernação. Pode afetar a Inicialização Rápida.
 Adaptadores de rede|Consulta os adaptadores, velocidade, estado e endereço MAC.
-Informações de rede|Consulta IP, MAC, DNS, adaptadores e salva um relatório.
+Informações de rede|Exibe IP, MAC, DNS e dados de cada interface; exportação opcional.
 Políticas de grupo|Gerencia políticas locais de atualizações, banda e horário ativo. Também oferece acesso ao editor completo.
 Estatísticas|Consulta contadores de tráfego e erros por adaptador.
 Limpar cache DNS|Descarta resoluções de nomes armazenadas localmente.

@@ -141,7 +141,7 @@ class TelaAppsNativos(QDialog):
     def __init__(self,parent):
         super().__init__(parent)
         self.setWindowTitle(tr("Aplicativos nativos"));self.resize(900,510)
-        self.job=None;self.first=True;self.ico={}
+        self.job=None;self.first=True;self.ico={};self.erro_consulta=False
         from componentes import painel,configurar_grade,button
         layout=QVBoxLayout(self);layout.setContentsMargins(18,16,18,16);layout.setSpacing(10)
         painel(layout,"Aplicativos nativos","Gerencie os aplicativos opcionais do Windows.","package")
@@ -154,7 +154,7 @@ class TelaAppsNativos(QDialog):
         filtros.addStretch()
         self.lista=QListWidget();self.lista.setIconSize(QSize(34,34));configurar_grade(self.lista,410,68)
         layout.addWidget(self.lista,1);self.provider=QFileIconProvider()
-        self.filtro.idClicked.connect(lambda _:self.filtrar(self.search.text()))
+        self.filtro.idToggled.connect(lambda _,checked:self.filtrar(self.search.text()) if checked else None)
         self.search.textChanged.connect(self.filtrar);self.lista.itemChanged.connect(self.estado)
         row=QHBoxLayout();layout.addLayout(row)
         self.notice=texto("Consultando…","sub");row.addWidget(self.notice,1)
@@ -175,11 +175,15 @@ class TelaAppsNativos(QDialog):
         return [self.lista.item(i).data(Qt.UserRole) for i in range(self.lista.count()) if self.lista.item(i).checkState()==Qt.Checked]
 
     def filtrar(self,s):
+        """Categorias mutuamente exclusivas; seleção preservada entre filtros."""
+        visiveis=0;filtro=self.filtro.checkedId()
         for i in range(self.lista.count()):
             item=self.lista.item(i)
             bloat=bool(item.data(Qt.UserRole+1))
-            filtro=self.filtro.checkedId()
-            item.setHidden(s.casefold() not in item.text().casefold() or (filtro==1 and not bloat) or (filtro==2 and bloat))
+            mostrar=s.casefold() in item.text().casefold() and (filtro==0 or (filtro==1 and bloat) or (filtro==2 and not bloat))
+            item.setHidden(not mostrar);visiveis+=int(mostrar)
+        self.lista.doItemsLayout()
+        if not self.job and not self.erro_consulta:self.notice.setText(f"{visiveis} de {self.lista.count()} aplicativos • {len(self.selecionados())} selecionado(s)")
 
     def marcar(self):
         if self.job:return
@@ -200,12 +204,12 @@ class TelaAppsNativos(QDialog):
 
     def executar(self,fn):
         if self.job:return
-        self.job=Tarefa(fn,self);self.estado();self.notice.setText("Aguarde a conclusão…")
+        self.erro_consulta=False;self.job=Tarefa(fn,self);self.estado();self.notice.setText("Aguarde a conclusão…")
         self.job.resultado.connect(self.resultado);self.job.finished.connect(self.fim);self.job.start()
 
     def resultado(self,result):
         if isinstance(result,Exception):
-            self.lista.clear();self.notice.setText(str(result)[:500]);return
+            self.erro_consulta=True;self.lista.clear();self.notice.setText(str(result)[:500]);return
         messages=[]
         if isinstance(result,tuple):
             if isinstance(result[0],dict):result,self.ico=result
@@ -224,7 +228,8 @@ class TelaAppsNativos(QDialog):
             item.setData(Qt.UserRole,package);item.setData(Qt.UserRole+1,bloat);item.setToolTip(name+"\n"+ident+("\nRemoção opcional" if bloat else ""))
             item.setFlags(item.flags()|Qt.ItemIsUserCheckable);item.setCheckState(Qt.Unchecked);self.lista.addItem(item)
         self.filtrar(self.search.text())
-        self.notice.setText(f"{len(result)} aplicativos opcionais encontrados." + (f" {sum(': removido' in s for s in messages)} removido(s); {sum(': falha' in s for s in messages)} falha(s)." if messages else ""))
+        if not messages:self.notice.setText(f"{sum(not self.lista.item(i).isHidden() for i in range(self.lista.count()))} de {self.lista.count()} aplicativos.")
+        if messages:self.notice.setText(f"{sum(': removido' in s for s in messages)} removido(s); {sum(': falha' in s for s in messages)} falha(s).")
         if messages:
             from visual import resultado as mostrar
             mostrar(self,"Remoção de aplicativos","Parcial" if any(": falha" in s for s in messages) else "Concluído","Resultado por aplicativo:", "\n".join(messages))

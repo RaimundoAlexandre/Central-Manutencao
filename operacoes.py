@@ -100,7 +100,11 @@ def revisar_fila(self, name, modo, ids):
 
 # Transforma a seleção do usuário em uma fila para revisão.
 def selecionar_operacoes(self, name, modo, registros):
-    dlg = Seletor(self, name, registros, pacotes=True, remoto=False, app_icons=modo!="verificar")
+    if modo=="verificar":
+        from selecao_manutencao import TelaManutencao
+        dlg=TelaManutencao(self,registros)
+    else:
+        dlg=Seletor(self,name,registros,pacotes=True,remoto=False,app_icons=True)
     if dlg.exec():
         self.revisar_fila(name, modo, dlg.selecionados())
     dlg.deleteLater()
@@ -115,6 +119,10 @@ def start(self, name):
             return
         from inicializacao import TelaInicializacao
         dlg=TelaInicializacao(self);dlg.exec();dlg.deleteLater()
+        return
+    if name in ("Som","Adaptadores de rede","Informações de rede"):
+        from paineis_consulta import TelaConsultaVisual
+        dlg=TelaConsultaVisual(self,name);dlg.exec();dlg.deleteLater()
         return
     if name in CONSULTAS:
         # Consultas são independentes; o painel bloqueia suas alterações enquanto

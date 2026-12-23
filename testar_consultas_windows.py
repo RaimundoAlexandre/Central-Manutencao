@@ -83,6 +83,23 @@ class Consultas(unittest.TestCase):
                     "https://download.microsoft.com:8080/a","https://x@download.microsoft.com/a"):
             self.assertFalse(directx.oficial(url))
 
+    def test_directx_resultado(self):
+        from directx import verificar_resultado
+        todos={"D3DX9":True,"D3DX11":True};faltando={"D3DX9":True,"D3DX11":False}
+        self.assertEqual(verificar_resultado(0,todos,todos)[0],"Concluído")
+        self.assertEqual(verificar_resultado(0,faltando,faltando)[0],"Parcial")
+        self.assertEqual(verificar_resultado(-1442840576,todos,todos)[0],"Não confirmado")
+        self.assertEqual(verificar_resultado(1602,todos,todos)[0],"Cancelado")
+        self.assertEqual(verificar_resultado(3010,todos,todos)[0],"Reinicialização necessária")
+
+    def test_rede_interfaces(self):
+        from consultas_windows import informacoes_rede
+        with patch("consultas_windows.read_json",return_value=[{"InterfaceIndex":3,"Dhcp":"Enabled","IPv4":"192.168.1.2","PrefixLength":24}]):
+            row=informacoes_rede()[0]
+            self.assertEqual(row["IPv4"],["192.168.1.2"])
+            self.assertEqual(row["PrefixLength"],[24])
+            self.assertEqual(row["Dhcp"],"Automática (DHCP)")
+
     def test_energia_altera_apenas_selecao(self):
         import energia
         guid="12345678-1234-1234-1234-123456789abc"

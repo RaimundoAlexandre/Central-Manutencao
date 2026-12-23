@@ -38,6 +38,7 @@ class TelaProgramas(QDialog):
             v.addWidget(t);self.tables[mode]=t
             self.tabs.addTab(p,title)
             t.itemSelectionChanged.connect(self.detalhar)
+            t.itemChanged.connect(self.estado_selecao)
         self.search.textChanged.connect(self.filtrar)
         self.tabs.currentChanged.connect(self.aba)
         self.status=label("Consulte o inventário ou o WinGet para começar.","sub");l.addWidget(self.status)
@@ -60,7 +61,7 @@ class TelaProgramas(QDialog):
         mode=list(self.tables)[self.tabs.currentIndex()]
         visiveis={"inventario":(0,6),"upgrade":(1,3,4,6),"list":(2,5,6,7)}[mode]
         for i,b in enumerate(self.controls):b.setVisible(i in visiveis)
-        self.detalhar()
+        self.detalhar();self.estado_selecao()
         if not self.primeira and not self.job and mode=="list" and mode not in self.carregadas:
             self.load(mode)
 
@@ -74,6 +75,19 @@ class TelaProgramas(QDialog):
         t=self.tables[mode];i=t.currentRow()
         if i<0 or t.isRowHidden(i) or not t.selectedItems():self.detalhes.setText("Selecione um aplicativo.");return
         self.detalhes.setText("\n\n".join(f"{t.horizontalHeaderItem(j).text()}: {t.item(i,j).text()}" for j in range(t.columnCount()) if t.item(i,j)))
+
+    def marcados(self,mode):
+        """Seleção explícita, independente da linha de detalhes e da pesquisa."""
+        t=self.tables[mode]
+        return list(dict.fromkeys(t.item(i,1).text() for i in range(t.rowCount())
+            if t.item(i,0) and t.item(i,1) and t.item(i,0).checkState()==Qt.Checked))
+
+    def estado_selecao(self,*_):
+        if not hasattr(self,"controls"):return
+        for mode,idx,nome in (("upgrade",3,"Atualizar selecionados"),("list",5,"Desinstalar selecionados")):
+            n=len(self.marcados(mode));b=self.controls[idx]
+            b.setText(f"{nome} ({n})");b.setEnabled(not self.job and n>0)
+        self.controls[4].setEnabled(not self.job and self.tables["upgrade"].rowCount()>0)
 
     def load(self,mode):
         self.tabs.setCurrentIndex(list(self.tables).index(mode))
@@ -108,19 +122,25 @@ class TelaProgramas(QDialog):
             r=[[x.get("DisplayName"),x.get("DisplayVersion"),x.get("Publisher"),
                 f"{x['EstimatedSize']/1024:.1f} MiB" if isinstance(x.get("EstimatedSize"),(int,float)) else None,
                 x.get("InstallDate"),x.get("InstallLocation")] for x in r]
-        t.clearSelection()
-        t.setRowCount(len(r))
+        # Não colapsa registros de inventário distintos (x86/x64), mas remove
+        # duplicatas visualmente idênticas; IDs WinGet iguais são executados uma vez.
+        r=list(dict.fromkeys(tuple(v) for v in r))
+        t.blockSignals(True);t.clearSelection();t.setRowCount(len(r))
         if self.locais is None:self.locais=icones_locais()
         for i,values in enumerate(r):
             for j in range(t.columnCount()):
                 value=str(values[j]) if j<len(values) and values[j] not in (None,"") else "Não informado"
                 item=QTableWidgetItem(value);item.setToolTip(value)
                 if j==0:item.setIcon(icone_pacote(value,str(values[1]) if len(values)>1 else value,self.locais,self.provider))
+                if j==0 and self.mode in ("upgrade","list"):
+                    item.setFlags(item.flags()|Qt.ItemIsUserCheckable)
+                    item.setCheckState(Qt.Unchecked)
                 t.setItem(i,j,item)
         t.resizeColumnsToContents()
         for j in range(1,t.columnCount()):
             if not t.isColumnHidden(j):t.setColumnWidth(j,min(125,max(85,t.columnWidth(j))))
-        self.carregadas.add(self.mode);self.status.setText(f"{len(r)} registro(s).");self.filtrar();self.detalhar()
+        t.blockSignals(False)
+        self.carregadas.add(self.mode);self.status.setText(f"{len(r)} registro(s).");self.filtrar();self.detalhar();self.estado_selecao()
     def filtrar(self,*_):
         q=self.search.text().casefold()
         for t in self.tables.values():
@@ -129,8 +149,7 @@ class TelaProgramas(QDialog):
     def acao(self,mode,todos=False):
         t=self.tables[mode]
         if self.job or self.tabs.currentIndex()!=list(self.tables).index(mode):return
-        ids=([t.item(i,1).text() for i in range(t.rowCount())] if todos
-             else [t.item(i.row(),1).text() for i in t.selectionModel().selectedRows() if not t.isRowHidden(i.row())])
+        ids=list(dict.fromkeys(t.item(i,1).text() for i in range(t.rowCount()))) if todos else self.marcados(mode)
         if not ids:return
         verbo="Atualizar" if mode=="upgrade" else "Desinstalar"
         if not confirmar(self,verbo+(" todos os pacotes listados?" if todos else " os pacotes selecionados?")+"\n\n"+"\n".join(ids),verbo):return
@@ -147,6 +166,7 @@ class TelaProgramas(QDialog):
     def fim(self):
         self.job.deleteLater();self.job=None;self.tabs.setEnabled(True)
         for b in (*self.controls,self.close_button):b.setEnabled(True)
+        self.estado_selecao()
         if self.depois:
             fn,mode=self.depois;self.depois=None;self.executar(fn,mode)
     def reject(self):
