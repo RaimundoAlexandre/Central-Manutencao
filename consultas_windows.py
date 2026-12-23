@@ -106,12 +106,13 @@ def informacoes_rede():
 def mapa_discos():
     """Obtém geometria de discos e partições sem abrir ou alterar unidades."""
     dados = read_json("""
-    $particoes=@(Get-Partition)
-    $discos=@(Get-Disk | Sort-Object Number | ForEach-Object {
+    $particoes=@(Get-Partition -ErrorAction Stop)
+    $discos=@(Get-Disk -ErrorAction Stop | Sort-Object Number | ForEach-Object {
         $d=$_
-        [ordered]@{Number=$d.Number;Name=$d.FriendlyName;Size=$d.Size;UniqueId=$d.UniqueId;BusType=$d.BusType.ToString();LargestFreeExtent=$d.LargestFreeExtent;
+        [ordered]@{Number=$d.Number;Name=$d.FriendlyName;Size=$d.Size;UniqueId=$d.UniqueId;BusType=$d.BusType.ToString();
+            PartitionStyle=$d.PartitionStyle.ToString();IsBoot=$d.IsBoot;IsSystem=$d.IsSystem;IsOffline=$d.IsOffline;IsReadOnly=$d.IsReadOnly;LargestFreeExtent=$d.LargestFreeExtent;
             Partitions=@($particoes | Where-Object DiskNumber -eq $d.Number |
-            Sort-Object Offset | ForEach-Object {$p=$_;$v=Get-Volume -Partition $p -ErrorAction SilentlyContinue;$p | Select-Object PartitionNumber,DriveLetter,Type,Offset,Size,IsSystem,IsBoot,@{n='VolumeSize';e={$v.Size}},@{n='SizeRemaining';e={$v.SizeRemaining}}})}
+            Sort-Object Offset | ForEach-Object {$p=$_;$v=Get-Volume -Partition $p -ErrorAction SilentlyContinue;$p | Select-Object DiskNumber,PartitionNumber,DriveLetter,Type,Offset,Size,IsSystem,IsBoot,IsHidden,IsReadOnly,IsOffline,Guid,UniqueId,GptType,@{n='DiskUniqueId';e={$d.UniqueId}},@{n='BusType';e={$d.BusType.ToString()}},@{n='FileSystem';e={$v.FileSystem}},@{n='FileSystemLabel';e={$v.FileSystemLabel}},@{n='VolumePath';e={$v.Path}},@{n='VolumeSize';e={$v.Size}},@{n='SizeRemaining';e={$v.SizeRemaining}}})}
     })
     ConvertTo-Json -InputObject $discos -Depth 5 -Compress
     """)

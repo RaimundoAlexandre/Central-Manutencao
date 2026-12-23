@@ -550,7 +550,7 @@ def dados_discos():
         $itens=@(foreach($d in $fisicos){
           [pscustomobject]@{FriendlyName=$d.FriendlyName; MediaType=$d.MediaType; BusType=$d.BusType;
             HealthStatus=$d.HealthStatus; OperationalStatus=($d.OperationalStatus -join ', ');
-            Size=$d.Size; Fonte='MSFT_PhysicalDisk'; ObjectId=$d.ObjectId}
+            Size=$d.Size; SerialNumber=$d.SerialNumber; Fonte='MSFT_PhysicalDisk'; ObjectId=$d.ObjectId}
         })
         ConvertTo-Json -InputObject $itens -Depth 4 -Compress
         """)
@@ -558,7 +558,7 @@ def dados_discos():
     if not dados:
         dados=read_json("""
         $itens=@(Get-CimInstance Win32_DiskDrive -ErrorAction Stop | ForEach-Object {
-          [pscustomobject]@{FriendlyName=$_.Model;Size=$_.Size;BusType=$_.InterfaceType;
+          [pscustomobject]@{FriendlyName=$_.Model;Size=$_.Size;SerialNumber=$_.SerialNumber;BusType=$_.InterfaceType;
             MediaType=$_.MediaType;HealthStatus=$null;OperationalStatus=$_.Status;Fonte='Win32_DiskDrive'}
         })
         ConvertTo-Json -InputObject $itens -Depth 4 -Compress

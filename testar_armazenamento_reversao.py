@@ -110,7 +110,7 @@ b.kind="search";b.pending=False;b.resultado((([("teste.pdf",str(Path.home()/"tes
 bloq=TelaBloqueios(w);bloq.path.setText("C:/Exemplo/teste.txt");bloq.resultado(([("Explorador",1234,"")],0))
 saude=TelaSaudeDiscos(w);saude.first=False
 saude.receber(0,[("SSD NVMe",{"Saúde informada pelo Windows":"Saudável","Temperatura":"43 °C","Capacidade":"512 GiB","Desgaste informado":"Não informado"}),("HDD",{"Saúde informada pelo Windows":"Atenção","Temperatura":"36 °C","Capacidade":"2 TiB"})])
-with patch("ferramentas.obter",return_value=None) as obter,patch.object(saude,"executar") as executar:
+with patch("ferramentas.localizar",return_value=Path("smartctl.exe")),patch("ferramentas.obter",return_value=None) as obter,patch.object(saude,"executar") as executar:
     saude.consultar_smart();obter.assert_called_once();executar.assert_not_called()
 for tema in ("escuro","claro"):
     aplicar_tema(app,tema);w.resize(1280,720) if tema=="escuro" else w.resize(850,600);app.processEvents()

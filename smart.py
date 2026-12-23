@@ -6,7 +6,8 @@ import os
 from sistema import ROOT
 
 
-def consultar(exe=None):
+def consultar(exe=None,identificar=False):
+    """Consulta SMART; serial opcional é usado apenas para associação inequívoca."""
     # Só usa a ferramenta externa aprovada explicitamente nesta consulta.
     if not exe:
         return []
@@ -39,7 +40,8 @@ def consultar(exe=None):
                 "Erros de mídia NVMe":val(nv.get("media_errors"))}
         if status is None and not a and not nv:
             campos["Observação"]="O controlador não forneceu dados SMART."
-        out.append((str(d.get("model_name") or d.get("model_family") or dev["name"])+" • SMART",campos))
+        nome=str(d.get("model_name") or d.get("model_family") or dev["name"])+" • SMART"
+        out.append((nome,campos,d.get("serial_number")) if identificar else (nome,campos))
     return out
 
 def diagnostico(exe=None):

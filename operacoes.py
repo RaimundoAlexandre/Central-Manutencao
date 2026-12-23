@@ -136,6 +136,9 @@ def start(self, name):
         from paineis_consulta import TelaConsultaVisual
         dlg=TelaConsultaVisual(self,name);dlg.exec();dlg.deleteLater()
         return
+    if name=="Gerenciar discos":
+        from tela_discos import TelaDiscos
+        dlg=TelaDiscos(self);dlg.exec();dlg.deleteLater();return
     if name in CONSULTAS:
         # Consultas são independentes; o painel bloqueia suas alterações enquanto
         # uma manutenção principal está ativa (inclusive os atalhos avançados).
