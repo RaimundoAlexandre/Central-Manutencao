@@ -1,9 +1,6 @@
 name: WinOptimus Windows (validacao, sem publicar)
 on:
   workflow_dispatch:
-  push:
-    branches: [feature/melhorias-winoptimus]
-    paths: ['.github/workflows/windows.yml', 'testar_ntfs.py', 'testar_modularizacao.py', 'janela.py']
 permissions:
   contents: read
 concurrency:

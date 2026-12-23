@@ -1,7 +1,7 @@
 name: Validar visual WinOptimus
 on:
   push:
-    branches: [feature/ajustes-visuais-1.3.11]
+    branches: [feature/melhorias-winoptimus]
   workflow_dispatch:
 permissions:
   contents: read
