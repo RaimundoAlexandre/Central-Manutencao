@@ -376,7 +376,7 @@ with tempfile.TemporaryDirectory() as tmp:
         (raiz / "Temp/atalho.tmp").symlink_to(alvo)
         os.link(criar("Temp/link.tmp"), raiz / "copia.tmp")
     with patch("limpeza.perfil", return_value=raiz):
-        itens, falhas = limpeza.analisar()
+        itens, falhas = limpeza.analisar(tuple(g for g in limpeza.REGRAS if g not in ("Temporários do Windows", "Prefetch (excepcional)")))
         assert len(itens) == 4 and not falhas, (itens, falhas)
         assert len({a.grupo for a in itens}) == 4
         dlg = limpeza.Previa(w, itens, falhas)
@@ -408,24 +408,24 @@ with tempfile.TemporaryDirectory() as tmp, patch("limpeza.perfil", return_value=
     raiz = Path(tmp)
     criar("Temp/primeiro.tmp")
     criar("Temp/segundo.tmp")
-    itens, falhas = limpeza.analisar()
+    itens, falhas = limpeza.analisar(tuple(g for g in limpeza.REGRAS if g not in ("Temporários do Windows", "Prefetch (excepcional)")))
     assert len(itens) == 2
     with patch("limpeza.remover_windows", side_effect=[True, PermissionError()]):
         estado, mensagem = limpeza.limpar(itens)
         assert estado == "Parcial" and "4 bytes" in mensagem and "primeiro" not in mensagem
-    with patch.object(w, "confirm", return_value=False) as confirmar, patch("limpeza.limpar") as excluir:
+    with patch.object(w, "confirm", return_value=False) as confirmar, patch("limpeza.executar_completa") as excluir:
         def revisar():
             dlg = app.activeModalWidget()
             dlg.arvore.topLevelItem(0).setCheckState(0, Qt.Checked)
             dlg.accept()
-        w.pending = ("Limpeza completa", "previa_limpeza")
+        w.pending = ("Limpeza completa", "previa_limpeza_completa")
         w.busy = True
         w.progress = QDialog(w)
         QTimer.singleShot(0, revisar)
-        w.handle((itens, falhas))
+        w.handle((itens, falhas, []))
         confirmar.assert_called_once()
         assert "2 arquivo(s)" in confirmar.call_args.args[0]
-        assert confirmar.call_args.kwargs["acao"] == "Excluir permanentemente"
+        assert confirmar.call_args.args[1] == "Iniciar limpeza"
         excluir.assert_not_called()
         assert not w.busy and all(a.caminho.exists() for a in itens)
 print("Cancelamento final e limpeza parcial simulada verificados.")

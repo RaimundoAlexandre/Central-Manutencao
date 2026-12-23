@@ -50,7 +50,7 @@ class TelaIntegrada(QDialog):
         self.busca.textChanged.connect(self.filtrar)
         row=QHBoxLayout();body.addLayout(row)
         self.consulta=button("Consultar",lambda:self.executar(lambda:consultar(nome), "consulta"),style="blue")
-        row.addWidget(self.consulta);row.addWidget(button("Exportar CSV",self.exportar));row.addStretch()
+        row.addWidget(self.consulta);row.addWidget(button("Exportar CSV",self.exportar));row.addWidget(button("Ver detalhes",lambda:self.detalhes_registro(self.table,self.table.currentRow())));row.addStretch()
         self.acoes=[]
         if nome=="Otimizar discos":
             for title, modo in (("Analisar unidade",True),("Otimizar unidade",False)):
@@ -67,7 +67,7 @@ class TelaIntegrada(QDialog):
             scroll.setWidget(self.map_widget);col.addWidget(scroll,1)
             self.map_button=button("Consultar mapa",lambda:self.executar(mapa_discos,"mapa"),style="blue")
             col.addWidget(self.map_button)
-            body.addWidget(label("Alterações de partição habilitadas somente em discos virtuais VHD/VHDX neste candidato.","warning"))
+            body.addWidget(label("Alterações de partição habilitadas somente em discos virtuais VHD/VHDX de teste.","warning"))
             partrow=QHBoxLayout();body.addLayout(partrow)
             for titulo,acao in (("Formatar","formatar"),("Excluir partição","excluir"),("Redimensionar","redimensionar")):
                 b=button(titulo,lambda a=acao:self.particao(a),style="danger" if acao!="redimensionar" else "")
@@ -107,7 +107,21 @@ class TelaIntegrada(QDialog):
         t.setEditTriggers(QAbstractItemView.NoEditTriggers);t.setSelectionBehavior(QAbstractItemView.SelectRows)
         t.setSelectionMode(QAbstractItemView.SingleSelection);t.setAlternatingRowColors(True)
         t.verticalHeader().hide();t.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
-        t.horizontalHeader().setStretchLastSection(True);return t
+        t.horizontalHeader().setStretchLastSection(True)
+        t.cellDoubleClicked.connect(lambda i,j: self.detalhes_registro(t,i))
+        return t
+
+    def detalhes_registro(self,table,i):
+        """Lê a linha inteira sem executar qualquer ação administrativa."""
+        if not 0<=i<table.rowCount() or table.isRowHidden(i):
+            return
+        campos=[]
+        for j in range(table.columnCount()):
+            item=table.item(i,j)
+            if item:
+                campos.append(f"{table.horizontalHeaderItem(j).text()}: {item.text()}")
+        if campos:
+            resultado(self,self.nome,"Consulta","Detalhes do registro selecionado.","\n\n".join(campos))
 
     def filtrar(self,*_):
         q=self.busca.text().casefold()
@@ -271,7 +285,9 @@ class TelaIntegrada(QDialog):
                 def safe(s):return "'"+s if s.startswith(("=","+","-","@","\t","\r")) else s
                 with open(path,"w",encoding="utf-8-sig",newline="") as f:
                     w=csv.writer(f,delimiter=";");w.writerow([table.horizontalHeaderItem(j).text() for j in range(table.columnCount())])
-                    for i in range(table.rowCount()):w.writerow([safe(table.item(i,j).text()) if table.item(i,j) else "" for j in range(table.columnCount())])
+                    for i in range(table.rowCount()):
+                        if not table.isRowHidden(i):
+                            w.writerow([safe(table.item(i,j).text()) if table.item(i,j) else "" for j in range(table.columnCount())])
             except OSError as exc:QMessageBox.warning(self,"Erro",str(exc))
     def reject(self):
         if not self.job:super().reject()

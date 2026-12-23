@@ -53,7 +53,7 @@ significa código escrito, não homologação visual ou execução real no Windo
 - [DirectX oficial](https://www.microsoft.com/en-us/download/details.aspx?id=35): bibliotecas legadas não mudam a versão do DirectX do Windows.
 - Testes locais: sintaxe de todos os módulos, consistência ACTIONS/DICAS, 9 testes de consultas/validação simuladas, 7 testes incrementais e simulação da manutenção unificada.
 - Sem compilação remota, PySide6 não disponível neste ambiente. Testes Qt, integração real Windows 10/11 e testes de alterações administrativas pendentes. Os scripts de regressão Windows foram ajustados ao novo catálogo e confirmações, mas não executados.
-- Arquivos do atualizador e recuperação original preservados; versão do candidato incrementada para 1.3.10 pois a main está em 1.3.9. Protocolo 1.3.4 validado por simulação com fontes autênticas da tag. A compatibilidade real 1.3.4 do novo candidato ainda exige validação definitiva antes da release.
+- Arquivos do atualizador e recuperação original preservados; versão do candidato incrementada para 1.3.10 pois a main está em 1.3.9. Protocolo 1.3.4 validado por simulação com fontes autênticas da tag. A política aprovada posteriormente é manter o protocolo 1 a partir da 1.3.9 e validar até as três últimas estáveis anteriores; versões mais antigas podem usar o instalador completo.
 - O código usa o executável empacotado pelo PyInstaller; uma compilação de distribuição será necessária quando a versão final for produzida, mas nenhuma foi feita nesta etapa.
 - O script de compilação local passa a verificar LICENSE, ícone, fontes e requisitos obrigatórios antes de instalar dependências/empacotar, evitando repetir o erro do ZIP anterior.
 
