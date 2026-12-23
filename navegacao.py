@@ -279,9 +279,16 @@ def reflow(self):
         for j, b in enumerate(bs):
             g.addWidget(b, j // cols, j % cols)
     k = max(1, min(5, (largura + 6) // 154))
+    if largura<800:
+        # A fonte do sistema pode alargar os cartões na tela compacta;
+        # a janela ampla continua com os cinco indicadores aprovados.
+        minimo=max(154,*(frame.minimumSizeHint().width() for frame,*_ in self.metrics))
+        k=min(k,max(1,(largura+6)//(minimo+6)))
     for j, (frame, *_) in enumerate(self.metrics):
         self.stats.removeWidget(frame)
         self.stats.addWidget(frame, j // k, j % k)
+    for c in range(5):
+        self.stats.setColumnStretch(c,int(c<k));self.stats.setColumnMinimumWidth(c,0)
     from dashboard import reflow_painel
     reflow_painel(self, largura)
     if hasattr(self,"painel_reversao"):self.painel_reversao.reflow(largura)

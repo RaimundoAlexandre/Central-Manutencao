@@ -101,7 +101,9 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
     def limites(pagina):
         """Diagnóstico das larguras reais: evita adivinhar a causa em outra máquina."""
         itens=pagina.widget().findChildren(QWidget)
-        return sorted(((x.minimumSizeHint().width(),type(x).__name__,getattr(x,"text",lambda:"")()[:80]) for x in itens if x.isVisible()),reverse=True)[:6]
+        return {"widgets":sorted(((x.minimumSizeHint().width(),type(x).__name__,getattr(x,"text",lambda:"")()[:80]) for x in itens if x.isVisible()),reverse=True)[:6],
+                "layout": [(type(item.layout() or item.widget()).__name__,item.minimumSize().width()) for i in range(pagina.widget().layout().count()) if (item:=pagina.widget().layout().itemAt(i))],
+                "area":pagina.widget().minimumSizeHint().width(),"viewport":pagina.viewport().width()}
     falhas_layout=[]
     for tema in ("escuro","claro"):
         with patch("navegacao.salvar_tema"):

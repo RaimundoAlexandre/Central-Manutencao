@@ -78,6 +78,9 @@ def dashboard(self,l):
     for nome,ico in (("CPU","cpu"),("GPU","monitor"),("Memória RAM","activity"),
                      ("Armazenamento","disk"),("Rede","network")):
         f=QFrame();f.setObjectName("card")
+        # Todos os títulos e valores podem encolher; o gráfico e ícone não
+        # devem impor a soma dos textos à largura da grade.
+        f.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
         v=QVBoxLayout(f);v.setContentsMargins(9,5,9,5);v.setSpacing(2)
         top=QHBoxLayout();top.setSpacing(4);top.addWidget(IconeLabel(ico,16));titulo=RotuloElidido(nome,"section");top.addWidget(titulo,1)
         v.addLayout(top)
@@ -111,7 +114,7 @@ def dashboard(self,l):
     categorias.addWidget(label("Categorias de ferramentas","section"))
     self.categorias_grid=QGridLayout();self.categorias_grid.setSpacing(5);categorias.addLayout(self.categorias_grid)
     self.categorias_cards=[_cartao_atalho(self,NOMES[k],ICONES[k],None,k,desc) for k,desc in CATEGORIAS]
-    foot=box(l,True);foot.setContentsMargins(10,5,10,5)
+    foot=box(l,True);self.rodape_painel=foot;foot.setContentsMargins(10,5,10,5)
     self.up=label("—","sub");self.up.setMinimumWidth(0);self.up.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
     self.space=self.metrics[3][2]  # O resumo de volumes já está no cartão de armazenamento.
     self.ultima_manutencao=label("Última manutenção: —","sub");self.ultima_manutencao.setMinimumWidth(0)
@@ -138,6 +141,9 @@ def reflow_painel(self,largura):
     horizontal=largura>=800 and sum(self.central_painel.itemAt(i).minimumSize().width() for i in range(self.central_painel.count()))+8<=largura
     self.central_painel.setDirection(QBoxLayout.LeftToRight if horizontal else QBoxLayout.TopToBottom)
     self.analise_bottom.setDirection(QBoxLayout.LeftToRight if largura>=680 else QBoxLayout.TopToBottom)
+    # No rodapé compacto, evita que um botão longo concorra com as duas
+    # informações de status. Em 16:9 conserva o rodapé horizontal.
+    self.rodape_painel.setDirection(QBoxLayout.LeftToRight if largura>=680 else QBoxLayout.TopToBottom)
     _grade(self.atalhos_grid,self.atalhos_cards,4 if largura>=850 or not horizontal and largura>=510 else 2)
     _grade(self.categorias_grid,self.categorias_cards,4 if largura>=830 else 2 if largura>=380 else 1)
 
