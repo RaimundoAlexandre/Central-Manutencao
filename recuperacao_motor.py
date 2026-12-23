@@ -13,6 +13,7 @@ import uuid
 
 from consultas_windows import mapa_discos
 from sistema import ASSETS
+from recuperacao_ntfs import ler_mft, caminho_pai, nome_valido
 
 LIMITE = 250_000
 FORMATOS = {"NTFS": "ntfs", "FAT32": "fat32", "EXFAT": "exfat"}
@@ -54,6 +55,7 @@ class Registro:
     data: int
     possivel: bool
     original: str = ""
+    sequencia: int = 0
 
     @property
     def nome(self):
@@ -121,12 +123,12 @@ def interpretar(linha):
         return None
     _, caminho, inode, modo, _, _, tamanho, _, data, _, _ = campos
     marca = next((m for m in MARCAS if caminho.endswith(m)), None)
-    if not marca or not caminho.startswith("/") or not INODE.fullmatch(inode) or not re.match(r"^(?:r|-)\/(?:r|-)", modo):
+    if marca != " (deleted)" or not caminho.startswith("/") or not INODE.fullmatch(inode) or not re.match(r"^(?:r|-)\/(?:r|-)", modo):
         return None
     caminho = caminho[:-len(marca)]
     if caminho == "/$OrphanFiles/$EMPTY_VOLUME_LABEL":
         return None  # Entrada sintética exFAT, não é arquivo do usuário.
-    if not caminho.rsplit("/", 1)[-1] or ":" in caminho or any(ord(c) < 32 for c in caminho):
+    if not all(nome_valido(p) for p in caminho[1:].split("/")):
         return None
     try:
         tamanho, data = int(tamanho), int(data)
@@ -320,6 +322,65 @@ def enriquecer_lixeira(origem, registros, cancelar, lote):
         lote(saida)
 
 
+def caminho_ausente(origem, caminho):
+    """Verifica o caminho no GUID original; falha de acesso não prova exclusão."""
+    try:
+        os.lstat(origem.caminho + caminho.lstrip("/").replace("/", "\\"))
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    return False
+
+
+def buscar_ntfs(origem, cancelar, lote, limite, escopo, lixeira):
+    """Enumera registros livres diretamente da MFT, independente do índice de diretórios."""
+    dirs, livres = executar("icat.exe", [*argumentos(origem), "0"], cancelar,
+                           lambda saida: ler_mft(saida, cancelar))
+    cache, registros, vistos = {}, [], set()
+    total = 0
+    prefixo = escopo.rstrip("/").casefold()
+    completo = True
+    for i, seq, nomes, dados, lista in livres:
+        if cancelar.is_set():
+            raise InterruptedError("Operação cancelada.")
+        for pai, pseq, nome, data in nomes:
+            local = caminho_pai(dirs, (pai, pseq), cache)
+            if local is None:
+                continue  # Caminho não validável: não atribui a pasta errada.
+            caminho = local + "/" + nome
+            if prefixo and not caminho.casefold().startswith(prefixo + "/"):
+                continue
+            if lixeira and (not re.fullmatch(r"(?i)/\$Recycle\.Bin/S-1-[0-9-]+", local)
+                            or not re.fullmatch(r"(?i)\$[IR][^/]+", nome)):
+                continue
+            chave = (i, caminho.casefold())
+            if chave in vistos or not caminho_ausente(origem, caminho):
+                continue
+            attr, tamanho, flags = dados[0] if len(dados) == 1 else (None, 0, 0)
+            if tamanho > origem.tamanho:
+                continue
+            possivel = attr is not None and tamanho > 0 and not lista and not flags & 0x4000
+            r = Registro(caminho, f"{i}-128-{attr}" if attr is not None else str(i),
+                         tamanho, data, possivel, sequencia=seq)
+            vistos.add(chave)
+            registros.append(r)
+            total += 1
+            if not lixeira and len(registros) >= 256:
+                lote(registros)
+                registros = []
+            if total >= limite:
+                completo = False
+                break
+        if not completo:
+            break
+    if lixeira:
+        enriquecer_lixeira(origem, registros, cancelar, lote)
+    elif registros:
+        lote(registros)
+    return completo
+
+
 def buscar(origem, cancelar, lote, virtual=False, limite=LIMITE, escopo="", lixeira=False):
     """Busca excluídos na unidade ou somente na árvore do diretório selecionado."""
     validar(origem, virtual=virtual)
@@ -332,6 +393,8 @@ def buscar(origem, cancelar, lote, virtual=False, limite=LIMITE, escopo="", lixe
             # Sem diretório reconhecível, não confunde órfãos com itens da Lixeira.
             return True
         raise
+    if origem.sistema == "NTFS":
+        return buscar_ntfs(origem, cancelar, lote, limite, prefixo, lixeira)
     registros_lixeira = []
     def ler(saida):
         registros, total = [], 0
@@ -341,6 +404,8 @@ def buscar(origem, cancelar, lote, virtual=False, limite=LIMITE, escopo="", lixe
                 continue
             if prefixo:
                 r = replace(r, caminho=prefixo + r.caminho)
+            if not caminho_ausente(origem, r.caminho):
+                continue
             if lixeira:
                 pai, nome = r.caminho.rsplit("/", 1)
                 # Somente conteúdo/metadados da Lixeira moderna no diretório do SID.

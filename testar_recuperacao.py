@@ -2,6 +2,9 @@
 import os
 import tempfile
 from pathlib import Path
+from dataclasses import replace
+from io import BytesIO
+from recuperacao_ntfs import interpretar_mft, ler_mft, caminho_pai
 from threading import Event
 from unittest.mock import patch
 import hashlib
@@ -32,7 +35,8 @@ def disco(n):
 
 
 r1 = registro("foto.jpg")
-r2 = registro("arquivo.pdf", " (deleted-realloc)")
+assert registro("arquivo.pdf", " (deleted-realloc)") is None
+r2 = replace(registro("arquivo.pdf"), possivel=False)
 assert r1.possivel and not r2.possivel
 assert caminho_relativo(r"C:\Users\Teste\Imagens", "C") == "/Users/Teste/Imagens"
 try:
@@ -63,6 +67,54 @@ origem, destino = volumes(dados)
 assert listar_destinos(origem, dados) == [destino]
 dados[1]["UniqueId"] = dados[0]["UniqueId"]
 assert not listar_destinos(origem, dados)
+
+def mft_teste(ident, flags, nome, pai=5, pseq=1, seq=1):
+    """Constrói registro FILE com atributos residentes e fixups para testar o parser."""
+    d = bytearray(1024)
+    d[:4] = b"FILE"
+    struct.pack_into("<HH", d, 4, 48, 3)
+    struct.pack_into("<HHHHIIQ", d, 16, seq, 1, 56, flags, 0, 1024, 0)
+    struct.pack_into("<I", d, 44, ident)
+    n = nome.encode("utf-16-le")
+    v = bytearray(66 + len(n))
+    struct.pack_into("<Q", v, 0, pai | (pseq << 48))
+    v[64:66] = bytes((len(n)//2, 1))
+    v[66:] = n
+    a = 56
+    for tipo, conteudo, attr in ((0x30, v, 2), (0x80, b"teste", 3)):
+        t = (24 + len(conteudo) + 7) & ~7
+        struct.pack_into("<IIBBHHHIHH", d, a, tipo, t, 0, 0, 0, 0, attr, len(conteudo), 24, 0)
+        d[a+24:a+24+len(conteudo)] = conteudo
+        a += t
+    struct.pack_into("<I", d, a, 0xffffffff)
+    struct.pack_into("<I", d, 24, a+4)
+    d[48:54] = b"US" + d[510:512] + d[1022:1024]
+    d[510:512] = d[1022:1024] = b"US"
+    return bytes(d)
+
+
+mft = [bytes(1024)] * 30
+mft[0] = mft_teste(0, 1, "$MFT")
+mft[5] = mft_teste(5, 3, ".")
+mft[24] = mft_teste(24, 3, "Imagens")
+mft[25] = mft_teste(25, 0, "apagado.jpg", 24)
+mft[26] = mft_teste(26, 1, "vivo.jpg", 24)
+mft[27] = mft_teste(27, 0, "pai-reutilizado.jpg", 24, pseq=2)
+mft[28] = mft_teste(28, 0, "corrompido.jpg", 24)[:-2] + b"XX"
+dirs, livres = ler_mft(BytesIO(b"".join(mft)), Event())
+assert [r[0] for r in livres] == [25, 27]
+assert caminho_pai(dirs, (24, 1), {}) == "/Imagens"
+assert caminho_pai(dirs, (24, 2), {}) is None
+assert livres[0][3] == [(3, 5, 0)]
+from recuperacao_motor import buscar_ntfs
+resultado = []
+with patch("recuperacao_motor.executar", return_value=(dirs, livres)), patch("recuperacao_motor.caminho_ausente", return_value=True):
+    assert buscar_ntfs(origem, Event(), resultado.extend, 100, "/Imagens", False)
+assert len(resultado) == 1 and resultado[0].caminho == "/Imagens/apagado.jpg" and resultado[0].inode == "25-128-3"
+with patch("recuperacao_motor.executar", return_value=(dirs, livres)), patch("recuperacao_motor.caminho_ausente", return_value=False):
+    resultado = []
+    assert buscar_ntfs(origem, Event(), resultado.extend, 100, "/Imagens", False)
+    assert not resultado  # Nome recriado não é exibido.
 
 app = QApplication([])
 janela = TelaRecuperacao(None, carregar=False)
@@ -139,6 +191,14 @@ def teste_nativo():
                     os.fsync(f.fileno())
                 vivo = alvo.with_name("vivo.txt")
                 vivo.write_bytes(b"nao listar")
+                # Arquivos ativos, renomeados e recriados não devem aparecer.
+                antigo = pasta_teste / "renomeado.txt"
+                antigo.write_bytes(dados)
+                antigo.rename(pasta_teste / "novo.txt")
+                recriado = pasta_teste / "recriado.txt"
+                recriado.write_bytes(dados)
+                recriado.unlink()
+                recriado.write_bytes(b"arquivo atual")
                 alvo.unlink()
                 fora.unlink()
                 encontrados = []
@@ -150,6 +210,7 @@ def teste_nativo():
                         proc = subprocess.run([str(binarios()/"fls.exe"), *flags, *argumentos(origem)], capture_output=True, timeout=30)
                         print("Diagnóstico fls", flags, proc.returncode, repr(proc.stdout[:14000]), repr(proc.stderr[:3000]), flush=True)
                 assert not any(r.nome == vivo.name or r.nome.lower().endswith("ora.txt") for r in encontrados)
+                assert not any(r.nome.casefold() in {"renomeado.txt", "novo.txt", "recriado.txt"} for r in encontrados)
                 assert any(r.caminho == "/Imagens/Subpasta/recuperar.txt" for r in encontrados)
                 excluidos = [r for r in encontrados if r.nome.lower().endswith("ecuperar.txt") and r.possivel]
                 assert len(excluidos) == 1, (fs, encontrados)
