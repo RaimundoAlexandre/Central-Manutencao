@@ -73,7 +73,7 @@ def candidato(grupo, caminho, agora):
     return Arquivo(grupo, caminho, info.st_size, info.st_mtime_ns, info.st_ino, info.st_dev)
 
 
-def analisar(grupos=None):
+def analisar(grupos=None,progresso=None):
     """Analisa categorias permitidas; Prefetch exige seleção explícita."""
     grupos = tuple(g for g in REGRAS if not g.startswith("Prefetch")) if grupos is None else tuple(grupos)
     if any(g not in REGRAS for g in grupos):raise ValueError("Categoria inválida.")
@@ -86,6 +86,7 @@ def analisar(grupos=None):
         except FileNotFoundError:continue
         except OSError:falhas+=1
     for pasta,categorias in pastas.items():
+        if progresso:progresso(0,0,"Localizando: "+", ".join(categorias))
         try:
             with os.scandir(pasta) as entradas:
                 for entrada in entradas:
@@ -200,15 +201,17 @@ def item_store(caminho,base=None,*,info=None):
         or getattr(info,"st_file_attributes",0)&0x1415 or info.st_mtime>time.time()-86400):return None
     return Arquivo(STORE_GROUP,caminho,info.st_size,info.st_mtime_ns,info.st_ino,info.st_dev)
 
-def analisar_store():
+def analisar_store(progresso=None):
     """Lista cache antigo e preserva a identidade de cada arquivo para revisão."""
-    base=pasta_store();pendentes=[base];itens=[];falhas=0
+    base=pasta_store();pendentes=[base];itens=[];falhas=0;ultimo=0.0
     while pendentes:
         pasta=pendentes.pop()
         try:
             diretorio_store_seguro(pasta)
             for caminho in pasta.iterdir():
                 try:
+                    if progresso and time.monotonic()-ultimo>=.3:
+                        progresso(0,0,f"Analisando cache da Store · {len(itens)} arquivos elegíveis");ultimo=time.monotonic()
                     info=caminho.lstat()
                     if getattr(info,"st_file_attributes",0)&0x400 or stat.S_ISLNK(info.st_mode):continue
                     if stat.S_ISDIR(info.st_mode):pendentes.append(caminho)
@@ -390,13 +393,13 @@ COMPLEMENTARES = {
 def analisar_completa(grupos, extras, progresso=None):
     """Reúne prévia de arquivos e diagnóstico DISM; não modifica o sistema."""
     from sistema import analisar_componentes
-    arquivos,falhas=analisar(grupos) if grupos else ([],0)
+    arquivos,falhas=(analisar(grupos,progresso) if progresso else analisar(grupos)) if grupos else ([],0)
     rows=[]
     for chave in extras:
         if progresso:progresso(0,0,"Consultando "+COMPLEMENTARES.get(chave,chave))
         if chave not in COMPLEMENTARES:raise ValueError("Categoria inválida.")
         if chave=="store":
-            encontrados,erros=analisar_store();arquivos.extend(encontrados);falhas+=erros
+            encontrados,erros=analisar_store(progresso) if progresso else analisar_store();arquivos.extend(encontrados);falhas+=erros
         elif chave=="lixeira":
             try:
                 n,bytes_=estimar_lixeira()

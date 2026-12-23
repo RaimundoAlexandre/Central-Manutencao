@@ -23,7 +23,7 @@ jobs:
         env:
           QT_QPA_PLATFORM: windows
         run: |
-          foreach ($test in @('testar_refinamentos_148.py','testar_novidades.py','testar_discos_142.py','testar_manutencao_unificada.py')) {
+          foreach ($test in @('testar_refinamentos_148.py','testar_novidades.py','testar_discos_142.py','testar_manutencao_unificada.py','testar.py','testar_painel.py')) {
             python -u $test
             if ($LASTEXITCODE -ne 0) { throw "Falha: $test" }
           }

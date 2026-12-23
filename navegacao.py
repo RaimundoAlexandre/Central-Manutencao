@@ -97,7 +97,8 @@ def montar_interface(self, live):
                 fl.addWidget(label(titulo,"section"));self.grid(fl,tuple(n for n in nomes if n!="Diagnosticar rede"),icone)
             fl.addStretch()
             sc=QScrollArea();sc.setWidgetResizable(True);sc.setWidget(avancadas);tabs.addTab(sc,tr("Ferramentas avançadas"))
-            self.stack.addWidget(w)
+            outer=QScrollArea();outer.setWidgetResizable(True);outer.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Expanding);outer.setWidget(w)
+            self.stack.addWidget(outer)
             continue
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)

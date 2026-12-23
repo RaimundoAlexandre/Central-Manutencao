@@ -51,22 +51,22 @@ class PainelRede(QWidget):
         self.amostra.connect(self.receber_amostra);self.servidor_atual.connect(lambda s:self.status_teste.setText(s))
         l=QVBoxLayout(self);l.setContentsMargins(6,8,6,8);l.setSpacing(10)
         card=box(l);row=QHBoxLayout();card.addLayout(row)
-        row.addWidget(label("Diagnóstico de conexão","heading"),1)
-        self.btn_diag=button("Diagnosticar",self.consultar,"activity","blue");row.addWidget(self.btn_diag)
+        titulo=label("Diagnóstico de conexão","heading");titulo.setWordWrap(True);row.addWidget(titulo,1)
+        self.btn_diag=janela.action("Diagnosticar rede","activity","blue");row.addWidget(self.btn_diag)
         self.btn_opt=button("Otimizar",self.otimizar,"repair");row.addWidget(self.btn_opt);self.btn_opt.setEnabled(False)
         grid=QGridLayout();card.addLayout(grid);self.valores={}
         for i,(chave,titulo) in enumerate((("interfaces","Interfaces ativas"),("rota","Rota padrão"),("dns","Resolução DNS"),("ping","Ping externo"),("perda","Perda de pacotes"),("jitter","Variação de latência"))):
-            wrapper=QWidget();cl=QVBoxLayout(wrapper);cl.setContentsMargins(0,0,0,0);c=box(cl);c.addWidget(label(titulo,"sub"));v=label("—","metric");v.setWordWrap(True);c.addWidget(v);grid.addWidget(wrapper,i//3,i%3);self.valores[chave]=v
+            wrapper=QWidget();cl=QVBoxLayout(wrapper);cl.setContentsMargins(0,0,0,0);c=box(cl);titulo_metric=label(titulo,"sub");titulo_metric.setWordWrap(True);c.addWidget(titulo_metric);v=label("—","metric");v.setWordWrap(True);c.addWidget(v);grid.addWidget(wrapper,i//3,i%3);self.valores[chave]=v
         self.detalhe=label("Inicie para verificar a conexão. O diagnóstico não altera configurações.","sub");self.detalhe.setWordWrap(True);card.addWidget(self.detalhe)
         self.barra=barra_progresso(12,True,False);self.barra.hide();card.addWidget(self.barra)
         speed=box(l);speed.addWidget(label("Teste de velocidade","heading"))
-        row=QHBoxLayout();speed.addLayout(row);self.combo=QComboBox();self.combo.addItem("Servidor automático",None);self.combo.setMinimumWidth(140);row.addWidget(self.combo,1)
+        row=QHBoxLayout();speed.addLayout(row);self.combo=QComboBox();self.combo.addItem("Servidor automático",None);self.combo.setMinimumWidth(140);self.combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon);self.combo.setMinimumContentsLength(14);row.addWidget(self.combo,1)
         self.btn_servidor=button("Escolher servidor",self.escolher,"network");row.addWidget(self.btn_servidor)
         self.status_teste=label("M-Lab NDT7 · nenhuma medição realizada","sub");self.status_teste.setWordWrap(True);speed.addWidget(self.status_teste)
         self.vel=Velocimetro();speed.addWidget(self.vel)
         row=QHBoxLayout();speed.addLayout(row);self.medidas={}
         for k,t in (("download","Download"),("upload","Upload"),("ping","Latência TCP")):
-            c=box(row,weight=1);c.addWidget(label(t,"sub"));v=label("—","metric");c.addWidget(v);self.medidas[k]=v
+            c=box(row,weight=1);titulo_m=label(t,"sub");titulo_m.setWordWrap(True);c.addWidget(titulo_m);v=label("—","metric");v.setWordWrap(True);c.addWidget(v);self.medidas[k]=v
         self.comparacao=label("","sub");self.comparacao.setWordWrap(True);speed.addWidget(self.comparacao)
         row=QHBoxLayout();speed.addLayout(row)
         self.cancelar=button("Cancelar",self.stop.set);self.cancelar.hide();row.addWidget(self.cancelar)
