@@ -128,17 +128,10 @@ def montar_interface(self, live):
             gratis = label("Distribuição oficial gratuita. Não pague por cópias apresentadas como oficiais. Código próprio: MIT.", "sub")
             gratis.setWordWrap(True)
             card.addWidget(gratis)
-            card.addWidget(button("Baixar instalador oficial", lambda: QDesktopServices.openUrl(QUrl("https://github.com/RaimundoAlexandre/Central-Manutencao/releases/latest/download/WinOptimus-Setup.exe")), style="blue"), 0, Qt.AlignLeft)
+            card.addWidget(button("Baixar instalador", lambda: QDesktopServices.openUrl(QUrl("https://github.com/RaimundoAlexandre/Central-Manutencao/releases/latest/download/WinOptimus-Setup.exe")), style="blue"), 0, Qt.AlignLeft)
             url = "https://github.com/RaimundoAlexandre"
-            card.addWidget(
-                button(
-                    "github.com/RaimundoAlexandre  ↗",
-                    lambda: QDesktopServices.openUrl(QUrl(url)),
-                    style="blue",
-                ),
-                0,
-                Qt.AlignLeft,
-            )
+            link=button("GitHub do autor",lambda: QDesktopServices.openUrl(QUrl(url)),style="blue")
+            link.setToolTip(url);card.addWidget(link,0,Qt.AlignLeft)
         elif chave == "otimizacao":
             # Ajustes em primeiro plano; as ações conhecidas continuam acessíveis na segunda aba.
             from painel_otimizacoes import PainelOtimizacoes
@@ -285,8 +278,7 @@ def reflow(self):
             g.setColumnMinimumWidth(c, 0)
         for j, b in enumerate(bs):
             g.addWidget(b, j // cols, j % cols)
-    minimo_metricas=max(154,*(frame.minimumSizeHint().width() for frame,*_ in self.metrics))
-    k = max(1, min(5, (largura + 6) // (minimo_metricas+6)))
+    k = max(1, min(5, (largura + 6) // 154))
     for j, (frame, *_) in enumerate(self.metrics):
         self.stats.removeWidget(frame)
         self.stats.addWidget(frame, j // k, j % k)

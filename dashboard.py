@@ -79,7 +79,7 @@ def dashboard(self,l):
                      ("Armazenamento","disk"),("Rede","network")):
         f=QFrame();f.setObjectName("card")
         v=QVBoxLayout(f);v.setContentsMargins(9,5,9,5);v.setSpacing(2)
-        top=QHBoxLayout();top.setSpacing(4);top.addWidget(IconeLabel(ico,16));titulo=label(nome,"section");titulo.setWordWrap(True);top.addWidget(titulo,1)
+        top=QHBoxLayout();top.setSpacing(4);top.addWidget(IconeLabel(ico,16));titulo=RotuloElidido(nome,"section");top.addWidget(titulo,1)
         v.addLayout(top)
         a=label("—","metric");a.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
         d=RotuloElidido("Aguardando","sub")
@@ -99,7 +99,7 @@ def dashboard(self,l):
         valor=RotuloElidido("—","sub");valor.setAlignment(Qt.AlignRight|Qt.AlignVCenter)
         row.addWidget(valor,1);analise.addLayout(row)
         self.analise_linhas[chave]=valor
-    bottom=QHBoxLayout();self.analise_resumo=label("Aguardando análise","sub");self.analise_resumo.setWordWrap(True);bottom.addWidget(self.analise_resumo,1)
+    bottom=QBoxLayout(QBoxLayout.LeftToRight);self.analise_bottom=bottom;self.analise_resumo=label("Aguardando análise","sub");self.analise_resumo.setWordWrap(True);bottom.addWidget(self.analise_resumo,1)
     self.analisar_btn=button("Iniciar análise",lambda:iniciar_analise(self),"search","blue")
     bottom.addWidget(self.analisar_btn);analise.addLayout(bottom)
     rapido=box(self.central_painel,weight=1);rapido.setSpacing(6)
@@ -137,6 +137,7 @@ def reflow_painel(self,largura):
     if not hasattr(self,"central_painel"):return
     horizontal=largura>=800 and sum(self.central_painel.itemAt(i).minimumSize().width() for i in range(self.central_painel.count()))+8<=largura
     self.central_painel.setDirection(QBoxLayout.LeftToRight if horizontal else QBoxLayout.TopToBottom)
+    self.analise_bottom.setDirection(QBoxLayout.LeftToRight if largura>=680 else QBoxLayout.TopToBottom)
     _grade(self.atalhos_grid,self.atalhos_cards,4 if largura>=850 or not horizontal and largura>=510 else 2)
     _grade(self.categorias_grid,self.categorias_cards,4 if largura>=830 else 2 if largura>=380 else 1)
 

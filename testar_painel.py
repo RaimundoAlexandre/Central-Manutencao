@@ -10,7 +10,7 @@ os.environ["QT_QPA_PLATFORM"]="offscreen"
 import idioma
 idioma.IDIOMA="pt"
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication,QWidget
 from PySide6.QtTest import QTest
 from central import Window
 from catalogo_acoes import PAGINAS,GRUPO_ACAO,INTERNAS,INDICES,registros_busca
@@ -98,6 +98,10 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
     assert "2 un." in w.metrics[3][2].text()
     assert "C:" in w.metrics[3][2].toolTip() and "D:" in w.metrics[3][2].toolTip()
     # Registra a matriz completa, não interrompe na primeira página.
+    def limites(pagina):
+        """Diagnóstico das larguras reais: evita adivinhar a causa em outra máquina."""
+        itens=pagina.widget().findChildren(QWidget)
+        return sorted(((x.minimumSizeHint().width(),type(x).__name__,getattr(x,"text",lambda:"")()[:80]) for x in itens if x.isVisible()),reverse=True)[:6]
     falhas_layout=[]
     for tema in ("escuro","claro"):
         with patch("navegacao.salvar_tema"):
@@ -117,11 +121,11 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
                 if chave!="historico":
                     pagina=w.stack.currentWidget()
                     if pagina.horizontalScrollBar().maximum():
-                        falhas_layout.append((tema,chave,tamanho,"rolagem horizontal",pagina.horizontalScrollBar().maximum(),pagina.viewport().width(),pagina.widget().minimumSizeHint().width()))
+                        falhas_layout.append((tema,chave,tamanho,"rolagem horizontal",pagina.horizontalScrollBar().maximum(),pagina.viewport().width(),pagina.widget().minimumSizeHint().width(),limites(pagina)))
             w.go("inicio");app.processEvents()
             if tamanho==(1280,720):
                 if w.stack.currentWidget().verticalScrollBar().maximum() or w.nav_scroll.verticalScrollBar().maximum():
-                    falhas_layout.append((tema,tamanho,"rolagem vertical inicial"))
+                    falhas_layout.append((tema,tamanho,"rolagem vertical inicial",w.stack.currentWidget().verticalScrollBar().maximum(),w.nav_scroll.verticalScrollBar().maximum(),w.central_painel.direction(),w.stats.columnCount()))
                 assert w.grab().save(str(destino/f"inicio-{tema}.png"))
                 w.go("sistema");app.processEvents();assert w.grab().save(str(destino/f"sistema-{tema}.png"))
             if tamanho==(850,600):
@@ -136,7 +140,7 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
                 if (w.width(),w.height())!=tamanho:
                     falhas_layout.append((tema,chave,tamanho,"fonte ampliada/janela",w.size()))
                 if chave!="historico" and pagina.horizontalScrollBar().maximum():
-                    falhas_layout.append((tema,chave,tamanho,"fonte ampliada/rolagem",pagina.horizontalScrollBar().maximum()))
+                    falhas_layout.append((tema,chave,tamanho,"fonte ampliada/rolagem",pagina.horizontalScrollBar().maximum(),limites(pagina)))
         w.setStyleSheet("")
     assert not falhas_layout, falhas_layout
     w.close()
