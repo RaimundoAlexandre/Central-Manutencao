@@ -1,13 +1,14 @@
 """Painéis de consulta visual de áudio e rede; nenhuma alteração na abertura."""
 import ipaddress
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QApplication,QDialog,QVBoxLayout,QHBoxLayout,QGridLayout,
     QScrollArea,QWidget,QComboBox,QFileDialog)
-from componentes import painel,box,button,label,cartao_grade
+from componentes import painel,box,button,label,cartao_grade,IconeLabel,barra_progresso
+from tema import estado_visual
+from consulta_componentes import resumo_cards,mostrar_resumo
 from consultas_windows import consultar,formatar,informacoes_rede
 from desempenho import Tarefa
-from sistema import ASSETS,launch
+from sistema import launch
 from visual import resultado
 
 def texto_valor(value):
@@ -29,12 +30,10 @@ class TelaConsultaVisual(QDialog):
             linha=QHBoxLayout();linha.addWidget(label("Interface","sub"))
             self.interfaces=QComboBox();linha.addWidget(self.interfaces,1);l.addLayout(linha)
             self.interfaces.currentIndexChanged.connect(self.render)
-        if nome=="Adaptadores de rede":
-            grid=QGridLayout();l.addLayout(grid)
-            self.contadores=[]
-            for i,titulo in enumerate(("Adaptadores disponíveis","Conexões ativas")):
-                c=cartao_grade(grid,i,titulo,"network");v=label("—","metric");c.addWidget(v);self.contadores.append(v)
-        self.sumario=label("Consultando…","sub");l.addWidget(self.sumario)
+        if nome in ("Adaptadores de rede","Som"):
+            self.contadores=resumo_cards(l,("Dispositivos registrados","Sem erros reportados") if nome=="Som" else ("Adaptadores disponíveis","Links conectados"))
+        self.sumario=label("Aguardando consulta…","sub");self.sumario.setWordWrap(True);l.addWidget(self.sumario)
+        self.progresso=barra_progresso(altura=12,indeterminado=True,texto=False);self.progresso.hide();l.addWidget(self.progresso)
         scroll=QScrollArea();scroll.setWidgetResizable(True);w=QWidget();w.setObjectName("scrollBody")
         self.cards=QVBoxLayout(w);self.cards.setContentsMargins(0,0,0,0);self.cards.setSpacing(8)
         scroll.setWidget(w);l.addWidget(scroll,1)
@@ -60,14 +59,14 @@ class TelaConsultaVisual(QDialog):
     def recarregar(self):
         if self.job:return
         self.job=Tarefa(informacoes_rede if self.nome=="Informações de rede" else lambda:consultar(self.nome),self)
-        self.sumario.setText("Consultando…");self.estado()
+        self.sumario.setText("Consultando…");estado_visual(self.sumario,"info");self.progresso.show();self.estado()
         self.job.resultado.connect(self.receber);self.job.finished.connect(self.fim);self.job.start()
 
     def receber(self,dados):
         if isinstance(dados,Exception):
             self.dados=[]
             if self.nome=="Informações de rede":self.interfaces.clear()
-            self.render();self.sumario.setText("Consulta indisponível: "+str(dados)[:260]);return
+            self.render();self.sumario.setText("Consulta indisponível: "+str(dados)[:260]);estado_visual(self.sumario,"aviso");self.estado();return
         self.dados=dados
         if self.nome=="Informações de rede":
             idx=self.interfaces.currentData();self.interfaces.blockSignals(True);self.interfaces.clear()
@@ -76,15 +75,16 @@ class TelaConsultaVisual(QDialog):
             if pos<0:pos=next((i for i,d in enumerate(dados) if d.get("Status")=="Up" and d.get("IPv4Gateway")),0)
             if dados:self.interfaces.setCurrentIndex(pos)
             self.interfaces.blockSignals(False)
-        self.render();self.estado()
+        self.render();estado_visual(self.sumario,"neutro");self.estado()
 
     def fim(self):
-        self.job.deleteLater();self.job=None;self.estado()
+        self.job.deleteLater();self.job=None;self.progresso.hide();self.estado()
 
     def limpar(self):
         while self.cards.count():
             i=self.cards.takeAt(0)
-            if i.widget():i.widget().deleteLater()
+            if i.widget():
+                i.widget().hide();i.widget().deleteLater()
 
     def render(self,*_):
         self.limpar()
@@ -96,9 +96,9 @@ class TelaConsultaVisual(QDialog):
         ativos=sum(d.get("Status")==ok for d in self.dados)
         self.sumario.setText(f"{len(self.dados)} dispositivos • {ativos} sem erros reportados" if som
             else f"{len(self.dados)} adaptadores • {ativos} conexões ativas")
-        if not som:
-            self.contadores[0].setText(str(len(self.dados)));self.contadores[1].setText(str(ativos))
-            self.sumario.setText("Estado do link local • não indica acesso à internet.")
+        mostrar_resumo(self.contadores,(len(self.dados),ativos))
+        if not som:self.sumario.setText("Estado do link local • não indica acesso à internet.")
+        else:self.sumario.setText("Estado reportado pelo Windows; não indica necessariamente a saída de áudio ativa.")
         for d in self.dados:
             c=box(self.cards)
             if som:c.setContentsMargins(12,6,12,6);c.setSpacing(4)
@@ -107,10 +107,11 @@ class TelaConsultaVisual(QDialog):
             # Ícones são apenas categorias visuais, não uma inferência de saída ativa.
             icone=("audio-virtual" if "virtual" in nome else "headphones" if any(x in nome for x in ("usb","headset","headphone","fone")) else
                 "monitor" if any(x in nome for x in ("nvidia","amd high definition","hdmi","displayport")) else "speaker") if som else "network"
-            marca=label("");marca.setPixmap(QIcon(str(ASSETS/f"icones/{icone}.svg")).pixmap(28,28));row.addWidget(marca)
+            row.addWidget(IconeLabel(icone,28,"actionIcon",38))
             col=QVBoxLayout();col.setSpacing(2);n=label(texto_valor(d.get(chave)),"section");n.setWordWrap(True);col.addWidget(n)
             sub=label(texto_valor(d.get("Manufacturer" if som else "InterfaceDescription")),"sub");sub.setWordWrap(True);col.addWidget(sub);row.addLayout(col,1)
-            estado=d.get("Status");row.addWidget(label("Sem erros reportados" if som and estado=="OK" else formatar("Status",estado),"success" if estado==ok else "sub"))
+            estado=d.get("Status");texto={"Unknown":"Desconhecido","Disconnected":"Desconectado","Not Present":"Não presente"}.get(estado,formatar("Status",estado))
+            row.addWidget(label("Sem erros reportados" if som and estado=="OK" else texto,"success" if estado==ok else "sub"))
             row.addWidget(button("Detalhes",lambda dado=d:self.detalhes(dado)))
             if not som:
                 r=QHBoxLayout();c.addLayout(r)
@@ -161,6 +162,10 @@ class TelaConsultaVisual(QDialog):
             except OSError as e:resultado(self,self.nome,"Erro",str(e))
 
     def abrir(self,cmd):
+        """O atalho pode alterar configurações; não abre durante manutenção concorrente."""
+        parent=self.parent()
+        if self.job or getattr(parent,"busy",False) or getattr(getattr(parent,"painel_otimizacoes",None),"escrita",False):
+            self.sumario.setText("Aguarde a manutenção atual para alterar configurações.");return
         try:launch(cmd)
         except Exception as e:resultado(self,self.nome,"Erro",str(e))
 

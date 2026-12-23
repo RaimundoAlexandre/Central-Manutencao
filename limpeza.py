@@ -445,27 +445,40 @@ class EscolherLimpeza(QDialog):
     """Uma seleção única para as categorias de limpeza; nada é removido ao abrir."""
     def __init__(self,parent):
         super().__init__(parent)
-        from componentes import label,button,box
-        self.setWindowTitle("Limpeza completa");self.resize(810,455)
-        l=QVBoxLayout(self);l.addWidget(label("Limpeza completa","heading"))
-        l.addWidget(label("Escolha as categorias que deseja limpar. Nada é excluído antes de iniciar.","sub"))
+        from componentes import label,button,box,painel
+        self.setWindowTitle("Limpeza completa");self.resize(850,545)
+        l=QVBoxLayout(self);l.setContentsMargins(18,16,18,16);l.setSpacing(9)
+        painel(l,"Limpeza completa","Escolha as categorias; nenhuma remoção ocorre antes de iniciar.","clean")
+        descricoes={
+            "Temporários":"Arquivos antigos elegíveis do perfil.",
+            "Cache de miniaturas":"Miniaturas que o Windows recria.",
+            "Cache de ícones":"Ícones que o Windows recria.",
+            "Relatórios de falhas":"Despejos antigos de falhas.",
+            "Cache de shaders":"Cache de gráficos elegível.",
+            "Relatórios temporários":"Relatórios antigos do Windows.",
+            "Temporários do Windows":"Arquivos temporários antigos do sistema.",
+            "Prefetch (excepcional)":"Opcional; pode afetar a primeira inicialização de apps.",
+        }
         card=box(l);card.addWidget(label("Arquivos e caches","section"))
-        grid=QGridLayout();card.addLayout(grid);self.checks={};self.extra_checks={}
+        grid=QGridLayout();grid.setHorizontalSpacing(16);grid.setVerticalSpacing(6);card.addLayout(grid);self.checks={};self.extra_checks={}
         for i,g in enumerate(REGRAS):
             c=QCheckBox(g);c.setChecked(not g.startswith("Prefetch"))
-            grid.addWidget(c,i//2,i%2);self.checks[g]=c
+            col=QVBoxLayout();col.setSpacing(1);col.addWidget(c)
+            d=label(descricoes[g],"sub");d.setWordWrap(True);col.addWidget(d)
+            grid.addLayout(col,i//2,i%2);self.checks[g]=c
         card=box(l);card.addWidget(label("Limpezas complementares","section"))
         for chave,titulo in COMPLEMENTARES.items():
             c=QCheckBox(titulo);card.addWidget(c);self.extra_checks[chave]=c
-        aviso=label("Exclusão permanente dos arquivos elegíveis nas categorias selecionadas. Prefetch é excepcional; DISM só limpa quando recomenda.","sub")
+        aviso=label("Exclusão permanente dos arquivos elegíveis. A Lixeira também é esvaziada se selecionada. Prefetch é excepcional; DISM só limpa quando recomenda.","warning")
         aviso.setWordWrap(True);l.addWidget(aviso);l.addStretch()
-        row=QHBoxLayout();row.addStretch();row.addWidget(button("Cancelar",self.reject))
+        row=QHBoxLayout();self.count=label("","sub");row.addWidget(self.count,1);row.addWidget(button("Cancelar",self.reject))
         self.analisar_btn=button("Iniciar limpeza",self.accept,style="blue");row.addWidget(self.analisar_btn);l.addLayout(row)
         for c in (*self.checks.values(),*self.extra_checks.values()):c.toggled.connect(self.estado)
         self.estado()
 
     def estado(self,*_):
-        self.analisar_btn.setEnabled(bool(self.grupos() or self.extras()))
+        n=len(self.grupos())+len(self.extras());self.count.setText(f"{n} de {len(self.checks)+len(self.extra_checks)} categorias selecionadas")
+        self.analisar_btn.setEnabled(n>0)
 
     def grupos(self):
         return [g for g,c in self.checks.items() if c.isChecked()]

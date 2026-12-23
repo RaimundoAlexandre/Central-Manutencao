@@ -5,7 +5,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QFrame, QGridLayout,
     QHBoxLayout, QMessageBox, QScrollArea, QVBoxLayout, QWidget)
-from componentes import label, box, button
+from componentes import label, box, button,painel,cartao_grade
 from hardware import TelaHardware
 from idioma import tr
 
@@ -14,7 +14,7 @@ def iniciar_registro(self, nome):
     dlg = QDialog(self)
     dlg.setWindowTitle(tr(nome))
     layout = QVBoxLayout(dlg)
-    layout.addWidget(label("Analisar registro do Windows", "heading"))
+    painel(layout,"Analisar registro do Windows","Consulta conservadora, sem alteração automática.","shield")
     info = label("Verifica referências de aplicativos, inicialização e desinstaladores. Nenhuma referência será removida sem sua confirmação.", "sub")
     info.setWordWrap(True); layout.addWidget(info)
     footer = QHBoxLayout(); footer.addStretch()
@@ -31,7 +31,7 @@ def resumo_registro(self, nome, invalidas, total, falhas):
     dlg = QDialog(self)
     dlg.setWindowTitle(tr(nome))
     layout = QVBoxLayout(dlg)
-    layout.addWidget(label("Resultado da análise do registro", "heading"))
+    painel(layout,"Resultado da análise do registro","","history")
     layout.addWidget(label("Análise concluída em " + datetime.datetime.now().strftime("%d/%m/%Y às %H:%M:%S"), "sub"))
     if falhas:
         state, mensagem = "warning", "Análise parcial: algumas referências não puderam ser lidas."
@@ -69,11 +69,11 @@ def mostrar_cartoes(self,nome,cartoes):
     layout=QVBoxLayout(dlg)
     scroll=QScrollArea()
     scroll.setWidgetResizable(True)
-    content=QWidget()
+    content=QWidget();content.setObjectName("scrollBody")
     hardware = nome == "Hardware"
     if hardware:
         header=QHBoxLayout()
-        header.addWidget(label("Hardware","heading"))
+        titulo=QVBoxLayout();painel(titulo,"Hardware","Resumo do inventário do computador.","cpu");header.addLayout(titulo,1)
         header.addStretch()
         header.addWidget(button("Ver detalhes completos",lambda: self.hardware_detalhes("Processador"),style="blue"))
         layout.addLayout(header)
@@ -81,14 +81,11 @@ def mostrar_cartoes(self,nome,cartoes):
     texto=[]
     for idx,(titulo, campos) in enumerate(cartoes):
         if hardware:
-            frame=QFrame(); frame.setObjectName("card")
-            card=QVBoxLayout(frame); card.setContentsMargins(13,11,13,11); card.setSpacing(7)
-            cards.addWidget(frame,idx//2,idx%2)
+            icones={"Processador":"cpu","Placa de vídeo":"monitor","Memória RAM":"cpu","Sistema operacional":"monitor","Discos":"disk","Rede":"network"}
+            card=cartao_grade(cards,idx,titulo,icones.get(titulo,"settings"))
         else:
             card=box(cards)
-        h=label(titulo,"heading")
-        h.setWordWrap(True)
-        card.addWidget(h)
+            h=label(titulo,"heading");h.setWordWrap(True);card.addWidget(h)
         texto.append(titulo)
         for k,v in campos.items():
             linha=QHBoxLayout()
