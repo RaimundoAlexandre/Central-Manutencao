@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 from threading import Event, Thread
+import hashlib
 import os
 import re
 import subprocess
@@ -212,14 +213,20 @@ def buscar(origem, cancelar, lote, virtual=False, limite=LIMITE):
 def estado(origem, r, cancelar):
     """Confirma inode não alocado imediatamente antes e depois da extração."""
     def ler(saida):
-        dados = saida.read(128 * 1024 + 1)
-        if len(dados) > 128 * 1024:
-            raise RuntimeError("Metadados excessivos.")
-        return dados
-    dados = executar("istat.exe", ["-B", "1", *argumentos(origem), r.inode.split("-")[0]], cancelar, ler, 60)
-    if not re.search(rb"(?im)^\s*Not Allocated(?: File)?\s*$", dados):
-        raise RuntimeError("Registro reutilizado ou estado não confirmado.")
-    return dados
+        # O istat atual usa -B para volumes de pools, não para limitar blocos.
+        # Verifica o cabeçalho e calcula um hash incremental da saída completa.
+        cabecalho = saida.read(16384)
+        if not re.search(rb"(?im)^\s*Not Allocated(?: File)?\s*$", cabecalho):
+            raise RuntimeError("Registro reutilizado ou estado não confirmado.")
+        h = hashlib.sha256(cabecalho)
+        total = len(cabecalho)
+        while bloco := saida.read(65536):
+            total += len(bloco)
+            if total > 32 * 1024**2:
+                raise RuntimeError("Metadados excessivos.")
+            h.update(bloco)
+        return h.digest()
+    return executar("istat.exe", argumentos(origem) + [r.inode.split("-")[0]], cancelar, ler, 60)
 
 
 def nome_seguro(nome):

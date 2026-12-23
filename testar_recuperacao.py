@@ -126,7 +126,7 @@ def teste_nativo():
                 arquivos = list(Path(pasta).iterdir())
                 if not arquivos:
                     from recuperacao_motor import binarios, argumentos
-                    proc = subprocess.run([str(binarios()/"istat.exe"), "-B", "1", *argumentos(origem), excluidos[0].inode.split("-")[0]], capture_output=True, timeout=30)
+                    proc = subprocess.run([str(binarios()/"istat.exe"), *argumentos(origem), excluidos[0].inode.split("-")[0]], capture_output=True, timeout=30)
                     print("istat", repr(proc.stdout[:12000]), repr(proc.stderr[:2000]), flush=True)
                 assert len(arquivos) == 1, resultados
                 assert hashlib.sha256(arquivos[0].read_bytes()).digest() == hashlib.sha256(dados).digest()
