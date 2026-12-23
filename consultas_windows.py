@@ -68,18 +68,30 @@ def consultar(nome):
 def informacoes_rede():
     """Identifica todas as interfaces sem misturar gateways/DNS de adaptadores diferentes."""
     dados=read_json("""
-    $rows=@(Get-NetIPConfiguration -All | ForEach-Object {
-        $c=$_; $a=$c.NetAdapter
-        [ordered]@{InterfaceAlias=$c.InterfaceAlias;InterfaceDescription=$c.InterfaceDescription;
-            InterfaceIndex=$c.InterfaceIndex;Status=if($a){$a.Status.ToString()}else{''};
-            IPv4=@($c.IPv4Address | ForEach-Object {$_.IPAddress});
-            PrefixLength=@($c.IPv4Address | ForEach-Object {$_.PrefixLength});
-            IPv6=@($c.IPv6Address | ForEach-Object {$_.IPAddress});
-            IPv4Gateway=@($c.IPv4DefaultGateway | ForEach-Object {$_.NextHop});
-            IPv6Gateway=@($c.IPv6DefaultGateway | ForEach-Object {$_.NextHop});
-            DNS=@($c.DNSServer | ForEach-Object {$_.ServerAddresses});
-            Dhcp=if($c.NetIPv4Interface){$c.NetIPv4Interface.Dhcp.ToString()}else{''};
-            LinkSpeed=if($a){$a.LinkSpeed}else{''};MacAddress=if($a){$a.MacAddress}else{''}}
+    # As consultas independentes evitam o erro interno de Get-NetIPConfiguration
+    # quando o Windows devolve mais de um adaptador para um índice.
+    $interfaces=@(Get-NetIPInterface)
+    $adapters=@(Get-NetAdapter -IncludeHidden)
+    $addresses=@(Get-NetIPAddress)
+    $routes=@(Get-NetRoute | Where-Object {$_.DestinationPrefix -in @('0.0.0.0/0','::/0')})
+    $dns=@(Get-DnsClientServerAddress)
+    $rows=@($interfaces | Group-Object InterfaceIndex | ForEach-Object {
+        $grupo=$_.Group; $i=$grupo[0].InterfaceIndex
+        $v4=@($grupo | Where-Object {$_.AddressFamily -eq 'IPv4'})
+        $a=@($adapters | Where-Object {$_.InterfaceIndex -eq $i -and $_.Name -eq $grupo[0].InterfaceAlias})
+        $ips4=@($addresses | Where-Object {$_.InterfaceIndex -eq $i -and $_.AddressFamily -eq 'IPv4'})
+        $ips6=@($addresses | Where-Object {$_.InterfaceIndex -eq $i -and $_.AddressFamily -eq 'IPv6'})
+        [ordered]@{InterfaceAlias=$grupo[0].InterfaceAlias;
+            InterfaceDescription=if($a.Count -eq 1){$a[0].InterfaceDescription}else{''};
+            InterfaceIndex=$i;Status=if($a.Count -eq 1){$a[0].Status.ToString()}else{''};
+            IPv4=@($ips4 | ForEach-Object {$_.IPAddress});
+            PrefixLength=@($ips4 | ForEach-Object {$_.PrefixLength});
+            IPv6=@($ips6 | ForEach-Object {$_.IPAddress});
+            IPv4Gateway=@($routes | Where-Object {$_.InterfaceIndex -eq $i -and $_.DestinationPrefix -eq '0.0.0.0/0'} | ForEach-Object {$_.NextHop});
+            IPv6Gateway=@($routes | Where-Object {$_.InterfaceIndex -eq $i -and $_.DestinationPrefix -eq '::/0'} | ForEach-Object {$_.NextHop});
+            DNS=@($dns | Where-Object {$_.InterfaceIndex -eq $i} | ForEach-Object {$_.ServerAddresses} | Select-Object -Unique);
+            Dhcp=if($v4.Count -eq 1){$v4[0].Dhcp.ToString()}else{''};
+            LinkSpeed=if($a.Count -eq 1){$a[0].LinkSpeed}else{''};MacAddress=if($a.Count -eq 1){$a[0].MacAddress}else{''}}
     })
     ConvertTo-Json -InputObject $rows -Depth 5 -Compress
     """)

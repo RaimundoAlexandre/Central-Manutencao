@@ -46,10 +46,14 @@ jobs:
             python -u $t
             if ($LASTEXITCODE -ne 0) { throw "Falha: $t" }
           }
-      - name: Validar consultas reais e instalador oficial em VM descartável
+      - name: Validar consultas reais em VM descartável
         shell: pwsh
         run: |
           python -u -c "from consultas_windows import consultar,informacoes_rede; assert isinstance(informacoes_rede(),list); assert isinstance(consultar('Som'),list); assert isinstance(consultar('Adaptadores de rede'),list); print('Consultas reais aprovadas (dados não registrados).')"
           if ($LASTEXITCODE -ne 0) { throw 'Falha nas consultas reais' }
+      - name: Validar instalador oficial em VM descartável
+        if: always() && !cancelled()
+        shell: pwsh
+        run: |
           python -u -c "from directx import instalar; r=instalar(lambda i,t,s:print(s,flush=True)); print(r); assert r[0]=='Concluído',r"
           if ($LASTEXITCODE -ne 0) { throw 'Instalação DirectX não confirmada na VM de teste' }
