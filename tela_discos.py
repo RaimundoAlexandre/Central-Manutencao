@@ -5,7 +5,7 @@ from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QWidget,QScrollAr
 from componentes import painel,box,label,button,IconeLabel,Job,barra_progresso
 from consultas_windows import mapa_discos,formatar
 from particionamento import (MIB,disco_editavel,volume_editavel,redimensionavel,limpar_permitido,
-                             receptor,espaco_livre,limites_volume,dividir,unir,acao_volume,criar,limpar_disco,FORMATOS)
+                             receptor,pode_estender,espaco_livre,limites_volume,dividir,unir,acao_volume,criar,limpar_disco,FORMATOS)
 from visual import confirmar
 from sistema import launch
 
@@ -70,7 +70,7 @@ class TelaDiscos(QDialog):
         """Desabilita ações enquanto o único trabalhador de disco está ativo."""
         if self.job:return
         self.modo=modo;self.resultado=None;self.job=Job(fn,self);self.job.result.connect(self.receber);self.job.finished.connect(self.fim)
-        self.progresso.show();self.status.setText("Em andamento…");self.estado();self.job.start()
+        self.progresso.show();self.status.setText("Consultando limites de tamanho no Windows…" if modo=="limites" else "Em andamento…");self.estado();self.job.start()
     def receber(self,r):
         """Guarda o resultado para finalizar na thread da interface."""
         self.resultado=r
@@ -119,9 +119,12 @@ class TelaDiscos(QDialog):
         self.disco_btn.setVisible(limpar_permitido(d) and d.get("PartitionStyle")!="RAW");self.disco_btn.setEnabled(livre and limpar_permitido(d) and d.get("PartitionStyle")!="RAW")
         if p:
             self.nota.setText(f"Disco {d['Number']} · {nome_particao(p)} · {tamanho(p.get('Size'))}")
-            if redimensionavel(d,p):permitidas+=["redimensionar","estender"]
+            if redimensionavel(d,p):permitidas+=["redimensionar"]
+            if pode_estender(d,p):permitidas+=["estender"]
             if volume_editavel(d,p) and p.get("IsBoot") is False:permitidas+=["formatar","excluir","nome","letra"]
-            if receptor(d,p):permitidas+=["unir"]
+            if receptor(d,p):
+                permitidas+=["unir"]
+                if "excluir" in permitidas:permitidas.remove("excluir")
         else:
             self.nota.setText(f"Disco {d['Number']} · Espaço não alocado: {tamanho(espaco_livre(d))}")
             if disco_editavel(d) and espaco_livre(d)>=32*MIB:permitidas+=["criar"]
@@ -216,7 +219,8 @@ class TelaDiscos(QDialog):
         d,p,acao=self.pendente
         if not isinstance(r,dict) or any(type(r.get(k)) is not int for k in ("SizeMin","SizeMax")):self.status.setText("Limites indisponíveis.");return
         if acao=="redimensionar":
-            m=min(2147483647,(p["Size"]-r["SizeMin"])//MIB)
+            minimo=((p["Offset"]+r["SizeMin"]+MIB-1)//MIB)*MIB-p["Offset"]
+            m=min(2147483647,(p["Size"]-minimo)//MIB)
             if m<32:self.status.setText("O Windows não permite reduzir esta unidade no momento.");return
             n,ok=QInputDialog.getInt(self,"Particionar",f"{nome_particao(p)} · tamanho da nova unidade (MiB)",min(m,10240),32,m)
             if ok and confirmar(self,f"Disco {d['Number']} · {nome_particao(p)}\nReduzir a unidade e criar outra de {n} MiB em NTFS. Faça backup antes de continuar.","Particionar"):

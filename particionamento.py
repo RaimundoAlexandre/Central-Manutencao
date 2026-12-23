@@ -4,9 +4,11 @@ A interface propõe ações; somente a reconsulta no executor autoriza alteraç�
 Operações compostas não são transações: erros indicam o estado parcial possível.
 """
 import re
+import json
+from subprocess import TimeoutExpired
 from disco_operacoes import literal, BARRAMENTOS
 from consultas_windows import segmentos_disco
-from sistema import ps, read_json
+from sistema import ps
 
 MIB = 2**20
 DADOS = "{EBD0A0A2-B9E5-4433-87C0-68B6B72699C7}"
@@ -43,6 +45,14 @@ def espaco_livre(d):
     if d.get("PartitionStyle")=="RAW" and type(d.get("Size")) is int:
         return max(0,d["Size"]-4*MIB)
     return int(d.get("LargestFreeExtent") or 0)
+
+def pode_estender(d,p):
+    """Só apresenta Estender quando existe intervalo contíguo relevante à direita."""
+    if not redimensionavel(d,p):return False
+    try:
+        fim=p["Offset"]+p["Size"]
+        return any(q is None and inicio==fim and n>=MIB for inicio,n,q in segmentos_disco(d))
+    except ValueError:return False
 
 def receptor(d,p):
     """Só oferece reincorporação ao volume NTFS imediatamente anterior, sem mover dados."""
@@ -81,7 +91,7 @@ function ProtegerDados($p) {{
 
 def alvo(d,p,var="p",resize=False):
     """Confirma partição, volume e identidade de montagem no instante da ação."""
-    if not volume_editavel(d,p) or (resize and not redimensionavel(d,p)):raise ValueError("Volume não elegível.")
+    if not volume_editavel(d,p) or (resize and not redimensionavel(d,p)) or (not resize and p.get("IsBoot") is not False):raise ValueError("Volume não elegível ou protegido.")
     tipo=(f"${var}.GptType -ne {literal(DADOS)}" if d["PartitionStyle"]=="GPT" else f"[int]${var}.MbrType -ne {numero(p['MbrType'])}")
     guard=f"if(${var}.IsBoot -eq $true){{if($env:SystemDrive -ne (${var}.DriveLetter+':')){{throw 'Volume de inicialização não confirmado.'}}}}else{{ProtegerDados ${var}}}" if resize else f"ProtegerDados ${var}"
     return f"""
@@ -102,12 +112,15 @@ if(${p}.IsBoot -eq $true -and {n} -lt ${p}.Size -and ($v.SizeRemaining - (${p}.S
 
 def limites_volume(d,p,virtual=True):
     """Consulta nativa; limita a redução do Windows também pela reserva de espaço."""
-    return read_json(inicio(d,virtual)+alvo(d,p,resize=True)+"""
+    script=inicio(d,virtual)+alvo(d,p,resize=True)+"""
 $l=Get-PartitionSupportedSize -InputObject $p
 $m=$l.SizeMin
-if($p.IsBoot -eq $true){$m=[Math]::Max([long]$m,[long]($p.Size-[Math]::Max(0,([long]$v.SizeRemaining-20GB))))}
+if($p.IsBoot -eq $true){$m=[Math]::Max([long]$m,[long]($p.Size-[Math]::Max([long]0,([long]$v.SizeRemaining-20GB))))}
 @{SizeMin=$m;SizeMax=$l.SizeMax} | ConvertTo-Json -Compress
-""")
+"""
+    try:return json.loads(ps(script,180).strip().lstrip("\ufeff"))
+    except TimeoutExpired:raise RuntimeError("O Windows demorou demais para calcular os limites. Tente novamente após encerrar outras atividades de disco.") from None
+    except ValueError:raise RuntimeError("O Windows não retornou limites válidos.") from None
 
 def nova_particao(offset=None,n=None):
     """Criação e formatação exclusivamente da partição recém criada e identificada."""
@@ -123,18 +136,24 @@ ProtegerDados $r
 Format-Volume -Partition $r -FileSystem NTFS -Confirm:$false | Out-Null
 """
 
+def tamanho_divisao(p,quantia):
+    """Alinha o início da nova unidade a 1 MiB, mesmo se o fim atual não estiver alinhado."""
+    numero(quantia,32*MIB)
+    if quantia%MIB:raise ValueError("Escolha o tamanho em MiB inteiros.")
+    n=((p["Offset"]+p["Size"]-quantia)//MIB)*MIB-p["Offset"]
+    numero(n,MIB)
+    return n,p["Size"]-n
+
 def dividir(d,p,quantia,virtual=True):
     """Reduz e cria uma unidade exatamente no intervalo liberado."""
-    numero(quantia,32*MIB)
-    n=p["Size"]-quantia
-    if n%MIB or quantia%MIB or p["Offset"]%MIB:raise ValueError("Alinhamento de partição não suportado.")
+    n,liberado=tamanho_divisao(p,quantia)
     script=inicio(d,virtual)+alvo(d,p,resize=True)+tamanho_seguro("p",n)+f"""
 Resize-Partition -InputObject $p -Size {n}
 try {{
  $d=DiscoAtual
  $a=Get-Partition -DiskNumber $d.Number -PartitionNumber $p.PartitionNumber
  if($a.UniqueId -cne $p.UniqueId -or $a.Offset -ne $p.Offset -or $a.Size -ne {n}){{throw 'Redução não confirmada.'}}
- {nova_particao(p['Offset']+n,quantia)}
+ {nova_particao(p['Offset']+n,liberado)}
 }} catch {{throw ('Redução efetuada; confira o espaço não alocado antes de tentar novamente. '+$_.Exception.Message)}}
 """
     return ps(script,3600)

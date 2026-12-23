@@ -13,7 +13,7 @@ from tela_saude_discos import TelaSaudeDiscos
 from capacidade_disco import candidatos,testar_blocos,BLOCO,RESERVA
 from disco_operacoes import proteger,criar_particao,executar,limites,editar_volume
 from consultas_windows import mapa_discos
-from particionamento import dividir,unir,receptor,acao_volume,limites_volume,limpar_disco,criar,redimensionavel
+from particionamento import dividir,unir,receptor,acao_volume,limites_volume,limpar_disco,criar,redimensionavel,tamanho_divisao
 from sistema import ps,read_json
 
 def recusa(fn):
@@ -44,6 +44,10 @@ def disco(n,bus="NVMe",critico=False):
     return dict(Number=n,Size=2**31,Name="Disco exemplo "+str(n),BusType=bus,UniqueId="d"+str(n),PartitionStyle="GPT",BootFromDisk=False,IsClustered=False,HealthStatus="Healthy",LargestFreeExtent=512*2**20,IsBoot=critico,IsSystem=False,IsOffline=False,IsReadOnly=False,Partitions=[p])
 d0,d1,d2=disco(0,critico=True),disco(1),disco(2,"USB")
 assert not disco_dados(d0) and disco_dados(d1)
+n,lib=tamanho_divisao(dict(Offset=121634816,Size=160939621888),64*2**20)
+assert (121634816+n)%2**20==0 and 64*2**20<=lib<65*2**20
+recusa(lambda:acao_volume(d0,d0["Partitions"][0],"formatar","NTFS",False))
+recusa(lambda:limpar_disco(d0,virtual=False))
 assert len(candidatos([d0,d1,d2]))==1,candidatos([d0,d1,d2])
 d2["Partitions"][0]["VolumePath"]="D:\\";assert not candidatos([d2]);d2=disco(2,"USB")
 p=d1["Partitions"][0]
@@ -110,10 +114,11 @@ if os.name=="nt" and os.getenv("WINOPTIMUS_TEST_VHD_142")=="1":
             limpar_disco(consultar());d=consultar();assert d["PartitionStyle"]=="RAW" and not d["Partitions"]
             criar(d,128*2**20);assert volume()["Size"]==128*2**20
             limpar_disco(consultar(),True);assert volume()["Size"]>128*2**20
+            print("VHD: dividir, preservar arquivo, reincorporar, formatar, limpar e recriar confirmados.")
             # Windows real: apenas leitura de limites, nunca mutação do disco de boot da CI.
             for real in mapa_discos():
                 for parte in real["Partitions"]:
                     if parte.get("IsBoot") and redimensionavel(real,parte):
                         l=limites_volume(real,parte,False);assert l["SizeMin"]>0 and l["SizeMax"]>=parte["Size"]
-            print("VHD: dividir, preservar arquivo, reincorporar, formatar, limpar e recriar confirmados.")
+            print("Consulta dos limites do Windows concluída (somente leitura).")
         finally:ps(f"Dismount-DiskImage -ImagePath {literal(str(vhd))}",60)
