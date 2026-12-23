@@ -89,6 +89,20 @@ function ProtegerDados($p) {{
 }}
 """
 
+def proteger_recuperacao(var=None,especial=False):
+    """Consulta Windows RE antes de apagar, sem modificar sua configuração.
+    O caminho é independente do idioma; reservas antigas sem localização
+    verificável são mantidas. O comando nunca desabilita a recuperação.
+    """
+    alvo_id = f" -and [int]$m.Groups[2].Value -eq ${var}.PartitionNumber" if var else ""
+    script=r"""
+$info=(& "$env:SystemRoot\System32\reagentc.exe" /info | Out-String)
+if($LASTEXITCODE -ne 0){throw 'Não foi possível verificar a recuperação do Windows.'}
+$localizacoes=[regex]::Matches($info,'(?i)harddisk(\d+)\\partition(\d+)')
+"""
+    if especial:script+="if($localizacoes.Count -eq 0){throw 'Localização da recuperação não confirmada.'}\n"
+    return script+f"foreach($m in $localizacoes){{if([int]$m.Groups[1].Value -eq $d.Number{alvo_id}){{throw 'A recuperação do Windows utiliza este alvo.'}}}}\n"
+
 def alvo(d,p,var="p",resize=False):
     """Confirma partição, volume e identidade de montagem no instante da ação."""
     if not volume_editavel(d,p) or (resize and not redimensionavel(d,p)) or (not resize and p.get("IsBoot") is not False):raise ValueError("Volume não elegível ou protegido.")
@@ -166,6 +180,9 @@ def unir(d,p,q,virtual=True):
 if($q.Offset+$q.Size -ne $p.Offset){{throw 'Volumes não contíguos.'}}
 $l=Get-PartitionSupportedSize -InputObject $q
 if($l.SizeMax -lt $q.Size -or $l.SizeMin -gt $q.Size){{throw 'Destino não admite redimensionamento.'}}
+{proteger_recuperacao("p")}
+$d=DiscoAtual
+{alvo(d,p)}
 Remove-Partition -InputObject $p -Confirm:$false
 try {{
  $d=DiscoAtual
@@ -180,10 +197,10 @@ def acao_volume(d,p,acao,valor=None,virtual=True):
     script=inicio(d,virtual)+alvo(d,p,resize=acao=="estender")
     if acao=="estender":
         script+=tamanho_seguro("p",valor)+f"if({valor} -le $p.Size){{throw 'Tamanho não aumenta o volume.'}};Resize-Partition -InputObject $p -Size {valor}"
-    elif acao=="excluir":script+="Remove-Partition -InputObject $p -Confirm:$false"
+    elif acao=="excluir":script+=proteger_recuperacao("p")+"\n$d=DiscoAtual\n"+alvo(d,p)+"Remove-Partition -InputObject $p -Confirm:$false"
     elif acao=="formatar":
         if valor not in FORMATOS:raise ValueError("Formato inválido.")
-        script+="Format-Volume -Partition $p -FileSystem "+literal(valor)+" -Confirm:$false | Out-Null"
+        script+=proteger_recuperacao("p")+"\n$d=DiscoAtual\n"+alvo(d,p)+"Format-Volume -Partition $p -FileSystem "+literal(valor)+" -Confirm:$false | Out-Null"
     elif acao=="nome":script+="Set-Volume -InputObject $v -NewFileSystemLabel "+literal(valor)
     elif acao=="letra":
         if not re.fullmatch("[D-Z]",valor):raise ValueError("Letra inválida.")
@@ -206,11 +223,13 @@ def limpar_disco(d,formatar=False,virtual=True):
     Se houver WinRE e sua localização não puder ser confirmada, recusa por segurança.
     """
     if not limpar_permitido(d):raise ValueError("Disco protegido.")
-    script=inicio(d,virtual)+"""
+    partes=d.get("Partitions",[])
+    especial=any(p.get("Type")=="Recovery" or str(p.get("GptType")).upper()=="{DE94BBA4-06D1-4D40-A16A-BFD50179D6AC}" or p.get("MbrType")==39 for p in partes)
+    script=inicio(d,virtual)+proteger_recuperacao(especial=especial)+"""
+$d=DiscoAtual
 if($d.IsBoot -ne $false -or $d.IsSystem -ne $false -or $d.BootFromDisk -ne $false){throw 'Disco de inicialização protegido.'}
 $partes=@(Get-Partition | Where-Object DiskNumber -eq $d.Number)
 """
-    partes=d.get("Partitions",[])
     script+=f"if($partes.Count -ne {len(partes)}){{throw 'Mapa alterado.'}}\n"
     for p in partes:
         script+=f"""
@@ -218,13 +237,7 @@ $t=@($partes | Where-Object {{$_.PartitionNumber -eq {numero(p['PartitionNumber'
 if($t.Count -ne 1){{throw 'Mapa alterado.'}}
 ProtegerDados $t[0]
 """
-    script+=r"""
-if(@($partes | Where-Object {$_.Type -eq 'Recovery' -or $_.GptType -eq '{DE94BBA4-06D1-4D40-A16A-BFD50179D6AC}' -or [int]$_.MbrType -eq 39}).Count -gt 0){
- $info=(& "$env:SystemRoot\System32\reagentc.exe" /info | Out-String)
- if($LASTEXITCODE -ne 0 -or $info -notmatch '(?i)harddisk(\d+)\\partition(\d+)' -or [int]$Matches[1] -eq $d.Number){throw 'Não foi possível excluir com segurança a dependência do Windows RE.'}
-}
-Clear-Disk -InputObject $d -RemoveData -RemoveOEM -Confirm:$false
-"""
+    script+="\nClear-Disk -InputObject $d -RemoveData -RemoveOEM -Confirm:$false\n"
     if formatar:
         script+="\n$d=DiscoAtual;if($d.PartitionStyle -ne 'RAW'){throw 'Disco não está vazio.'};Initialize-Disk -InputObject $d -PartitionStyle GPT | Out-Null\n"+nova_particao()
     return ps(script,3600)

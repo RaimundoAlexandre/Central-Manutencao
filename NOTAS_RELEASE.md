@@ -1,3 +1,10 @@
+## WinOptimus 1.4.3
+
+- Gerenciar discos: unidades montadas em cartões compactos, ocupação e capacidade, aba interna de detalhes e exportação; reservas do sistema fora da visão principal.
+- Particionar reduz volumes NTFS básicos elegíveis e cria outra unidade; Desparticionar exclui a unidade selecionada e reincorpora o espaço à unidade NTFS contígua anterior. Estender utiliza espaço não alocado imediatamente à direita. O Windows limita os tamanhos possíveis; preservar ao menos 20 GiB livres no volume de inicialização ao reduzir.
+- Formatar ou excluir volumes de dados, limpar integralmente discos secundários identificados e recriar volumes em disco RAW. Partições essenciais e dependências de inicialização/paginação/recuperação são protegidas; se não for possível confirmar a segurança, a operação será recusada. Faça backup: exclusão e formatação são irreversíveis; operações compostas podem deixar espaço não alocado caso uma etapa posterior falhe.
+- Atualização direta a partir de 1.3.13, preservando o protocolo e demais ferramentas. Distribuição sem assinatura Authenticode independente.
+
 ## WinOptimus 1.4.2
 
 - Saúde de discos: duas abas, cartões compactos, detalhes e exportação sob demanda, diagnóstico nativo e SMART opcional associado por identidade.
