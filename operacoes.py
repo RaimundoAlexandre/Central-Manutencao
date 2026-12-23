@@ -40,12 +40,12 @@ def catalogo(self, name, rows):
     dlg = Seletor(self, "Instalar aplicativos", registros, pacotes=True, mais=extras)
     if rows is None:
         # O catálogo local aparece imediatamente; o inventário é complementar.
-        self.worker(lambda:package_rows("list"), dlg.marcar_instalados)
+        self.worker(lambda:package_rows("list",timeout=60), dlg.marcar_instalados)
     if dlg.exec():
         term = dlg.consulta
         ids = dlg.selecionados()
         if term:
-            self.dispatch(name, "packages:install", lambda: package_rows("search", term))
+            self.dispatch(name, "packages:install", lambda: package_rows("search", term, timeout=60))
         elif ids:
             self.revisar_fila(name, "install", ids)
     dlg.deleteLater()
@@ -258,7 +258,7 @@ def start(self, name):
         dlg=TelaProgramas(self);dlg.exec();dlg.deleteLater()
         return
     if cmd == "uninstall":
-        self.dispatch(name, "packages:uninstall", lambda: package_rows("list"))
+        self.dispatch(name, "packages:uninstall", lambda: package_rows("list",timeout=60))
         return
     if cmd == "residuos":
         self.dispatch(name, "residuos", residuos.analisar_detalhado)
@@ -361,7 +361,7 @@ def start(self, name):
             self.catalogo(name, None)
             return
         query = "upgrade" if cmd == "upgrade" else "search"
-        self.dispatch(name, "packages:" + ("upgrade" if cmd == "upgrade" else "install"), lambda: package_rows(query, term.strip()))
+        self.dispatch(name, "packages:" + ("upgrade" if cmd == "upgrade" else "install"), lambda: package_rows(query, term.strip(),timeout=60))
         return
     if cmd in ("power", "info"):
         self.dispatch(
@@ -578,6 +578,9 @@ def _handle(self, r):
         self.details(r)
         return
     if mode.startswith("packages:"):
+        # Não oferecer IDs ambíguos de uma saída tabular do WinGet.
+        from gerenciar_apps import identidades_win_get
+        r=list(identidades_win_get(r).values())
         if not r:
             self.showtext(name, "Nenhum pacote selecionável encontrado. Tente outro nome ou confira o WinGet.")
             return

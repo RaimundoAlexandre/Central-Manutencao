@@ -157,7 +157,9 @@ with tempfile.TemporaryDirectory() as tmp:
             processes,reason=bloqueios.identificar(a)
             assert isinstance(processes,list) and isinstance(reason,int)
         assert a.read_text(encoding="utf-8")=="controle"
-    dlg=residuos.PreviaResiduos(w,[("Exemplo",root)],1)
+    # A pasta temporária simula uma identidade previamente confirmada para testar a seleção.
+    with patch.object(residuos,"identidade_pasta",return_value=(1,2,3)):
+        dlg=residuos.PreviaResiduos(w,[("Exemplo",root)],1)
     assert not dlg.selecionados() and not dlg.review.isEnabled()
     dlg.table.item(0,0).setCheckState(Qt.Checked)
     assert dlg.selecionados()==[("Exemplo",root)] and dlg.review.isEnabled()

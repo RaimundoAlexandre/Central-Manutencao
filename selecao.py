@@ -3,7 +3,7 @@ import json
 import unicodedata
 from idioma import tr
 
-from PySide6.QtCore import Qt, QSaveFile, QIODevice, QFileInfo, QSize, QUrl, QBuffer, QByteArray
+from PySide6.QtCore import Qt, QSaveFile, QIODevice, QFileInfo, QSize, QUrl, QBuffer, QByteArray, QTimer, QEvent
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest, QNetworkReply
 from PySide6.QtGui import QImageReader
 from sistema import ASSETS, DATA
@@ -158,9 +158,9 @@ class Seletor(QDialog):
         self.busca.setPlaceholderText("Filtrar por nome ou descrição…")
         filtros.addWidget(self.busca, 1)
         self.grupo = QComboBox()
-        self.grupo.setVisible(len({r[0] for r in registros}) > 1)
+        self.grupo.setVisible(len({r[0] for r in [*registros,*self.mais]}) > 1)
         self.grupo.addItem(tr("Todas as categorias"),None)
-        for grupo in dict.fromkeys(r[0] for r in registros):
+        for grupo in dict.fromkeys(r[0] for r in [*registros,*self.mais]):
             self.grupo.addItem(tr(grupo) if favoritos is not None else grupo,grupo)
         filtros.addWidget(self.grupo)
         self.somente = QCheckBox(tr("Somente favoritas"))
@@ -175,6 +175,13 @@ class Seletor(QDialog):
         self.network = QNetworkAccessManager(self) if self.app_icons else None
         self.ico_pendentes = {}
         self.ico_falhas = set()
+        self.ico_solicitados = set()
+        # Carrega ícones remotos apenas para cartões no viewport; nunca bloqueia a pesquisa.
+        self.ico_timer=QTimer(self);self.ico_timer.setSingleShot(True);self.ico_timer.setInterval(120)
+        self.ico_timer.timeout.connect(self.icones_visiveis)
+        if self.app_icons:
+            self.lista.viewport().installEventFilter(self)
+            self.lista.verticalScrollBar().valueChanged.connect(lambda _:self.ico_timer.start())
         self.icon_provider = QFileIconProvider()
         self.lista.setIconSize(QSize(32, 32))
         if pacotes and remoto:
@@ -185,6 +192,8 @@ class Seletor(QDialog):
         self.detalhe.setTextFormat(Qt.PlainText)
         self.detalhe.setWordWrap(True)
         layout.addWidget(self.detalhe)
+        self.contagem=QLabel();self.contagem.setObjectName("sub")
+        if pacotes:layout.addWidget(self.contagem)
         rodape = QHBoxLayout()
         layout.addLayout(rodape)
         self.extra = QPushButton()
@@ -225,7 +234,7 @@ class Seletor(QDialog):
             item.setToolTip(dica)
             if self.app_icons:
                 item.setIcon(icone_pacote(nome, chave, self.icones, self.icon_provider))
-                self.icone_online(item,nome,chave)
+
             elif self.favoritos is not None:
                 from catalogo_acoes import GRUPO_ACAO, ICONES
                 from componentes import icone
@@ -236,6 +245,22 @@ class Seletor(QDialog):
                 item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
                 item.setCheckState(Qt.Unchecked)
             self.lista.addItem(item)
+    def eventFilter(self,obj,event):
+        """Atualiza ícones ao redimensionar a lista, com debounce curto."""
+        if obj is self.lista.viewport() and event.type() in (QEvent.Resize,QEvent.Show) and self.app_icons:
+            self.ico_timer.start()
+        return super().eventFilter(obj,event)
+
+    def icones_visiveis(self):
+        """Limita solicitações aos itens realmente visíveis e evita repetição."""
+        if not self.isVisible() or not self.app_icons:return
+        area=self.lista.viewport().rect()
+        for item in self.itens():
+            if item.isHidden() or not self.lista.visualItemRect(item).intersects(area):continue
+            _,nome,chave,_=item.data(Qt.UserRole)
+            if chave in self.ico_solicitados:continue
+            self.ico_solicitados.add(chave);self.icone_online(item,nome,chave)
+
     def icone_online(self,item,nome,chave):
         # Solicita favicon oficial somente para itens sem ícone no Windows.
         match=normalizar(nome.split("  •  ")[0])
@@ -302,6 +327,14 @@ class Seletor(QDialog):
     def filtrar(self):
         termos = normalizar(self.busca.text()).split()
         self.lista.blockSignals(True)
+        # A pesquisa local abrange também os aplicativos ainda não expandidos.
+        if self.pacotes and self.remoto and self.mais and (termos or self.grupo.currentIndex()):
+            grupo=self.grupo.currentData()
+            novos=[r for r in self.mais if (grupo is None or r[0]==grupo)
+                   and all(t in normalizar(" ".join(r)) for t in termos)]
+            if novos:
+                ids={r[2] for r in novos};self.mais=[r for r in self.mais if r[2] not in ids]
+                self.adicionar(novos);self.vermais.setVisible(bool(self.mais))
         visiveis = []
         for item in self.itens():
             grupo, nome, chave, dica = item.data(Qt.UserRole)
@@ -318,6 +351,7 @@ class Seletor(QDialog):
             self.lista.setCurrentRow(self.lista.row(visiveis[0]) if visiveis else -1)
         self.lista.blockSignals(False)
         self.atualizar()
+        if self.app_icons:self.ico_timer.start()
 
     def atualizar(self):
         item = self.lista.currentItem()
@@ -327,6 +361,9 @@ class Seletor(QDialog):
         self.detalhe.setToolTip(dados[2] if dados else "")
         if self.pacotes:
             n = len(self.selecionados())
+            visiveis=sum(not i.isHidden() for i in self.itens())
+            ocultos=sum(i.isHidden() and i.checkState()==Qt.Checked for i in self.itens())
+            self.contagem.setText(f"{visiveis} aplicativo(s) exibido(s) • {n} selecionado(s)"+(f" ({ocultos} fora do filtro)" if ocultos else ""))
             self.abrir.setText(f"{'Instalar selecionados' if self.remoto else 'Revisar seleção'} ({n})")
             self.abrir.setEnabled(n > 0)
             self.limpar.setEnabled(bool(n))

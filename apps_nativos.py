@@ -7,6 +7,7 @@ from sistema import ps
 from visual import texto, confirmar
 from desempenho import Tarefa
 from idioma import tr
+from selecao import normalizar
 from PySide6.QtCore import Qt,QSize
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QPushButton,
@@ -140,25 +141,31 @@ if(Get-AppxPackage -PackageTypeFilter Main | Where-Object {{$_.PackageFullName -
 class TelaAppsNativos(QDialog):
     def __init__(self,parent):
         super().__init__(parent)
-        self.setWindowTitle(tr("Aplicativos nativos"));self.resize(900,510)
-        self.job=None;self.first=True;self.ico={};self.erro_consulta=False
-        from componentes import painel,configurar_grade,button
+        self.setWindowTitle(tr("Aplicativos nativos"));self.resize(920,560)
+        self.job=None;self.first=True;self.ico={};self.erro_consulta=False;self.consultado=False
+        from componentes import painel,configurar_grade,button,box,label,barra_progresso
         layout=QVBoxLayout(self);layout.setContentsMargins(18,16,18,16);layout.setSpacing(10)
-        painel(layout,"Aplicativos nativos","Gerencie os aplicativos opcionais do Windows.","package")
+        painel(layout,"Aplicativos nativos","Somente aplicativos opcionais da conta atual; componentes essenciais preservados.","package")
+        resumo=QHBoxLayout();layout.addLayout(resumo);self.resumos=[]
+        for titulo in ("Opcionais encontrados","Bloatware sugerido","Utilitários e outros"):
+            c=box(resumo,weight=1);c.setContentsMargins(12,6,12,6);c.setSpacing(2)
+            v=label("—","metric");c.addWidget(v);c.addWidget(label(titulo,"sub"));self.resumos.append(v)
         self.search=QLineEdit();self.search.setPlaceholderText("Pesquisar aplicativos…");self.search.setClearButtonEnabled(True);layout.addWidget(self.search)
         filtros=QHBoxLayout();layout.addLayout(filtros)
         self.filtro=QButtonGroup(self);self.filtro.setExclusive(True)
-        for i,n in enumerate(("Todos","Bloatware","Utilitários")):
+        for i,n in enumerate(("Todos","Bloatware","Utilitários e outros")):
             b=QPushButton(n);b.setObjectName("filter");b.setCheckable(True);self.filtro.addButton(b,i)
             b.setChecked(i==0);filtros.addWidget(b)
         filtros.addStretch()
+        aviso=label("Classificação sugestiva","sub");filtros.addWidget(aviso)
         self.lista=QListWidget();self.lista.setIconSize(QSize(34,34));configurar_grade(self.lista,410,68)
         layout.addWidget(self.lista,1);self.provider=QFileIconProvider()
         self.filtro.idToggled.connect(lambda _,checked:self.filtrar(self.search.text()) if checked else None)
         self.search.textChanged.connect(self.filtrar);self.lista.itemChanged.connect(self.estado)
         row=QHBoxLayout();layout.addLayout(row)
-        self.notice=texto("Consultando…","sub");row.addWidget(self.notice,1)
+        self.notice=texto("Consultando…","sub");self.notice.setWordWrap(True);row.addWidget(self.notice,1)
         self.limpar=button("Limpar seleção",self.desmarcar);row.addWidget(self.limpar)
+        self.progresso=barra_progresso(indeterminado=True,texto=False);self.progresso.hide();layout.addWidget(self.progresso)
         row=QHBoxLayout();layout.addLayout(row)
         self.refresh=button("Atualizar lista",lambda:self.executar(inventario_visual));row.addWidget(self.refresh)
         self.selecionar=button("Selecionar bloatware",self.marcar);row.addWidget(self.selecionar)
@@ -176,50 +183,65 @@ class TelaAppsNativos(QDialog):
 
     def filtrar(self,s):
         """Categorias mutuamente exclusivas; seleção preservada entre filtros."""
-        visiveis=0;filtro=self.filtro.checkedId()
+        filtro=self.filtro.checkedId()
         for i in range(self.lista.count()):
             item=self.lista.item(i)
             bloat=bool(item.data(Qt.UserRole+1))
-            mostrar=s.casefold() in item.text().casefold() and (filtro==0 or (filtro==1 and bloat) or (filtro==2 and not bloat))
-            item.setHidden(not mostrar);visiveis+=int(mostrar)
+            mostrar=normalizar(s) in normalizar(item.text()+" "+str(item.data(Qt.UserRole))) and (filtro==0 or (filtro==1 and bloat) or (filtro==2 and not bloat))
+            item.setHidden(not mostrar)
         self.lista.doItemsLayout()
-        if not self.job and not self.erro_consulta:self.notice.setText(f"{visiveis} de {self.lista.count()} aplicativos • {len(self.selecionados())} selecionado(s)")
+        self.estado()
+
+    def atualizar_resumo(self):
+        """Contabiliza todos os itens e informa seleções fora do filtro."""
+        itens=[self.lista.item(i) for i in range(self.lista.count())]
+        marcados=[i for i in itens if i.checkState()==Qt.Checked]
+        ocultos=sum(i.isHidden() for i in marcados)
+        self.notice.setText(f"{sum(not i.isHidden() for i in itens)} de {len(itens)} aplicativos • {len(marcados)} selecionado(s)"+(f" ({ocultos} fora do filtro)" if ocultos else ""))
 
     def marcar(self):
+        """Marca bloatware visível para revisão, sem executar nenhuma remoção."""
         if self.job:return
+        self.lista.blockSignals(True)
         for i in range(self.lista.count()):
             item=self.lista.item(i)
             if not item.isHidden() and item.data(Qt.UserRole+1):item.setCheckState(Qt.Checked)
+        self.lista.blockSignals(False);self.estado()
 
     def desmarcar(self):
         if self.job:return
+        self.lista.blockSignals(True)
         for i in range(self.lista.count()):self.lista.item(i).setCheckState(Qt.Unchecked)
+        self.lista.blockSignals(False);self.estado()
 
     def estado(self,*_):
         self.remove.setEnabled(not self.job and bool(self.selecionados()))
         self.remove.setText(f"Desinstalar ({len(self.selecionados())})")
         self.refresh.setEnabled(not self.job);self.lista.setEnabled(not self.job)
         self.close_button.setEnabled(not self.job)
-        self.selecionar.setEnabled(not self.job);self.limpar.setEnabled(not self.job and bool(self.selecionados()))
+        self.selecionar.setEnabled(not self.job and any(not self.lista.item(i).isHidden() and self.lista.item(i).data(Qt.UserRole+1) and self.lista.item(i).checkState()!=Qt.Checked for i in range(self.lista.count())))
+        self.limpar.setEnabled(not self.job and bool(self.selecionados()))
+        if not self.job and not self.erro_consulta and self.consultado:self.atualizar_resumo()
 
     def executar(self,fn):
         if self.job:return
-        self.erro_consulta=False;self.job=Tarefa(fn,self);self.estado();self.notice.setText("Aguarde a conclusão…")
+        self.erro_consulta=False;self.job=Tarefa(fn,self);self.estado();self.progresso.show();self.notice.setText("Aguarde a conclusão…")
         self.job.resultado.connect(self.resultado);self.job.finished.connect(self.fim);self.job.start()
 
     def resultado(self,result):
         if isinstance(result,Exception):
-            self.erro_consulta=True;self.lista.clear();self.notice.setText(str(result)[:500]);return
+            self.erro_consulta=True;self.lista.clear();self.notice.setText(str(result)[:500])
+            for item in self.resumos:item.setText("—")
+            return
         messages=[]
         if isinstance(result,tuple):
             if isinstance(result[0],dict):result,self.ico=result
             else:messages,result=result
-        self.lista.clear()
+        self.consultado=True;self.lista.blockSignals(True);self.lista.clear()
         for package,(name,ident) in sorted(result.items(),key=lambda kv:kv[1][0].casefold()):
             bloat=ident.casefold() in BLOAT
             descricao=DESCRICOES.get(ident.casefold(),"Aplicativo opcional")
-            item=QListWidgetItem(name+"\n"+descricao)
-            from selecao import icone_pacote
+            item=QListWidgetItem(name+"\n"+descricao+(" • Bloatware sugerido" if bloat else ""))
             icon=QIcon(self.ico.get(package,""))
             if icon.isNull():
                 from sistema import ASSETS
@@ -227,6 +249,9 @@ class TelaAppsNativos(QDialog):
             item.setIcon(icon)
             item.setData(Qt.UserRole,package);item.setData(Qt.UserRole+1,bloat);item.setToolTip(name+"\n"+ident+("\nRemoção opcional" if bloat else ""))
             item.setFlags(item.flags()|Qt.ItemIsUserCheckable);item.setCheckState(Qt.Unchecked);self.lista.addItem(item)
+        self.lista.blockSignals(False)
+        bloat_count=sum(self.lista.item(i).data(Qt.UserRole+1) for i in range(self.lista.count()))
+        for widget,n in zip(self.resumos,(self.lista.count(),bloat_count,self.lista.count()-bloat_count)):widget.setText(str(n))
         self.filtrar(self.search.text())
         if not messages:self.notice.setText(f"{sum(not self.lista.item(i).isHidden() for i in range(self.lista.count()))} de {self.lista.count()} aplicativos.")
         if messages:self.notice.setText(f"{sum(': removido' in s for s in messages)} removido(s); {sum(': falha' in s for s in messages)} falha(s).")
@@ -235,7 +260,7 @@ class TelaAppsNativos(QDialog):
             mostrar(self,"Remoção de aplicativos","Parcial" if any(": falha" in s for s in messages) else "Concluído","Resultado por aplicativo:", "\n".join(messages))
 
     def fim(self):
-        self.job.deleteLater();self.job=None;self.estado()
+        self.job.deleteLater();self.job=None;self.progresso.hide();self.estado()
 
     def confirmar(self):
         selected=self.selecionados()

@@ -189,11 +189,12 @@ def remover(itens,identidades):
             pass
     return "Concluído" if removidos==len(itens) else "Parcial",f"Pastas enviadas à Lixeira: {removidos}. Ignoradas: {len(itens)-removidos}."
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QFrame,QPushButton,
+from PySide6.QtCore import Qt,QSize
+from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QPushButton,
     QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView,QFileIconProvider)
 from visual import texto
 from idioma import tr
+from componentes import painel,box,RotuloElidido
 
 class PreviaResiduos(QDialog):
     """Prévia compacta; mantém a seleção e a confirmação independentes."""
@@ -203,30 +204,46 @@ class PreviaResiduos(QDialog):
         self.identidades={str(p):identidade_pasta(p) for _,p in itens}
         self.tamanhos=tamanhos or {}
         self.setWindowTitle(tr("Revisar resíduos de aplicativos"))
-        self.resize(760 if itens else 520,440 if itens else 240)
-        layout=QVBoxLayout(self);layout.addWidget(texto("Revisar resíduos de aplicativos","heading"))
+        self.resize(920 if itens else 580,490 if itens else 290)
+        layout=QVBoxLayout(self);layout.setContentsMargins(18,16,18,16);layout.setSpacing(10)
+        painel(layout,"Revisar resíduos de aplicativos","Possíveis sobras identificadas por registros de desinstalação.","clean")
         row=QHBoxLayout();layout.addLayout(row)
         for title,value in (("Registros consultados",evidencias),("Possíveis resíduos",len(itens)),("Tamanho estimado",self.resumo(itens))):
-            card=QFrame();card.setObjectName("card");v=QVBoxLayout(card)
-            v.addWidget(texto(title,"sub"));v.addWidget(texto(str(value),"metric"));row.addWidget(card,1)
+            v=box(row,weight=1);v.setContentsMargins(12,8,12,8);v.setSpacing(2)
+            v.addWidget(texto(str(value),"metric"));v.addWidget(texto(title,"sub"))
         self.table=None
         if itens:
-            layout.addWidget(texto("Revise o conteúdo das pastas antes de selecionar. Nenhum arquivo será excluído automaticamente.","sub"))
+            aviso=texto("Revise o conteúdo e o caminho antes de marcar. As pastas selecionadas serão enviadas à Lixeira, se ainda forem elegíveis.","sub")
+            aviso.setWordWrap(True);layout.addWidget(aviso)
             self.table=QTableWidget(len(itens),3);self.table.setHorizontalHeaderLabels(["Aplicativo","Tamanho","Pasta"])
-            self.table.horizontalHeader().setSectionResizeMode(0,QHeaderView.ResizeToContents)
+            self.table.horizontalHeader().setSectionResizeMode(0,QHeaderView.Interactive);self.table.setColumnWidth(0,220)
             self.table.horizontalHeader().setSectionResizeMode(1,QHeaderView.ResizeToContents)
             self.table.horizontalHeader().setSectionResizeMode(2,QHeaderView.Stretch)
             self.table.setEditTriggers(QAbstractItemView.NoEditTriggers);self.table.verticalHeader().hide()
+            self.table.verticalHeader().setDefaultSectionSize(40);self.table.setIconSize(QSize(26,26))
+            self.table.setAlternatingRowColors(True);self.table.setShowGrid(False)
+            self.table.setSelectionBehavior(QAbstractItemView.SelectRows);self.table.setSelectionMode(QAbstractItemView.SingleSelection)
+            self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
             icon=QFileIconProvider().icon(QFileIconProvider.IconType.Folder)
             for i,(name,path) in enumerate(itens):
-                item=QTableWidgetItem(icon,name);item.setFlags(item.flags()|Qt.ItemIsUserCheckable);item.setCheckState(Qt.Unchecked)
+                item=QTableWidgetItem(icon,name)
+                if self.identidades.get(str(path)) is not None:
+                    item.setFlags(item.flags()|Qt.ItemIsUserCheckable);item.setCheckState(Qt.Unchecked)
+                else:
+                    item.setFlags(item.flags()&~Qt.ItemIsUserCheckable)
+                    item.setText(name+" • bloqueada")
+                    item.setToolTip("Pasta indisponível ou identidade não confirmada; não será removida.")
                 self.table.setItem(i,0,item)
                 self.table.setItem(i,1,QTableWidgetItem(self.resumo([(name,path)])))
                 p=QTableWidgetItem(str(path));p.setToolTip(str(path));self.table.setItem(i,2,p)
             layout.addWidget(self.table,1)
+            self.caminho=RotuloElidido("Selecione uma linha para ver o caminho completo.","sub")
+            layout.addWidget(self.caminho);self.table.itemSelectionChanged.connect(self.mostrar_caminho)
+            indisponiveis=sum(v is None for v in self.identidades.values())
+            if indisponiveis:layout.addWidget(texto(f"{indisponiveis} pasta(s) sem identidade confirmada; bloqueadas para remoção.","warning"))
         else:
             layout.addWidget(texto("Nenhum resíduo pôde ser identificado com segurança.","success"))
-            layout.addWidget(texto("A análise usa registros de desinstalação disponíveis; não identifica todas as pastas antigas.","sub"))
+            nota=texto("A análise usa registros de desinstalação disponíveis; não identifica todas as pastas antigas.","sub");nota.setWordWrap(True);layout.addWidget(nota)
         row=QHBoxLayout()
         self.selection_label=texto("0 selecionado(s)","sub");row.addWidget(self.selection_label,1)
         if self.table:
@@ -234,6 +251,11 @@ class PreviaResiduos(QDialog):
             self.review.setEnabled(False);self.review.clicked.connect(self.accept);row.addWidget(self.review)
             self.table.itemChanged.connect(self.atualizar_selecao)
         close=QPushButton(tr("Fechar"));close.clicked.connect(self.reject);row.addWidget(close);layout.addLayout(row)
+    def mostrar_caminho(self):
+        """Mostra o alvo integral no tooltip mesmo se o caminho for longo."""
+        i=self.table.currentRow()
+        self.caminho.setText(str(self.itens[i][1]) if i>=0 else "Selecione uma linha.")
+
     def resumo(self,itens):
         if not itens:return tamanho(0)
         known=[self.tamanhos.get(str(p)) for _,p in itens]
@@ -245,4 +267,4 @@ class PreviaResiduos(QDialog):
         self.selection_label.setText(f"{len(selected)} selecionado(s) • {self.resumo(selected)}")
     def selecionados(self):
         if self.table is None:return []
-        return [self.itens[i] for i in range(len(self.itens)) if self.table.item(i,0).checkState()==Qt.Checked]
+        return [self.itens[i] for i in range(len(self.itens)) if self.identidades.get(str(self.itens[i][1])) is not None and self.table.item(i,0).checkState()==Qt.Checked]

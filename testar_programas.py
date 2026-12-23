@@ -1,0 +1,115 @@
+"""Verifica a gestão de programas, catálogo e resíduos com dados simulados e Qt real."""
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+os.environ.setdefault("QT_QPA_PLATFORM","windows" if os.name=="nt" else "offscreen")
+from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import Qt
+from central import Window
+from tema import aplicar_tema
+from gerenciar_apps import TelaProgramas,identidades_win_get,formatar_tamanho,formatar_data
+from apps_nativos import TelaAppsNativos,APPS,BLOAT
+from selecao import Seletor,CATALOGO,CATALOGO_EXTRA
+from residuos import PreviaResiduos,remover
+
+assert formatar_data("20261223")=="23/12/2026" and formatar_data("20260230") is None
+assert formatar_tamanho(None) is None and formatar_tamanho(-1) is None
+assert formatar_tamanho(1024)=="1.0 MiB"
+pacotes=[["Discord","Discord.Discord","1.0","winget"],
+         ["7-Zip","7zip.7zip","26.04","winget"],
+         ["Teste","Exemplo.Duplicado","1.0","winget"],
+         ["Teste","exemplo.duplicado","2.0","winget"],
+         ["Incompleto","Exem…","1.0","winget"]]
+assert set(identidades_win_get(pacotes))=={"Discord.Discord","7zip.7zip"}
+app=QApplication([]);app.setStyle("Fusion");w=Window(False)
+dest=Path(os.environ.get("WINOPTIMUS_CAPTURAS_PROGRAMAS","capturas-programas"));dest.mkdir(parents=True,exist_ok=True)
+def captura(dlg,nome):
+    """Captura os widgets finais, sem executar operações reais."""
+    dlg.show();app.processEvents()
+    assert dlg.grab().save(str(dest/(nome+".png")))
+d=TelaProgramas(w);d.primeira=False;d.carregadas.update(d.tables)
+d.mode="inventario";d.receber([{"DisplayName":n,"DisplayVersion":v,"Publisher":p,"EstimatedSize":size,"InstallDate":"20261201","InstallLocation":r"C:\Program Files\Exemplo"} for n,v,p,size in (("7-Zip","26.04","Igor Pavlov",33000),("Discord","1.0","Discord Inc.",123456),("AMD Chipset Software","7.06","AMD",None),("Steam","2.10","Valve",2400000),("Visual Studio Code","1.109","Microsoft",400000))])
+d.tables["inventario"].selectRow(0)
+d.mode="upgrade";d.receber([["7-Zip","7zip.7zip","26.00","26.04","winget"]])
+d.mode="list";d.receber(pacotes)
+assert d.resumos["inventario"].text()=="5" and d.resumos["upgrade"].text()=="1"
+d.tabs.setCurrentIndex(2);d.tables["list"].selectRow(0)
+assert not d.controls[5].isEnabled()
+d.search.setText("Discord");d.marcar_visiveis()
+d.search.setText("7-Zip");d.marcar_visiveis()
+assert d.marcados("list")==["Discord.Discord","7zip.7zip"]
+assert "fora do filtro" in d.status.text()
+d.search.clear()
+assert not d.tables["list"].item(2,0).flags()&Qt.ItemIsUserCheckable
+with patch("gerenciar_apps.confirmar",return_value=False) as c,patch.object(d,"executar") as ex:
+    d.acao("list");c.assert_called_once();ex.assert_not_called()
+# Uma mudança de versão entre revisão e execução não permite alterar o pacote.
+with patch("gerenciar_apps.confirmar",return_value=True),patch.object(d,"executar") as ex,patch("gerenciar_apps.package_rows",return_value=[["Discord","Discord.Discord","9.0","winget"],pacotes[1]]),patch("gerenciar_apps.desinstalar") as uninstall:
+    d.acao("list")
+    try:ex.call_args.args[0]()
+    except RuntimeError:pass
+    else:raise AssertionError("Identidade alterada permitida")
+    uninstall.assert_not_called()
+# Cancelamento nunca encerra o instalador; impede iniciar novos itens.
+with patch("gerenciar_apps.confirmar",return_value=True),patch.object(d,"executar") as ex,patch("gerenciar_apps.package_rows",return_value=pacotes),patch("gerenciar_apps.desinstalar") as uninstall:
+    d.acao("list");d.parar_lote()
+    assert ex.call_args.args[0]()[0]=="Interrompido"
+    uninstall.assert_not_called()
+d.cancelamento=None
+# Falha do WinGet não elimina a aba independente de inventário.
+d.tabs.setCurrentIndex(1);d.mode="upgrade";d.receber(RuntimeError("WinGet indisponível"))
+assert d.tables["inventario"].rowCount()==5 and d.resumos["upgrade"].text()=="—"
+assert not d.controls[4].isEnabled() and "indisponível" in d.status.text()
+d.mode="upgrade";d.receber([["7-Zip","7zip.7zip","26.00","26.04","winget"]])
+d.tables["upgrade"].selectRow(0);d.tables["upgrade"].item(0,0).setCheckState(Qt.Checked)
+for tema in ("escuro","claro"):
+    aplicar_tema(app,tema)
+    for i,nome in enumerate(("informacoes","atualizacoes","desinstalacao")):
+        d.tabs.setCurrentIndex(i);d.tables[list(d.tables)[i]].selectRow(0)
+        captura(d,f"{nome}-{tema}")
+    d.resize(850,545);app.processEvents()
+    assert d.width()==850,(d.width(),d.minimumSizeHint())
+    captura(d,f"compacto-{tema}");d.resize(1040,590)
+d.reject()
+
+n=TelaAppsNativos(w);n.first=False;n.resultado({k+"_1.0_x64__exemplo":(v,k) for k,v in list(APPS.items())[:16]})
+assert n.lista.count()==16 and not n.remove.isEnabled()
+n.filtro.button(1).click();n.marcar()
+assert n.selecionados() and all(p.split("_")[0].casefold() in BLOAT for p in n.selecionados())
+n.filtro.button(2).click();assert not n.selecionar.isEnabled() and "fora do filtro" in n.notice.text()
+with patch("apps_nativos.confirmar",return_value=False) as c,patch.object(n,"executar") as ex:
+    n.confirmar();c.assert_called_once();ex.assert_not_called()
+n.filtro.button(0).click();n.desmarcar()
+for tema in ("escuro","claro"):
+    aplicar_tema(app,tema);captura(n,f"nativos-{tema}")
+    assert n.lista.visualItemRect(n.lista.item(0)).y()==n.lista.visualItemRect(n.lista.item(1)).y()
+n.reject()
+with patch("selecao.Seletor.icone_online"):
+    cat=Seletor(w,"Instalar aplicativos",[(g,n,k,k) for g,itens in CATALOGO.items() for n,k in itens.items()],pacotes=True,mais=[(g,n,k,k) for g,itens in CATALOGO_EXTRA.items() for n,k in itens.items()])
+    cat.busca.setText("Rufus")
+    assert any(not it.isHidden() and it.data(Qt.UserRole)[2]=="Rufus.Rufus" for it in cat.itens())
+    next(it for it in cat.itens() if it.data(Qt.UserRole)[2]=="Rufus.Rufus").setCheckState(Qt.Checked)
+    cat.busca.setText("Chrome");assert cat.selecionados()==["Rufus.Rufus"] and "fora do filtro" in cat.contagem.text()
+    cat.busca.clear()
+    for tema in ("escuro","claro"):
+        aplicar_tema(app,tema);captura(cat,f"catalogo-{tema}")
+        assert cat.lista.visualItemRect(cat.lista.item(0)).y()==cat.lista.visualItemRect(cat.lista.item(1)).y()
+    cat.reject()
+with TemporaryDirectory() as tmp:
+    p=Path(tmp)/"Exemplo";p.mkdir();q=Path(tmp)/"Indisponivel"
+    with patch("residuos._raizes",return_value=[Path(tmp)]):
+        r=PreviaResiduos(w,[("Exemplo",p),("Outra pasta",q)],8,{str(p):(4096,False)})
+        assert not r.selecionados() and not r.review.isEnabled()
+        r.table.item(0,0).setCheckState(Qt.Checked)
+        r.table.item(1,0).setCheckState(Qt.Checked)
+        assert r.selecionados()==[("Exemplo",p)]
+        r.table.item(1,0).setData(Qt.CheckStateRole,None)
+        for tema in ("escuro","claro"):
+            aplicar_tema(app,tema);captura(r,f"residuos-{tema}")
+        # Identidade muda antes de confirmar: nunca envia a pasta à lixeira.
+        with patch("residuos.analisar",return_value=([("Exemplo",p)],1)),patch("residuos.identidade_pasta",return_value=(999,999,999)),patch("send2trash.send2trash") as trash:
+            assert remover(r.selecionados(),r.identidades)[0]=="Parcial";trash.assert_not_called()
+        r.reject()
+w.close()
+print("Programas: inventário independente, seleção, revalidação, catálogo, nativos, resíduos e capturas aprovados.")
