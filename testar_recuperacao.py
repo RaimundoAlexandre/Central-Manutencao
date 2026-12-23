@@ -149,7 +149,7 @@ def teste_nativo():
                     for flags in (["-d", "-r", "-F", "-m", "/"], ["-d", "-r", "-F", "-l", "-p"], ["-r", "-m", "/"]):
                         proc = subprocess.run([str(binarios()/"fls.exe"), *flags, *argumentos(origem)], capture_output=True, timeout=30)
                         print("Diagnóstico fls", flags, proc.returncode, repr(proc.stdout[:14000]), repr(proc.stderr[:3000]), flush=True)
-                assert not any(r.nome in (vivo.name, fora.name) for r in encontrados)
+                assert not any(r.nome == vivo.name or r.nome.lower().endswith("ora.txt") for r in encontrados)
                 assert any(r.caminho == "/Imagens/Subpasta/recuperar.txt" for r in encontrados)
                 excluidos = [r for r in encontrados if r.nome.lower().endswith("ecuperar.txt") and r.possivel]
                 assert len(excluidos) == 1, (fs, encontrados)
@@ -164,7 +164,7 @@ def teste_nativo():
                 print(fs, "recuperação direcionada real e SHA-256 idêntico.", flush=True)
                 todos = []
                 buscar(origem, Event(), todos.extend, virtual=True)
-                assert any(r.nome == fora.name for r in todos)
+                assert any(r.nome.lower().endswith("ora.txt") for r in todos), todos
                 if fs == "NTFS":
                     # Par no formato real da Lixeira, criado e excluído apenas no VHD.
                     # Não chama SHEmptyRecycleBin: não toca na Lixeira do host.
@@ -175,12 +175,17 @@ def teste_nativo():
                     r = lixeira / "$RABC123.jpg"
                     i.write_bytes(meta_lixeira(original, len(dados)))
                     r.write_bytes(dados)
+                    sem_info = lixeira / "$RDEF456.txt"
+                    sem_info.write_bytes(dados)
                     i.unlink()
                     r.unlink()
+                    sem_info.unlink()
                     encontrados = []
                     buscar(origem, Event(), encontrados.extend, virtual=True, lixeira=True)
                     print("Lixeira", encontrados, flush=True)
-                    assert len(encontrados) == 1 and encontrados[0].nome == "foto.jpg" and encontrados[0].original == original
+                    assert len(encontrados) == 2 and any(r.nome == "$RDEF456.txt" and not r.original for r in encontrados)
+                    encontrados = [r for r in encontrados if r.original == original]
+                    assert len(encontrados) == 1 and encontrados[0].nome == "foto.jpg"
                     pasta, resultados = recuperar_selecao(origem, destino, encontrados, Event(), lambda *a: print(a, flush=True), virtual=True, lixeira=True)
                     arquivos = list(Path(pasta).iterdir())
                     assert len(arquivos) == 1 and arquivos[0].name.endswith("foto.jpg") and arquivos[0].read_bytes() == dados

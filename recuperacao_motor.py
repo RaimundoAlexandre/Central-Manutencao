@@ -1,5 +1,6 @@
 """Recuperação por metadados excluídos: a origem nunca é aberta para escrita."""
 from dataclasses import dataclass, replace
+from collections import Counter
 from pathlib import Path, PureWindowsPath
 from threading import Event, Thread
 import hashlib
@@ -61,7 +62,11 @@ class Registro:
     @property
     def local(self):
         """Exibe o caminho original da Lixeira apenas quando identificado."""
-        return str(PureWindowsPath(self.original).parent) if self.original else self.caminho.rsplit("/", 1)[0] or "/"
+        if self.original:
+            return str(PureWindowsPath(self.original).parent)
+        if self.caminho.casefold().startswith("/$recycle.bin/") and self.nome.upper().startswith("$R"):
+            return "Original desconhecido"
+        return self.caminho.rsplit("/", 1)[0] or "/"
 
     @property
     def extensao(self):
@@ -282,11 +287,12 @@ def enriquecer_lixeira(origem, registros, cancelar, lote):
             else:
                 conteudos.append((chave, r))
     saida = []
+    frequencias = Counter(chave for chave, _ in conteudos)
     for chave, r in conteudos:
         if cancelar.is_set():
             raise InterruptedError("Operação cancelada.")
         candidatos = metadados.get(chave, [])
-        if len(candidatos) == 1:
+        if len(candidatos) == 1 and frequencias[chave] == 1:
             info = candidatos[0]
             if info.possivel and 24 <= info.tamanho <= 65564:
                 try:
