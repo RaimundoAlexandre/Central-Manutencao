@@ -190,7 +190,7 @@ class TelaHardware(QDialog):
                 frame=QFrame(); frame.setObjectName("card"); card=QVBoxLayout(frame)
                 card.addWidget(texto(row.get("Modelo") or f"{key} {i}", "section"))
                 for pos,(field,value) in enumerate(row.items()):
-                    stripe=QFrame(); stripe.setStyleSheet("background:#20232a;border-radius:4px" if pos%2==0 else "background:transparent")
+                    stripe=QFrame(); stripe.setObjectName("stripe" if pos%2==0 else "")
                     line=QHBoxLayout(stripe); line.setContentsMargins(8,4,8,4); line.addWidget(texto(field,"sub"),1)
                     v=texto(value); v.setTextInteractionFlags(Qt.TextSelectableByMouse); line.addWidget(v,2)
                     card.addWidget(stripe)

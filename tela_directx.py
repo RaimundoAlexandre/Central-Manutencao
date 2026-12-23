@@ -4,7 +4,7 @@ from directx import instalar,presentes
 from PySide6.QtCore import Signal,QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QDialog,QVBoxLayout,QHBoxLayout,QProgressBar,QGridLayout
-from componentes import painel,cartao_grade,button,label
+from componentes import painel,cartao_grade,button,label,barra_progresso
 from desempenho import Tarefa
 from visual import confirmar,resultado
 from sistema import SYS,launch
@@ -32,7 +32,7 @@ class TelaDirectX(QDialog):
         atual.addWidget(label("Mantido pelo Windows Update.","sub"))
         legado.addWidget(label("Bibliotecas representativas (x86/x64 quando disponíveis).","sub"))
         self.status=label("Pronto para verificar os componentes.","sub");self.status.setWordWrap(True);l.addWidget(self.status)
-        self.barra=QProgressBar();self.barra.setRange(0,0);self.barra.setFixedHeight(8);self.barra.setTextVisible(False);self.barra.hide();l.addWidget(self.barra)
+        self.barra=barra_progresso(16,indeterminado=True,texto=False);self.barra.hide();l.addWidget(self.barra)
         l.addStretch()
         row=QHBoxLayout();l.addLayout(row)
         self.diagnostico=button("Diagnóstico DirectX",lambda:self.abrir("dxdiag.exe"));row.addWidget(self.diagnostico)

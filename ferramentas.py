@@ -120,6 +120,7 @@ def obter(parent, key, confirmar_execucao=False):
     from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QFrame,
                                    QPushButton, QLineEdit)
     from visual import texto
+    from tema import estado_visual
     from idioma import tr
     found = localizar(key)
     if found and not confirmar_execucao:
@@ -150,7 +151,7 @@ def obter(parent, key, confirmar_execucao=False):
     fechar = QPushButton(tr("Cancelar")); fechar.setDefault(True); l.addWidget(fechar)
     def mostrar():
         estado.setText(("✓  " if found else "⚠  ") + tr("Ferramenta disponível" if found else "Ferramenta não encontrada"))
-        estado.setStyleSheet("color: #82d9bb; font-weight: 600" if found else "color: #f3c479; font-weight: 600")
+        estado_visual(estado,"sucesso" if found else "aviso")
         caminho.setVisible(found is not None)
         if found:
             caminho.setText(str(found)); caminho.setToolTip(str(found)); caminho.setCursorPosition(0)

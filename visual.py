@@ -1,9 +1,9 @@
 """Componentes visuais compartilhados, sem alterar as operações de manutenção."""
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
-from componentes import label, box, button
+from componentes import label, box, button, painel
 from sistema import DATA
-from tema import CORES
+from tema import CORES, ESPACO, estado_visual
 import re
 from idioma import tr
 from pathlib import Path
@@ -12,15 +12,20 @@ from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel,
 
 
 # Mapeia o estado da operação para a cor semântica do tema.
-def cor_estado(estado):
+def papel_estado(estado):
+    """Classifica o estado sem depender do tema nem inventar sucesso."""
     s = str(estado).casefold()
     if s == "erro" or s == "falha":
-        return CORES["erro"]
+        return "erro"
     if any(p in s for p in ("parcial", "interromp", "atenção", "sem reparo", "cancel", "necessário", "inconclusivo")):
-        return CORES["aviso"]
+        return "aviso"
     if s in ("executado", "salvo", "concluído", "relatório", "sistema íntegro", "reparo concluído"):
-        return CORES["sucesso"]
-    return CORES["info"]
+        return "sucesso"
+    return "info"
+
+def cor_estado(estado):
+    """Cor semântica para células e outros componentes que recebem QColor."""
+    return CORES[papel_estado(estado)]
 
 # Prepara rótulos de texto com estilo padronizado.
 def texto(s, nome=""):
@@ -35,10 +40,9 @@ def confirmar(parent, mensagem, acao="Continuar"):
     dlg = QDialog(parent)
     dlg.setWindowTitle("WinOptimus • " + tr("Confirmar operação"))
     layout = QVBoxLayout(dlg)
-    layout.setContentsMargins(20, 18, 20, 18)
+    layout.setContentsMargins(ESPACO["dialogo_x"], ESPACO["dialogo_y"], ESPACO["dialogo_x"], ESPACO["dialogo_y"])
     layout.setSpacing(12)
-    layout.addWidget(texto("Confirmar operação", "heading"))
-    layout.addWidget(texto(acao,"section"))
+    painel(layout,"Confirmar operação",acao,"shield")
     aviso = texto("Revise a ação antes de continuar.", "warning")
     layout.addWidget(aviso)
     if len(mensagem) > 420 or mensagem.count("\n") > 6:
@@ -73,9 +77,9 @@ def resultado(parent, titulo, estado, mensagem, detalhes=None):
     dlg.setWindowTitle(titulo)
     layout=QVBoxLayout(dlg)
     layout.setContentsMargins(20,18,20,18)
-    h=texto(estado,"heading")
-    h.setStyleSheet("color:"+cor_estado(estado))
-    layout.addWidget(texto(titulo,"section"))
+    painel(layout,titulo,"","activity")
+    h=texto(estado,"section")
+    estado_visual(h,papel_estado(estado))
     layout.addWidget(h)
     card=QFrame();card.setObjectName("card");body=QVBoxLayout(card)
     body.addWidget(texto(mensagem))

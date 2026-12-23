@@ -8,7 +8,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QHBoxLayout, QHeade
 from componentes import label
 from idioma import tr
 from sistema import DATA, GROUPS, PAGES
-from visual import cor_estado
+from visual import cor_estado, papel_estado
+from tema import estado_visual
 
 # Monta a tabela e carrega o histórico disponível.
 def history(self, l):
@@ -90,7 +91,7 @@ def complete(self, name, result, detalhes=None, registrar_detalhes=True):
     row = [time.strftime("%d/%m/%Y %H:%M:%S"), name, state, (msg + ("\n\n"+str(detalhes) if detalhes and registrar_detalhes else ""))[:4000] or state]
     self.row(row)
     self.status.setText(name + " • " + state)
-    self.status.setStyleSheet("color:" + cor_estado(state))
+    estado_visual(self.status,papel_estado(state))
     self.status.show()
     QTimer.singleShot(7000,lambda current=self.status.text(): self.status.hide() if not self.busy and self.status.text()==current else None)
     try:

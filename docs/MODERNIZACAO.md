@@ -165,3 +165,13 @@ A política nova de suporte começa em 1.3.13. Todas as futuras versões devem m
 ## Verificação desta etapa
 
 Comparação estática das chaves do mapa com ACTIONS e GROUPS da base: 77 de 77, sem duplicações nem omissões. A política de seleção das versões elegíveis foi atualizada nos testes, e a suíte local testar_incremental.py passou (8 testes, incluindo a nova base e o limite de três versões). As consultas/ações do Windows não foram executadas. A análise não certifica comportamento no Windows, nem valida a aparência de código que ainda será implementado.
+
+
+## Etapa 02 — Fundação visual implementada
+
+- Tema centralizado em `tema.py`: papéis de cor, paletas escura e clara, espaçamento, bordas, foco, seleção, desabilitado, estados semânticos e QSS. O tema conserva o arquivo de preferência existente. Acentos azuis/ciano e fundos azul-marinho seguem a referência, sem reconstruir a janela.
+- `componentes.py`: cartão, ícone monocromático adaptável, cabeçalho, barra de progresso, gráficos, grade de duas colunas e descrição com reticências em vez de texto cortado. Ícones locais específicos de ferramentas; sem fontes ou bibliotecas adicionais.
+- `visual.py` e consumidores: confirmação única com cancelamento padrão, estados legíveis, progresso real e indeterminado. Não alterados os comandos administrativos, os identificadores das ações, o protocolo do atualizador ou o número de versão.
+- Verificado com PySide6 6.12.1 e widgets reais Qt (Linux offscreen): tema claro e escuro, contraste, dois estados de seleção mais indeterminado, progresso, ícones, confirmação/cancelamento; `testar_fundacao_visual.py`, `testar_modularizacao.py`, `testar.py` (77 ações, três tamanhos, fonte ampliada e fluxos simulados), `testar_incremental.py` (8 testes). Capturas reais de componentes, confirmação, Início e Ferramentas inspecionadas. Corrigidos a coluna perdida após troca de tema, o limite de altura com fontes maiores e descrições cortadas.
+- O teste da fundação foi incluído na validação visual existente. Capturas e regressão no Windows 11 nativo serão repetidas no candidato final; nesta fase não houve compilação, publicação nem execução de manutenção administrativa.
+- O desenho definitivo do Início, a nova organização de categorias e as telas específicas ficam nas próximas etapas. Preservar `Central-Manutencao` como nome do repositório: versões instaladas já referenciam este endereço no atualizador.

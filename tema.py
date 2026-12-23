@@ -1,98 +1,188 @@
-"""Estilo visual e paleta oficiais do WinOptimus."""
+"""Sistema visual do WinOptimus: cores semânticas e estilos compartilhados.
 
-STYLE = """
-QWidget{color:#e5e7eb;font:13px 'Segoe UI';}
-QWidget#root,QWidget#page,QDialog,QMessageBox,QInputDialog,QFileDialog{background:#121417}
-QFrame#side{background:#1b1e24;border-radius:10px}
-QFrame#card{background:#191c22;border:1px solid #2c3037;border-radius:10px}
-QLabel#heading{font-size:19px;font-weight:600;color:#f1f5fb}
-QLabel#section{font-size:14px;font-weight:600;color:#b8cbe3;padding-top:3px}
-QLabel#success{color:#82d9bb;font-weight:600}
-QLabel#warning{color:#f3c479;font-weight:600}
-QLabel#error{color:#fa8484;font-weight:600}
-QLabel#info{color:#91bdf9;font-weight:600}
-QLabel#brand{font-size:16px;font-weight:600;color:#f1f5fb}
-QLabel#metric{font-size:22px;font-weight:bold;color:#86bbff}
-QLabel#sub{color:#a7b7ca;font-size:12px}
-QPushButton,QComboBox,QLineEdit,QSpinBox{background:#232c38;border:1px solid #354150;border-radius:6px;padding:7px 10px}
-QPushButton:disabled{color:#8290a3;background:#1b222c;border-color:#2a3441}
-QPushButton#danger{background:#973d46;border:1px solid #b75b64;font-weight:600}
-QPushButton#danger:hover{background:#b34a55}
-QPushButton#action{text-align:left;padding:0;background:#1c2026;border:1px solid #303640;border-radius:8px}
-QPushButton#action:hover{background:#253447;border-color:#527aa3}
-QPushButton#action:focus{border-color:#91c5ff}
-QLabel#actionIcon{background:#263344;border-radius:7px;border:none}
-QLabel#actionTitle{color:#e5eaf0;font-weight:600;font-size:13px}
-QLabel#actionDescription{color:#929eae;font-size:11px}
-QPushButton:hover{background:#294672;border-color:#598bd1}
-QPushButton#nav{background:transparent;text-align:left;border:none;padding:8px 10px}
-QPushButton#nav:hover,QPushButton#nav:checked{background:#253b59;color:#91c2ff}
-QPushButton#blue{background:#2563cd;border:none;font-weight:600}
-QPushButton#blue:hover{background:#397fee}
+As duas aparências usam a mesma geometria. Nenhuma preferência de tema altera
+os comandos, dados persistentes ou o protocolo de atualização.
+"""
+from pathlib import Path
+import re
+
+# Papéis independentes: contrastes podem ser ajustados sem alterar os widgets.
+PALETAS = {
+    "escuro": {
+        "fundo":"#091421", "lateral":"#0c1d30", "cartao":"#102438",
+        "superficie":"#122a42", "alternado":"#142c43", "borda":"#315675",
+        "texto":"#edf4fd", "titulo":"#f3f8ff", "secao":"#bbd9f5",
+        "secundario":"#afc4d9", "desativado":"#8da1b7",
+        "acento":"#83c8ff", "foco":"#66c4ff", "hover":"#1b3956",
+        "selecao":"#21496d", "primario":"#205eb5", "primario_hover":"#276dcc",
+        "perigo":"#943b4d", "perigo_hover":"#ac4357", "botao_texto":"#ffffff",
+        "sucesso":"#7fe6b6", "aviso":"#ffd18b", "erro":"#ff9ba4", "info":"#a2d6ff",
+        "trilho":"#233d54", "progresso_inicio":"#205ba9", "progresso_fim":"#237ca4",
+        "grafico":"#62bcff", "fundo_grafico":"#0c1d30", "icone_fundo":"#183653",
+        "icone":"#9bd1ff", "scroll":"#466885", "tooltip":"#183653",
+    },
+    "claro": {
+        "fundo":"#f1f5fa", "lateral":"#e6eef8", "cartao":"#ffffff",
+        "superficie":"#f0f5fc", "alternado":"#e9f0f8", "borda":"#b8cce2",
+        "texto":"#213449", "titulo":"#102741", "secao":"#294d72",
+        "secundario":"#4d6580", "desativado":"#64778d",
+        "acento":"#205ea8", "foco":"#245fa8", "hover":"#e1edfb",
+        "selecao":"#cce1fa", "primario":"#215fae", "primario_hover":"#194d94",
+        "perigo":"#a32f43", "perigo_hover":"#8c2436", "botao_texto":"#ffffff",
+        "sucesso":"#14734b", "aviso":"#845411", "erro":"#a52c3d", "info":"#215f9d",
+        "trilho":"#d6e3f2", "progresso_inicio":"#8dbcef", "progresso_fim":"#a2d9ef",
+        "grafico":"#2269bc", "fundo_grafico":"#e8f1fb", "icone_fundo":"#dceafb",
+        "icone":"#2262a4", "scroll":"#809dbb", "tooltip":"#183653",
+    },
+}
+
+# Tokens de geometria reutilizados pelos componentes Python.
+ESPACO = {"pequeno":6, "medio":10, "cartao_x":14, "cartao_y":12,
+          "dialogo_x":20, "dialogo_y":18, "icone":36}
+_ATUAL = "escuro"
+CORES = {k: PALETAS[_ATUAL][k] for k in ("sucesso","aviso","erro","info")}
+
+# QSS comum: contraste, seleção exclusiva/múltipla, foco e desabilitado distinguíveis.
+_MODELO = """
+QWidget{color:@texto@;font:13px 'Segoe UI';}
+QWidget#root,QWidget#page,QDialog,QMessageBox,QInputDialog,QFileDialog{background:@fundo@}
+QFrame#side{background:@lateral@;border:1px solid @borda@;border-radius:10px}
+QFrame#card{background:@cartao@;border:1px solid @borda@;border-radius:10px}
+QFrame#stripe{background:@alternado@;border-radius:4px}
+QLabel#heading{font-size:20px;font-weight:600;color:@titulo@}
+QLabel#section{font-size:14px;font-weight:600;color:@secao@;padding-top:3px}
+QLabel#success,QLabel[estado="sucesso"],QLabel#section[estado="sucesso"],QLabel#heading[estado="sucesso"],QLabel#sub[estado="sucesso"]{color:@sucesso@;font-weight:600}
+QLabel#warning,QLabel[estado="aviso"],QLabel#section[estado="aviso"],QLabel#heading[estado="aviso"],QLabel#sub[estado="aviso"]{color:@aviso@;font-weight:600}
+QLabel#error,QLabel[estado="erro"],QLabel#section[estado="erro"],QLabel#heading[estado="erro"],QLabel#sub[estado="erro"]{color:@erro@;font-weight:600}
+QLabel#info,QLabel[estado="info"],QLabel#section[estado="info"],QLabel#heading[estado="info"],QLabel#sub[estado="info"]{color:@info@;font-weight:600}
+QLabel[estado="neutro"],QLabel#section[estado="neutro"],QLabel#heading[estado="neutro"],QLabel#sub[estado="neutro"]{color:@secundario@}
+QLabel#brand{font-size:16px;font-weight:600;color:@titulo@}
+QLabel#metric{font-size:22px;font-weight:bold;color:@acento@}
+QLabel#sub{color:@secundario@;font-size:12px}
+QPushButton,QComboBox,QLineEdit,QSpinBox,QDoubleSpinBox{background:@superficie@;border:1px solid @borda@;border-radius:7px;padding:7px 10px}
+QPushButton:hover,QComboBox:hover{background:@hover@;border-color:@foco@}
+QPushButton:pressed{background:@selecao@}
+QPushButton:focus,QComboBox:focus,QLineEdit:focus,QSpinBox:focus,QDoubleSpinBox:focus,
+QCheckBox:focus,QRadioButton:focus{border:1px solid @foco@}
+QPushButton#danger{background:@perigo@;border:1px solid @perigo@;color:@botao_texto@;font-weight:600}
+QPushButton#danger:hover{background:@perigo_hover@;border-color:@foco@}
+QPushButton#action{text-align:left;padding:0;background:@cartao@;border:1px solid @borda@;border-radius:8px}
+QPushButton#action:hover{background:@hover@;border-color:@foco@}
+QPushButton#action:focus{border-color:@foco@}
+QLabel#actionIcon{background:@icone_fundo@;border-radius:8px;border:1px solid @borda@}
+QLabel#actionTitle{color:@texto@;font-weight:600;font-size:13px}
+QLabel#actionDescription{color:@secundario@;font-size:11px}
+QPushButton#nav{background:transparent;text-align:left;border:1px solid transparent;padding:7px 10px}
+QPushButton#nav:hover,QPushButton#nav:checked{background:@selecao@;color:@texto@;border-color:@borda@}
+QPushButton#nav:focus{border-color:@foco@}
+QPushButton#blue{background:@primario@;border:1px solid @primario@;color:@botao_texto@;font-weight:600}
+QPushButton#blue:hover{background:@primario_hover@;border-color:@foco@}
+QPushButton#blue:focus,QPushButton#danger:focus{border-color:@foco@}
+QPushButton:disabled,QPushButton#blue:disabled,QPushButton#danger:disabled,QPushButton#action:disabled,
+QComboBox:disabled,QLineEdit:disabled,QSpinBox:disabled,QDoubleSpinBox:disabled{color:@desativado@;background:@fundo@;border-color:@borda@}
 QListWidget::item{padding:6px 5px;min-height:30px}
-QProgressBar{border:0;border-radius:4px;background:#292f39;text-align:center;min-height:8px;color:#f1f5fb}
-QProgressBar::chunk{background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #3468ad,stop:1 #83c9ff);border-radius:4px}
-QTabWidget::pane{border:1px solid #303640;border-radius:8px;background:#191c22}
-QTabBar::tab{background:#1d2632;border-radius:6px;padding:9px 15px;margin-right:4px}
-QTabBar::tab:selected{background:#253b59;color:#91c2ff}
+QProgressBar{border:0;border-radius:5px;background:@trilho@;text-align:center;min-height:8px;color:@texto@;font-weight:600}
+QProgressBar::chunk{background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 @progresso_inicio@,stop:1 @progresso_fim@);border-radius:5px}
+QTabWidget::pane{border:1px solid @borda@;border-radius:8px;background:@cartao@}
+QTabBar::tab{background:@superficie@;border:1px solid @borda@;border-radius:7px;padding:8px 14px;margin-right:4px}
+QTabBar::tab:selected{background:@selecao@;color:@texto@;border-color:@foco@}
 QListWidget#appGrid{background:transparent}
-QListWidget#appGrid::item{background:#191c22;border:1px solid #2c3037;border-radius:8px;padding:8px}
-QListWidget#appGrid::item:hover{border-color:#527aa3}
-QListWidget#appGrid::item:selected{background:#253b59;border-color:#527aa3}
-QListWidget#appGrid::indicator{width:15px;height:15px;border:1px solid #527aa3;border-radius:3px;background:#232c38}
-QListWidget#appGrid::indicator:checked{background:#2563cd;border:2px solid #86bbff}
-QPushButton#filter:checked{background:#253b59;color:#91c2ff;border-color:#527aa3}
-QSlider::groove:horizontal{background:#354150;height:6px;border-radius:3px}
-QSlider::handle:horizontal{background:#86bbff;width:16px;margin:-5px 0;border-radius:8px}
-QCheckBox{spacing:8px}
-QCheckBox::indicator{width:15px;height:15px}
-QTableWidget,QPlainTextEdit,QAbstractItemView{background:#191f27;alternate-background-color:#202731;border:none;selection-background-color:#275088}
-QHeaderView::section{background:#263342;color:#e5e7eb;border:none;padding:8px}
-QScrollArea,QScrollArea > QWidget,QWidget#scrollBody{border:none;background:#121417}
-QScrollBar:vertical{width:9px;background:#171c22}
-QScrollBar::handle:vertical{background:#425470;border-radius:4px;min-height:24px}
-QToolTip{background:#28374c;color:white}
+QListWidget#appGrid::item{background:@cartao@;border:1px solid @borda@;border-radius:8px;padding:8px}
+QListWidget#appGrid::item:hover{border-color:@foco@}
+QListWidget#appGrid::item:selected{background:@selecao@;border-color:@foco@}
+QPushButton#filter:checked{background:@selecao@;color:@texto@;border-color:@foco@}
+QSlider::groove:horizontal{background:@trilho@;height:6px;border-radius:3px}
+QSlider::handle:horizontal{background:@acento@;width:16px;margin:-5px 0;border-radius:8px}
+QCheckBox,QRadioButton{spacing:8px;border:1px solid transparent}
+QCheckBox::indicator,QAbstractItemView::indicator,QRadioButton::indicator{width:16px;height:16px;border:1px solid @scroll@;background:@superficie@}
+QCheckBox::indicator,QAbstractItemView::indicator{border-radius:4px}
+QCheckBox::indicator:checked,QAbstractItemView::indicator:checked{background:@primario@;border-color:@primario@;image:url(@check@)}
+QCheckBox::indicator:indeterminate,QAbstractItemView::indicator:indeterminate{background:@primario@;border-color:@primario@;image:url(@mixed@)}
+QRadioButton::indicator{border-radius:9px}
+QRadioButton::indicator:checked{background:@acento@;border:4px solid @primario@;width:10px;height:10px}
+QCheckBox::indicator:disabled,QRadioButton::indicator:disabled,QAbstractItemView::indicator:disabled{border-color:@borda@;background:@trilho@}
+QTableWidget,QTreeWidget,QPlainTextEdit,QAbstractItemView{background:@cartao@;alternate-background-color:@alternado@;border:none;selection-background-color:@selecao@;selection-color:@texto@}
+QHeaderView::section{background:@superficie@;color:@texto@;border:none;padding:8px}
+QScrollArea,QScrollArea > QWidget,QWidget#scrollBody{border:none;background:@fundo@}
+QScrollBar:vertical{width:10px;background:@fundo@}
+QScrollBar::handle:vertical{background:@scroll@;border-radius:5px;min-height:26px}
+QToolTip{background:@tooltip@;color:@botao_texto@;border:1px solid @scroll@}
 """
 
-CORES = {"sucesso": "#82d9bb", "aviso": "#f3c479", "erro": "#fa8484", "info": "#91bdf9"}
 
-# A aparência escura continua padrão; o tema claro usa a mesma geometria.
-CLARO = {
-    "#e5e7eb":"#253548","#121417":"#f4f6fa","#1b1e24":"#e5ebf3","#191c22":"#ffffff",
-    "#2c3037":"#d6dfeb","#f1f5fb":"#152a43","#b8cbe3":"#365474","#82d9bb":"#157451",
-    "#f3c479":"#946016","#fa8484":"#a52836","#91bdf9":"#2761a0","#86bbff":"#245ca5",
-    "#a7b7ca":"#586b82","#232c38":"#eaf0f8","#354150":"#cbd6e4","#8290a3":"#6e7d90",
-    "#1b222c":"#e9edf2","#2a3441":"#d4deeb","#1c2026":"#ffffff","#303640":"#d1dce9",
-    "#253447":"#e4edf9","#527aa3":"#638bbe","#91c5ff":"#3269aa","#263344":"#dce8f7",
-    "#e5eaf0":"#20354f","#929eae":"#586c84","#294672":"#d5e5ff","#598bd1":"#437abf",
-    "#253b59":"#d1e3fb","#91c2ff":"#244f85","#292f39":"#d8e2ed","#1d2632":"#e1e9f3",
-    "#191f27":"#ffffff","#202731":"#eef3fa","#275088":"#c9ddf9","#263342":"#dce7f5",
-    "#171c22":"#e8edf4","#425470":"#9aaec7","#28374c":"#2d435f",
-}
+def folha(valor):
+    """Gera CSS a partir de tokens; recursos locais também funcionam empacotados."""
+    if valor not in PALETAS:
+        raise ValueError("Tema inválido.")
+    icones = Path(__file__).resolve().parent / "icones"
+    tokens = dict(PALETAS[valor], check='"'+(icones/"check.svg").as_posix()+'"',
+                  mixed='"'+(icones/"mixed.svg").as_posix()+'"')
+    return re.sub(r"@([a-z_]+)@", lambda m: tokens[m.group(1)], _MODELO)
+
+
+STYLE = folha("escuro")  # API legada dos testes e do ponto de entrada.
+
+
+def tom(papel):
+    """Obtém uma cor do tema ativo inclusive para gráficos desenhados à mão."""
+    return PALETAS[_ATUAL][papel]
+
+
+def tema_atual():
+    """Retorna a aparência aplicada, sem ler o disco durante a pintura."""
+    return _ATUAL
+
+
+def estado_visual(widget, papel):
+    """Atualiza apenas a apresentação; a propriedade responde a mudanças de tema."""
+    if papel not in (*CORES, "neutro"):
+        raise ValueError("Estado visual inválido.")
+    widget.setProperty("estado", papel)
+    estilo = widget.style()
+    estilo.unpolish(widget)
+    estilo.polish(widget)
+    widget.update()
+
 
 def ler_tema():
     """Mantém preferência independente dos arquivos do atualizador."""
     from sistema import DATA
-    try:valor=(DATA/"tema.txt").read_text(encoding="utf8").strip()
-    except OSError:valor="escuro"
-    return valor if valor in ("escuro","claro") else "escuro"
+    try:
+        valor = (DATA/"tema.txt").read_text(encoding="utf8").strip()
+    except OSError:
+        valor = "escuro"
+    return valor if valor in PALETAS else "escuro"
 
-def aplicar_tema(app,valor):
-    """Aplica a paleta mantendo as mesmas dimensões e a semântica de estado."""
-    import re
-    if valor not in ("escuro","claro"):raise ValueError("Tema inválido.")
-    css=re.sub(r"#[0-9a-fA-F]{6}\b",lambda m:CLARO.get(m.group().lower(),m.group()),STYLE) if valor=="claro" else STYLE
-    if valor=="claro":
-        css+="QPushButton#blue,QPushButton#danger{color:white} QToolTip{color:white}"
-    CORES.update({"sucesso": "#157451", "aviso":"#946016","erro":"#a52836","info":"#2761a0"} if valor=="claro" else
-                 {"sucesso":"#82d9bb","aviso":"#f3c479","erro":"#fa8484","info":"#91bdf9"})
+
+def aplicar_tema(app, valor):
+    """Aplica paleta Qt e QSS sem recriar páginas ou alterar seleção/estado."""
+    from PySide6.QtGui import QPalette, QColor
+    global _ATUAL
+    css = folha(valor)
+    _ATUAL = valor
+    CORES.update({k: tom(k) for k in CORES})
+    paleta = QPalette()
+    for role, papel in (
+        (QPalette.Window,"fundo"),(QPalette.WindowText,"texto"),
+        (QPalette.Base,"cartao"),(QPalette.AlternateBase,"alternado"),
+        (QPalette.Text,"texto"),(QPalette.Button,"superficie"),
+        (QPalette.ButtonText,"texto"),(QPalette.Highlight,"selecao"),
+        (QPalette.HighlightedText,"texto"),(QPalette.PlaceholderText,"secundario"),
+        (QPalette.ToolTipBase,"tooltip"),(QPalette.ToolTipText,"botao_texto"),
+    ):
+        paleta.setColor(role, QColor(tom(papel)))
+    for role in (QPalette.WindowText,QPalette.Text,QPalette.ButtonText):
+        paleta.setColor(QPalette.Disabled, role, QColor(tom("desativado")))
+    app.setPalette(paleta)
     app.setStyleSheet(css)
+
 
 def salvar_tema(valor):
     """Salva atomicamente somente um valor permitido."""
-    from PySide6.QtCore import QSaveFile,QIODevice
+    from PySide6.QtCore import QSaveFile, QIODevice
     from sistema import DATA
-    if valor not in ("escuro","claro"):raise ValueError("Tema inválido.")
+    if valor not in PALETAS:
+        raise ValueError("Tema inválido.")
     DATA.mkdir(parents=True,exist_ok=True)
     f=QSaveFile(str(DATA/"tema.txt"));raw=valor.encode("ascii")
     if not f.open(QIODevice.WriteOnly) or f.write(raw)!=len(raw) or not f.commit():

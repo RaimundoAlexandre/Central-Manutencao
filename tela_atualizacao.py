@@ -9,6 +9,8 @@ from aplicar_incremental import start_helper
 from versao import VERSION
 from sistema import ROOT
 from idioma import tr
+from componentes import barra_progresso
+from tema import estado_visual
 
 
 class Tarefa(QThread):
@@ -43,13 +45,13 @@ class Tela(QDialog):
         self.status = QLabel(f"{tr('Versão instalada')}: {VERSION}")
         self.status.setWordWrap(True)
         self.status.setTextFormat(Qt.PlainText)
-        self.status.setStyleSheet("color:#91bdf9")
+        estado_visual(self.status,"info")
         l.addWidget(self.status)
         self.notas = QPlainTextEdit()
         self.notas.setReadOnly(True)
         self.notas.hide()
         l.addWidget(self.notas)
-        self.barra = QProgressBar()
+        self.barra = barra_progresso(20)
         self.barra.hide()
         l.addWidget(self.barra)
         self.acao = QPushButton(tr("Verificar atualizações"))
@@ -68,7 +70,7 @@ class Tela(QDialog):
             if QMessageBox.question(self, tr("Atualizar agora"),
                     tr("O WinOptimus será fechado e reaberto automaticamente após a atualização. Continuar?")) != QMessageBox.Yes:
                 return
-        self.status.setStyleSheet("color:#91bdf9")
+        estado_visual(self.status,"info")
         self.status.setText(tr("Baixando atualização…") if self.release else tr("Consultando GitHub…"))
         self.barra.setRange(0, 0)
         self.barra.show()
@@ -100,18 +102,18 @@ class Tela(QDialog):
         self.fechar.setText(tr("Fechar"))
         self.acao.setEnabled(True)
         if isinstance(r, Exception):
-            self.status.setStyleSheet("color:#fa8484")
+            estado_visual(self.status,"erro")
             self.status.setText(str(r))
             return
         if self.release is not None:
             self.instalador = r
             self.accept()
         elif r is None:
-            self.status.setStyleSheet("color:#82d9bb; font-weight:600")
+            estado_visual(self.status,"sucesso")
             self.status.setText(tr("Você já possui a versão mais recente.") + f" ({VERSION})")
         else:
             self.release = r
-            self.status.setStyleSheet("color:#82d9bb; font-weight:600")
+            estado_visual(self.status,"sucesso")
             self.status.setText(f"{tr('Nova versão disponível')}: {r.tag}  •  {r.tamanho/2**20:.1f} MiB")
             self.notas.setPlainText(r.notas)
             self.notas.show()

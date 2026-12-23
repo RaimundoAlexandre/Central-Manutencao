@@ -1,9 +1,143 @@
 """Componentes reutilizáveis da interface e execução em segundo plano."""
 from PySide6.QtCore import Qt, QThread, Signal, QPointF, QRectF, QSize, QEvent, QObject
-from PySide6.QtGui import QIcon, QPainter, QColor, QPen, QPolygonF
-from PySide6.QtWidgets import QLabel, QFrame, QHBoxLayout, QVBoxLayout, QPushButton, QWidget, QStyledItemDelegate
+from PySide6.QtGui import QIcon, QPainter, QColor, QPen, QPolygonF, QPixmap, QFontMetrics
+from PySide6.QtWidgets import QLabel, QFrame, QHBoxLayout, QVBoxLayout, QPushButton, QWidget, QStyledItemDelegate, QProgressBar
 from sistema import ASSETS
 from idioma import tr
+from functools import lru_cache
+import re
+from tema import ESPACO, tom, tema_atual
+
+@lru_cache(maxsize=128)
+def _icone(nome, tema, cor):
+    """Recolore somente os SVG monocromáticos locais; mantém a marca original."""
+    caminho = ASSETS / "icones" / f"{nome}.svg"
+    try:
+        dados = caminho.read_bytes()
+    except OSError:
+        return QIcon()
+    cores = set(re.findall(rb"#[0-9a-fA-F]{6}\b", dados))
+    if len(cores) != 1 or nome in ("check", "mixed", "central"):
+        return QIcon(str(caminho))
+    dados = dados.replace(next(iter(cores)), cor.encode("ascii"))
+    pix = QPixmap()
+    # O SVG dos ícones tem viewBox 24x24; renderizar em resolução superior
+    # preserva nitidez quando o Qt reduz a imagem em diferentes escalas.
+    from PySide6.QtSvg import QSvgRenderer
+    renderer = QSvgRenderer(dados)
+    if not renderer.isValid():
+        return QIcon(str(caminho))
+    pix = QPixmap(96, 96)
+    pix.fill(Qt.transparent)
+    painter = QPainter(pix)
+    renderer.render(painter)
+    painter.end()
+    return QIcon(pix)
+
+
+def icone(nome):
+    """Ícone local com contraste apropriado ao tema ativo."""
+    return _icone(str(nome), tema_atual(), tom("icone"))
+
+
+class DescricaoCartao(QLabel):
+    """Apresenta até duas linhas completas; texto integral permanece no tooltip.
+
+    A altura disponível pode diminuir quando o título ocupa duas linhas.
+    Em vez de cortar a metade de uma linha, usa reticências no espaço real.
+    """
+    def __init__(self, texto):
+        super().__init__(tr(texto))
+        self.setObjectName("actionDescription")
+        self.setTextFormat(Qt.PlainText)
+        self.setWordWrap(True)
+        self.setMaximumHeight(28)
+
+    def paintEvent(self, event):
+        fm = QFontMetrics(self.font())
+        rect = self.contentsRect()
+        largura = rect.width()
+        limite = min(2, rect.height() // max(1, fm.lineSpacing()))
+        if largura <= 0 or limite <= 0:
+            return
+        restante = " ".join(self.text().split())
+        linhas = []
+        for indice in range(limite):
+            if not restante:
+                break
+            if indice == limite-1 or fm.horizontalAdvance(restante) <= largura:
+                linhas.append(fm.elidedText(restante, Qt.ElideRight, largura))
+                break
+            corte = 0
+            for palavra in restante.split(" "):
+                fim = corte + (1 if corte else 0) + len(palavra)
+                if fm.horizontalAdvance(restante[:fim]) > largura:
+                    break
+                corte = fim
+            if not corte:
+                linhas.append(fm.elidedText(restante, Qt.ElideRight, largura))
+                break
+            linhas.append(restante[:corte])
+            restante = restante[corte:].lstrip()
+        p = QPainter(self)
+        p.setPen(QColor(tom("secundario")))
+        p.setFont(self.font())
+        y = rect.top() + max(0,(rect.height()-len(linhas)*fm.lineSpacing())//2) + fm.ascent()
+        for linha in linhas:
+            p.drawText(rect.left(), y, linha)
+            y += fm.lineSpacing()
+        p.end()
+
+
+
+class IconeLabel(QLabel):
+    """Atualiza o pictograma quando o tema muda, sem reconstruir a tela."""
+    def __init__(self, nome, tamanho, style="", quadro=None):
+        super().__init__()
+        self.nome, self.tamanho = nome, tamanho
+        self.setObjectName(style)
+        self.setAlignment(Qt.AlignCenter)
+        if quadro:
+            self.setFixedSize(quadro, quadro)
+        self.atualizar()
+
+    def atualizar(self):
+        escala = self.devicePixelRatioF()
+        self.setPixmap(icone(self.nome).pixmap(QSize(self.tamanho,self.tamanho), escala))
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() in (QEvent.PaletteChange, QEvent.StyleChange) and hasattr(self, "nome"):
+            self.atualizar()
+
+
+class Botao(QPushButton):
+    """Botão compatível com o existente, com ícone adaptável ao tema."""
+    def __init__(self, titulo, nome_icone):
+        super().__init__(titulo)
+        self.nome_icone = nome_icone
+        if nome_icone is not None:
+            self.atualizar_icone()
+
+    def atualizar_icone(self):
+        """Em botões principais, usa o mesmo contraste do texto branco."""
+        cor = tom("botao_texto") if self.objectName() in ("blue","danger") else tom("icone")
+        self.setIcon(_icone(str(self.nome_icone), tema_atual(), cor))
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() in (QEvent.PaletteChange, QEvent.StyleChange) and getattr(self,"nome_icone",None) is not None:
+            self.atualizar_icone()
+
+
+def barra_progresso(altura=18, indeterminado=False, texto=True):
+    """Cria barra real; não estima progresso nem modifica a tarefa associada."""
+    barra = QProgressBar()
+    barra.setFixedHeight(altura)
+    barra.setRange(0, 0 if indeterminado else 100)
+    barra.setTextVisible(texto and not indeterminado)
+    return barra
+
 
 # Centraliza tradução, estilo e renderização de texto não interpretado como HTML.
 def label(s, style=""):
@@ -17,17 +151,17 @@ def box(layout, h=False, style="card", weight=0):
     w = QFrame()
     w.setObjectName(style)
     l = (QHBoxLayout if h else QVBoxLayout)(w)
-    l.setContentsMargins(13, 11, 13, 11)
-    l.setSpacing(9)
+    l.setContentsMargins(ESPACO["cartao_x"], ESPACO["cartao_y"], ESPACO["cartao_x"], ESPACO["cartao_y"])
+    l.setSpacing(ESPACO["medio"])
     layout.addWidget(w, weight)
     return l
 
 # Conecta o callback sem repassar o argumento checked do Qt.
 def button(title, fn, icon=None, style=""):
-    b = QPushButton(tr(title))
+    b = Botao(tr(title), icon)
     b.setObjectName(style)
     if icon is not None:
-        b.setIcon(QIcon(str(ASSETS / f"icones/{icon}.svg")))
+        b.atualizar_icone()
     b.setToolTip("Abrir " + title.strip() if style == "nav" else title)
     b.setCursor(Qt.PointingHandCursor)
     b.clicked.connect(lambda checked=False: fn())
@@ -63,14 +197,14 @@ class Curve(QWidget):
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        p.fillRect(self.rect(), QColor("#17202c"))
+        p.fillRect(self.rect(), QColor(tom("fundo_grafico")))
         top = max([100, *self.values])
         pts = [
             QPointF(self.width() * (45 - len(self.values) + i) / 45, 29 - 26 * v / top)
             for i, v in enumerate(self.values)
         ]
         if len(pts) > 1:
-            p.setPen(QPen(QColor("#478fff"), 2))
+            p.setPen(QPen(QColor(tom("grafico")), 2))
             p.drawPolyline(QPolygonF(pts))
         p.end()
 
@@ -88,10 +222,10 @@ class Gauge(QWidget):
     def paintEvent(self,event):
         p=QPainter(self); p.setRenderHint(QPainter.Antialiasing)
         rect=QRectF(5,5,44,44)
-        p.setPen(QPen(QColor("#303844"),5,Qt.SolidLine,Qt.RoundCap))
+        p.setPen(QPen(QColor(tom("trilho")),5,Qt.SolidLine,Qt.RoundCap))
         p.drawArc(rect,0,360*16)
         if self.value is not None:
-            p.setPen(QPen(QColor("#83c9ed"),5,Qt.SolidLine,Qt.RoundCap))
+            p.setPen(QPen(QColor(tom("grafico")),5,Qt.SolidLine,Qt.RoundCap))
             p.drawArc(rect,90*16,-round(max(0,min(100,self.value))*360*16/100))
         p.end()
 
@@ -99,9 +233,7 @@ def painel(layout, titulo, subtitulo="", icone=None):
     """Cabeçalho compacto usado pelas ferramentas, respeitando a paleta global."""
     row=QHBoxLayout();row.setSpacing(12)
     if icone:
-        marca=label("","actionIcon");marca.setFixedSize(46,46)
-        marca.setPixmap(QIcon(str(ASSETS/f"icones/{icone}.svg")).pixmap(30,30))
-        marca.setAlignment(Qt.AlignCenter);row.addWidget(marca)
+        marca=IconeLabel(icone,30,"actionIcon",46);row.addWidget(marca)
     col=QVBoxLayout();col.setSpacing(3);col.addWidget(label(titulo,"heading"))
     if subtitulo:
         sub=label(subtitulo,"sub");sub.setWordWrap(True);col.addWidget(sub)
@@ -121,7 +253,11 @@ class _GradeResponsiva(QObject):
     def eventFilter(self,obj,event):
         if event.type()==QEvent.Resize:
             w=event.size().width()
-            novo=QSize(max(1,(w-8)//2 if w>=480 else w-8),self.altura)
+            # O Qt reserva espaçamento em ambos os lados de cada célula.
+            # Considere duas células completas para não perder a segunda
+            # coluna quando barras ou o tema mudam a largura disponível.
+            margem=4*self.lista.spacing()+4
+            novo=QSize(max(1,(w-margem)//2 if w>=480 else w-2*self.lista.spacing()-4),self.altura)
             if self.lista.gridSize()!=novo:self.lista.setGridSize(novo)
         return super().eventFilter(obj,event)
 
@@ -144,10 +280,10 @@ def configurar_grade(lista, largura=380, altura=64):
 def cartao_grade(grid, i, titulo, icone=None):
     """Mesmo cartão e geometria para controles de configuração em duas colunas."""
     frame=QFrame();frame.setObjectName("card")
-    v=QVBoxLayout(frame);v.setContentsMargins(13,11,13,11);v.setSpacing(9)
+    v=QVBoxLayout(frame);v.setContentsMargins(ESPACO["cartao_x"],ESPACO["cartao_y"],ESPACO["cartao_x"],ESPACO["cartao_y"]);v.setSpacing(ESPACO["medio"])
     header=QHBoxLayout()
     if icone:
-        simb=label("");simb.setPixmap(QIcon(str(ASSETS/f"icones/{icone}.svg")).pixmap(22,22));header.addWidget(simb)
+        simb=IconeLabel(icone,22);header.addWidget(simb)
     header.addWidget(label(titulo,"section"),1);v.addLayout(header)
     grid.addWidget(frame,i//2,i%2)
     return v

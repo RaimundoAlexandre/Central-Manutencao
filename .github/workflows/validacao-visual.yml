@@ -30,13 +30,17 @@ jobs:
         env:
           QT_QPA_PLATFORM: windows
         run: |
+          python -u testar_fundacao_visual.py
+          if ($LASTEXITCODE -ne 0) { throw 'Falha na fundação visual' }
           python -u testar_visual.py
           if ($LASTEXITCODE -ne 0) { throw 'Falha na validação visual' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: capturas-visuais
-          path: capturas-visuais/*.png
+          path: |
+            capturas-visuais/*.png
+            capturas-fundacao/*.png
           if-no-files-found: warn
           retention-days: 3
       - name: Regressões pontuais

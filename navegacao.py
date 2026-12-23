@@ -5,7 +5,7 @@ from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QIcon, QKeySequence, QDesktopServices
 from PySide6.QtWidgets import (QComboBox, QGridLayout, QHBoxLayout, QLabel, QMessageBox,
     QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget)
-from componentes import label, box, button
+from componentes import label, box, button, IconeLabel, DescricaoCartao
 from dicas import DICAS, descricao_acao, icone_acao
 from idioma import tr, IDIOMAS, ESCOLHA, salvar as salvar_idioma
 from selecao import Seletor, ler_favoritos, salvar_favoritos
@@ -201,21 +201,15 @@ def grid(self, l, names, i):
         h = QHBoxLayout(b)
         h.setContentsMargins(9, 5, 8, 5)
         h.setSpacing(8)
-        badge = QLabel()
-        badge.setObjectName("actionIcon")
-        badge.setFixedSize(34,34)
-        badge.setAlignment(Qt.AlignCenter)
-        badge.setPixmap(QIcon(str(ASSETS / "icones" / (icone_acao(n, i)+".svg"))).pixmap(21,21))
+        badge = IconeLabel(icone_acao(n, i),21,"actionIcon",34)
         h.addWidget(badge)
         words = QVBoxLayout()
         words.setSpacing(1)
         title = label(n, "actionTitle")
         title.setWordWrap(True)
         title.setMinimumWidth(0)
-        description = label(descricao_acao(n) or DICAS[n], "actionDescription")
-        description.setWordWrap(True)
+        description = DescricaoCartao(descricao_acao(n) or DICAS[n])
         description.setMinimumWidth(0)
-        description.setMaximumHeight(28)
         words.addWidget(title)
         words.addWidget(description)
         h.addLayout(words,1)

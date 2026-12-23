@@ -13,7 +13,8 @@ import registro
 import residuos
 import smart
 import ferramentas as ferramentas_ext
-from componentes import button, label
+from componentes import button, label, painel, barra_progresso
+from tema import estado_visual
 from dicas import DICAS
 from desempenho import TelaDesempenho
 from idioma import tr
@@ -64,7 +65,7 @@ def mostrar_etapa(self, indice, total, nome):
         for k,(line,title) in enumerate(self.etapas_ui):
             prefix="✓" if k<indice else "●" if k==indice else "○"
             line.setText(prefix+"  "+title)
-            line.setStyleSheet("color:"+("#82d9bb" if k<indice else "#91bdf9" if k==indice else "#929eae"))
+            estado_visual(line,"sucesso" if k<indice else "info" if k==indice else "neutro")
     self.status.setText(f"Etapa {indice+1} de {total} • {nome[:40]}")
     if indice + 1 == total and self.pending[1]=="fila":
         self.parar.setEnabled(False)
@@ -314,8 +315,7 @@ def start(self, name):
         self.etapa.setText("Preparando operações…")
         self.etapas_ui=[]
         self.indice_etapa=-1
-        self.progresso_etapa=QProgressBar();self.progresso_etapa.setRange(0,0)
-        self.progresso_etapa.setFixedHeight(19);self.progresso_etapa.setTextVisible(False)
+        self.progresso_etapa=barra_progresso(19,indeterminado=True,texto=False)
         self.progress.layout().insertWidget(self.progress.layout().count()-1,self.progresso_etapa)
         for title in (("Reparar imagem do Windows","Reparar arquivos protegidos") if reparar else ("Verificar imagem do Windows","Verificar arquivos protegidos")):
             line=label("○  "+title,"sub")
@@ -430,18 +430,12 @@ def dispatch(self, name, mode, fn):
     self.progress.setMinimumWidth(460)
     layout.setContentsMargins(20,18,20,18)
     layout.setSpacing(12)
-    layout.addWidget(label(name,"heading"))
-    description = label(DICAS.get(name, "Processando…"), "sub")
-    description.setWordWrap(True)
-    layout.addWidget(description)
+    painel(layout,name,DICAS.get(name,"Processando…"),"activity")
     self.etapa = label("Executando operação…", "section")
     self.etapa.setWordWrap(True)
     layout.addWidget(self.etapa)
-    indicator = QProgressBar()
     # Só mostramos avanço mensurável; uma barra indeterminada não finge percentual.
-    indicator.setRange(0, 0)
-    indicator.setTextVisible(False)
-    indicator.setFixedHeight(9)
+    indicator = barra_progresso(16,indeterminado=True,texto=False)
     layout.addWidget(indicator)
     rodape = QHBoxLayout()
     elapsed = label("Tempo decorrido: 00:00", "sub")

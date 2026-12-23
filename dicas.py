@@ -125,6 +125,21 @@ def descricao_acao(nome):
     return DESCRICOES.get(nome,"")
 
 def icone_acao(nome,grupo):
+    # Identidades visuais explícitas têm prioridade sobre palavras genéricas.
+    especificos = {
+        "Dispositivos":"cpu", "Recursos":"activity", "Serviços":"settings",
+        "Agendador":"calendar", "Windows Update":"refresh", "Recursos opcionais":"package",
+        "Painel de Controle":"settings", "Propriedades do sistema":"monitor",
+        "Som":"speaker", "Configurações do mouse":"mouse", "Políticas de grupo":"settings",
+        "Privacidade do Windows e Office":"shield", "Gerar QR Code":"qr",
+        "Vídeos e áudios":"media", "Navegação privada com Tor":"network",
+        "Atualizar DirectX":"refresh", "Limpeza completa":"clean",
+        "Inicialização":"power", "Avaliar desempenho do computador":"activity",
+        "Jogos e gráficos":"game", "Reparar interface":"repair",
+        "Ativação":"shield", "Ponto de restauração":"history",
+    }
+    if nome in especificos:
+        return especificos[nome]
     n=nome.casefold()
     for palavras,icone in (
         (("buscar","localizar","bloquead"),"search"),
