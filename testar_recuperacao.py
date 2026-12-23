@@ -111,6 +111,11 @@ def teste_nativo():
                 encontrados = []
                 buscar(origem, Event(), encontrados.extend, virtual=True)
                 print(fs, "registros:", encontrados[:20], flush=True)
+                if not encontrados:
+                    from recuperacao_motor import binarios, argumentos
+                    for flags in (["-d", "-r", "-F", "-m", "/"], ["-d", "-r", "-F", "-l", "-p"], ["-r", "-m", "/"]):
+                        proc = subprocess.run([str(binarios()/"fls.exe"), *flags, *argumentos(origem)], capture_output=True, timeout=30)
+                        print("Diagnóstico fls", flags, proc.returncode, repr(proc.stdout[:14000]), repr(proc.stderr[:3000]), flush=True)
                 assert not any(r.nome == vivo.name for r in encontrados)
                 excluidos = [r for r in encontrados if r.nome.lower().endswith("ecuperar.txt") and r.possivel]
                 assert len(excluidos) == 1, (fs, encontrados)
