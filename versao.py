@@ -1,3 +1,4 @@
+# Versão única consumida pelo aplicativo e pelo fluxo de publicação incremental.
 VERSION = "1.4.2"
 REPO = "RaimundoAlexandre/Central-Manutencao"
 SETUP_NAME = "WinOptimus-Setup.exe"
