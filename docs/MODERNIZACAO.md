@@ -1,0 +1,167 @@
+# Modernização do WinOptimus — etapa 01: inventário e organização
+
+Base estável: **1.3.13**, commit `7ce2c42d6ccd868750fc9e32e295e0857bc3d3e7`.
+Escopo: inventário e contrato de implementação; não altera interface, executável, ações administrativas nem versão publicada.
+Referências aprovadas pelo criador: **Painel WinOptimus em Neon Azul.png** (organização) e **Painel WinOptimus em Tema Escuro.png** (padrão visual dos painéis). Os números, estados e marcas das imagens são ilustrativos, não dados de usuários.
+
+## Organização de destino
+
+A ordem da navegação segue o painel geral aprovado: Início, Manutenção, Otimização, Diagnóstico, Programas, Sistema, Rede, Armazenamento, Ferramentas, Histórico, Reversão, Configurações e Sobre.
+Cada função tem um destino principal. Os atalhos do Início e da busca apontam para o mesmo fluxo, não duplicam implementações. As ações internas mantêm acesso no painel-pai. Não confundir “Manutenção” (limpeza) com “Manutenção personalizada” (fila de verificações).
+
+- **Início:** indicadores reais de CPU/GPU/RAM/unidades/rede, análise rápida iniciada pelo usuário, atalhos e categorias. Hardware detalhado com uma entrada principal em Sistema; ponto de restauração e busca também acessíveis globalmente.
+- **Manutenção:** limpeza completa e registro; apresentar prévia/seleção e execução única, sem apagar automaticamente por abrir um cartão.
+- **Otimização:** ajustes do Windows, inicialização, energia, desempenho, jogos e gráficos, fila de verificações.
+- **Diagnóstico:** integridade, reparo, recuperação, segurança e eventos; consultas separadas de alterações.
+- **Programas:** instalar, gerenciar, atualizar, desinstalar, aplicativos nativos e resíduos; evitar duplicação de botões. Bloatware é uma classificação revisável de aplicativos dispensáveis, não sinônimo de todos os apps nativos ou utilitários.
+- **Sistema:** informações do PC, dispositivos, serviços, Windows Update, propriedades, políticas, privacidade, som e mouse.
+- **Rede:** análise e informações, conexões, rotas e ajustes.
+- **Armazenamento:** espaço, unidades, saúde, otimização, partições; autenticidade será uma função posterior.
+- **Ferramentas:** utilitários, mídia, QR, arquivos bloqueados, compatibilidade e desligamento.
+- **Histórico / Reversão:** histórico existente continua íntegro; futura reversão só para alterações efetivamente registradas e reversíveis. Nunca prometer desfazer limpeza irreversível.
+- **Configurações / Sobre:** tema, idioma, dados, versão, autor, atualização integrada, download oficial.
+
+## Inventário verificável
+
+67 entradas presentes em GROUPS e 10 entradas internas adicionais de ACTIONS. A coluna “Chave atual” é o identificador existente, não uma proposta de renomear IDs. A classificação descreve a organização futura; o mecanismo é o existente (incluindo atalhos externos). Não representa validação funcional em Windows.
+
+| Chave atual | Origem 1.3.13 | Destino | Implementação/controle existente |
+|---|---|---|---|
+| Limpeza completa | Limpeza | Manutenção / Limpeza e registro | limpeza.py — seleção de categorias e extras; análise e remoção agrupadas |
+| Corrigir referências do registro | Limpeza | Manutenção / Limpeza e registro | registro.py — análise conservadora e revisão |
+| Inicialização | Otimização | Otimização / Desempenho e inicialização | inicializacao.py — inventário, estado e alteração explícita |
+| Manutenção personalizada | Otimização | Otimização / Desempenho e inicialização | selecao_manutencao.py — fila de verificações; preservar seleção |
+| Avaliar desempenho do computador | Otimização | Otimização / Desempenho e inicialização | desempenho.py — WinSAT, iniciar sob demanda |
+| Energia | Otimização | Otimização / Energia | operacoes.py + energia.py — painel, planos e suspensão |
+| Planos de energia | Interna | Otimização / Energia | powercfg /list; seletor de planos |
+| Tela e suspensão | Interna | Otimização / Energia | ms-settings:powersleep; painel de energia |
+| Diagnóstico energético | Interna | Otimização / Energia | powercfg /energy; relatório |
+| Hibernação | Interna | Otimização / Energia | powercfg /h; confirmar alteração |
+| Jogos e gráficos | Otimização | Otimização / Jogos e gráficos | operacoes.py — grupo de opções |
+| Modo de Jogo | Interna | Otimização / Jogos e gráficos | ms-settings:gaming-gamemode |
+| Xbox Game Bar | Interna | Otimização / Jogos e gráficos | ms-settings:gaming-gamebar |
+| Gráficos e HAGS | Interna | Otimização / Jogos e gráficos | ms-settings:display-advancedgraphics |
+| Verificar integridade | Diagnóstico | Diagnóstico / Integridade e reparo | sistema.py — DISM ScanHealth e SFC verifyonly |
+| Reparar Windows | Diagnóstico | Diagnóstico / Integridade e reparo | sistema.py — DISM RestoreHealth e SFC scannow; confirmação |
+| Reparar interface | Otimização | Diagnóstico / Integridade e reparo | operacoes.py — grupo sem execução automática |
+| Reparar barra de tarefas | Interna | Diagnóstico / Integridade e reparo | manutencao.py — reinício do Explorer com confirmação |
+| Atualizar ícones | Interna | Diagnóstico / Integridade e reparo | manutencao.py — reconstrução de cache |
+| Memória RAM | Diagnóstico | Diagnóstico / Integridade e reparo | mdsched.exe — revisão antes da reinicialização |
+| Confiabilidade | Diagnóstico | Diagnóstico / Integridade e reparo | consultas_windows.py — CIM; acesso avançado |
+| Eventos | Diagnóstico | Diagnóstico / Integridade e reparo | consultas_windows.py — Get-WinEvent; acesso avançado |
+| Recuperação do Windows | Diagnóstico | Diagnóstico / Integridade e reparo | shutdown /r /o; confirmar e alertar para salvar o trabalho |
+| Segurança | Diagnóstico | Diagnóstico / Segurança e recuperação | consultas_windows.py + integradas.py — Defender, firewall e ameaças |
+| Verificação rápida | Diagnóstico | Diagnóstico / Segurança e recuperação | Start-MpScan QuickScan; início explícito |
+| Remover malware | Diagnóstico | Diagnóstico / Segurança e recuperação | mrt.exe — interface oficial; indisponibilidade tratada |
+| Ponto de restauração | Diagnóstico | Diagnóstico / Segurança e recuperação | Checkpoint-Computer; autorização, sem criação automática ao navegar |
+| Gerenciar aplicativos | Programas | Programas / Catálogo e gestão | gerenciar_apps.py + residuos.py + WinGet — lista, atualização, remoção e resíduos |
+| Instalar aplicativos | Programas | Programas / Catálogo e gestão | selecao.py + WinGet — catálogo, pesquisa, revisão e fila |
+| Buscar pacote | Interna | Programas / Catálogo e gestão | selecao.py + WinGet — pesquisa interna do catálogo |
+| Aplicativos nativos | Programas | Programas / Catálogo e gestão | apps_nativos.py — inventário, categorias e remoção conservadora |
+| Hardware | Diagnóstico | Sistema / Sobre o computador | hardware.py, detalhes.py e sistema.py — inventário, detalhes; psutil/CIM |
+| Informações do sistema | Diagnóstico | Sistema / Sobre o computador | consultas_windows.py — CIM; alternativa msinfo32 |
+| Versão do Windows | Diagnóstico | Sistema / Sobre o computador | consultas_windows.py — CIM |
+| Ativação | Diagnóstico | Sistema / Sobre o computador | slmgr.vbs /xpr |
+| DirectX • diagnóstico | Diagnóstico | Sistema / Sobre o computador | dxdiag.exe — relatório oficial |
+| Recursos | Ferramentas | Sistema / Sobre o computador | consultas_windows.py — Get-Process; monitor oficial avançado |
+| Windows Update | Ferramentas | Sistema / Administração | integradas.py + consultas_windows.py — histórico e busca WUA; instalação oficial |
+| Dispositivos | Ferramentas | Sistema / Administração | consultas_windows.py — Get-PnpDevice; acesso avançado |
+| Serviços | Ferramentas | Sistema / Administração | consultas_windows.py — Get-CimInstance; acesso avançado |
+| Agendador | Ferramentas | Sistema / Administração | consultas_windows.py — Get-ScheduledTask; acesso avançado |
+| Recursos opcionais | Ferramentas | Sistema / Administração | consultas_windows.py — Get-WindowsOptionalFeature; acesso avançado |
+| Painel de Controle | Ferramentas | Sistema / Administração | control.exe — atalho oficial |
+| Propriedades do sistema | Ferramentas | Sistema / Administração | sysdm.cpl — atalho oficial |
+| Som | Ferramentas | Sistema / Administração | paineis_consulta.py — dispositivos e módulos de consulta |
+| Configurações do mouse | Ferramentas | Sistema / Administração | mouse.py — ajustes com revisão |
+| Políticas de grupo | Ferramentas | Sistema / Administração | politicas.py — alterações locais e restauração |
+| Privacidade do Windows e Office | Ferramentas | Sistema / Administração | privacidade_windows.py — perfis/reversão |
+| Informações de rede | Rede | Rede / Informações e ajustes | paineis_consulta.py — IP/DNS/MAC por interface |
+| Adaptadores de rede | Rede | Rede / Informações e ajustes | paineis_consulta.py — cartões de adaptadores; opções avançadas |
+| Estatísticas | Rede | Rede / Informações e ajustes | consultas_windows.py — Get-NetAdapterStatistics |
+| Conexões ativas | Rede | Rede / Informações e ajustes | consultas_windows.py — Get-NetTCPConnection |
+| Consultar senhas Wi-Fi | Rede | Rede / Informações e ajustes | manutencao.py — netsh; revelar sob solicitação, não registrar segredo |
+| Propriedades avançadas | Rede | Rede / Informações e ajustes | sistema.py — advanced/change_net; revisão |
+| Diagnosticar rede | Rede | Rede / Diagnóstico | sistema.py — diagnóstico em segundo plano |
+| Ping | Rede | Rede / Diagnóstico | ping.exe — alvo validado |
+| Rotas de rede | Rede | Rede / Diagnóstico | integradas.py — Get-NetRoute e tracert |
+| Limpar cache DNS | Rede | Rede / Diagnóstico | ipconfig /flushdns; confirmação de execução |
+| Analisar armazenamento | Limpeza | Armazenamento / Espaço e saúde | armazenamento.py + utilitarios.py — unidades/pastas, grandes, duplicados, cancelamento |
+| Saúde dos discos | Diagnóstico | Armazenamento / Espaço e saúde | smart.py — SMART nativo e smartctl opcional |
+| Verificar disco | Diagnóstico | Armazenamento / Espaço e saúde | chkdsk /scan (unidade do sistema no fluxo atual) |
+| Reparar disco | Diagnóstico | Armazenamento / Espaço e saúde | chkdsk /f — confirmação e console para agendamento |
+| Otimizar discos | Otimização | Armazenamento / Espaço e saúde | integradas.py + consultas_windows.py — seleção múltipla, Optimize-Volume |
+| Gerenciar discos | Ferramentas | Armazenamento / Espaço e saúde | integradas.py + disco_operacoes.py — mapa e operação protegida em VHD/VHDX |
+| Gerar QR Code | Ferramentas | Ferramentas / Utilitários | utilitarios.py + qrcode — offline |
+| Buscar arquivos | Ferramentas | Ferramentas / Utilitários | buscar_arquivos.py + indice_arquivos.py + ntfs_indice.py — busca indexada |
+| Identificar arquivos bloqueados | Ferramentas | Ferramentas / Utilitários | arquivos_bloqueados.py — consulta de processos e caminhos |
+| Vídeos e áudios | Ferramentas | Ferramentas / Utilitários | midia.py — ferramentas locais opcionais |
+| Navegação privada com Tor | Ferramentas | Ferramentas / Utilitários | privacidade.py — abrir/obter Tor oficial opcional |
+| Recuperar arquivos apagados | Ferramentas | Ferramentas / Utilitários | recuperacao.py — WinFR; motor próprio fora desta modernização |
+| 3DP Chip | Ferramentas | Ferramentas / Compatibilidade e desligamento | ferramentas.py — ferramenta opcional oficial |
+| Atualizar DirectX | Ferramentas | Ferramentas / Compatibilidade e desligamento | tela_directx.py + directx.py — componentes legados oficiais verificados |
+| Agendar desligamento | Ferramentas | Ferramentas / Compatibilidade e desligamento | shutdown /s /t — tempo validado e confirmação |
+| Cancelar desligamento | Ferramentas | Ferramentas / Compatibilidade e desligamento | shutdown /a |
+| Pasta do aplicativo | Configurações | Configurações / Dados e instalação | sistema.py — abrir ROOT |
+| Ferramentas locais | Configurações | Configurações / Dados e instalação | sistema.py — abrir Ferramentas |
+| Dados e histórico | Configurações | Configurações / Dados e instalação | sistema.py — abrir DATA |
+ 
+### Fluxos internos que não são novos cartões
+
+- Limpeza completa: Temporários, Cache de miniaturas, Cache de ícones, Relatórios de falhas, Cache de shaders, Relatórios temporários, Temporários do Windows e Prefetch excepcional; complementos Cache da Store, resíduos de atualização DISM e Lixeira de todas as unidades. Não tornar agressivas as regras/idade atuais; manter erros e ignorados no resultado.
+- Armazenamento: selecionar unidade/pasta, limite de arquivos grandes, análise opcional de duplicados, cancelamento; relatório de arquivos/pastas e ações revisadas. Busca indexada independente da análise.
+- Programas: abas atuais Informações, Atualizações e Desinstalação; fluxo de resíduos e catálogo WinGet. O inventário do Registro deve permanecer utilizável mesmo quando WinGet falhar. Integrar a visão de apps nativos e resíduos sem duplicar o back-end.
+- Segurança: estado do Defender, firewall, ameaças; ponto de restauração; verificação e reparo distintos. Manutenção personalizada usa as quatro verificações atuais (rede, saúde de discos, integridade e disco), não uma fila de reparos automáticos.
+- Rede: tabela de rotas e rastreamento, validação de alvo, opções avançadas; senhas sob solicitação.
+- Configurações/Sobre: escolha e salvamento de idioma, tema, verificação de atualização, instalador oficial e identificação do autor.
+- Dependências opcionais identificadas: 3DP Chip, DirectX, yt-dlp, FFmpeg/FFprobe, Deno, Smartmontools, Tor e WinFR. Opcionais ausentes não podem quebrar o início nem exigir downloads silenciosos.
+
+## Pontos de atenção identificados
+
+- A grade atual usa números de páginas, lista de ícones e SECOES independentes; mudar apenas PAGES quebra roteamento. Migrar como uma unidade e verificar as 77 chaves.
+- A maior parte das consultas integradas ainda compartilha TelaIntegrada e tabelas; substituir apresentação de cada função sem trocar sua implementação, incluindo fallbacks.
+- A telemetria de armazenamento do painel atual usa DRIVE (unidade do sistema); ampliar para múltiplas unidades sem confundir disco físico, volume e partição.
+- Há confirmações genéricas ainda associadas a alguns comandos de leitura; revisar caso a caso, mantendo início explícito em operações longas e as proteções de escrita.
+- Políticas e privacidade já têm registros de valores anteriores; a futura Reversão deve compor esses registros existentes e o fluxo de inicialização, não criar um diário concorrente incompatível.
+- LEIA-ME.txt contém referência histórica de versão/tag desatualizada; alinhar as instruções públicas quando preparar o lançamento, sem disparar uma publicação agora.
+
+## Contrato da arquitetura e preservação
+
+| Área | Código existente / cuidado |
+|---|---|
+| Entrada e janela | central.py e janela.py; PySide6-Essentials, QApplication, sinais, QTimer e workers; manter elevação, mutex e encerramento seguro. Não introduzir PyQt paralelo, dependência duplicada ou reescrever back-end. |
+| Componentes e tema | tema.py, componentes.py, visual.py, icones/; centralizar tokens de cor, tipografia/espaçamento, estados, cartão, seletor, confirmação, resultado e progresso. Estilo original do WinOptimus, não cópia de outro produto. |
+| Navegação | navegacao.py, sistema.py (PAGES/GROUPS/ACTIONS), dicas.py; índices fixos de página, SECOES e ícones devem migrar juntos para IDs estáveis. Criar catálogo único, independente das legendas; tradução não deve mudar IDs. |
+| Busca e favoritos | navegacao.py, selecao.py, Dados/favoritos.json; preservar Ctrl+K, dicas/chaves e favoritos existentes. Hoje a busca percorre GROUPS e não os 10 IDs internos; aceitar favoritos internos existentes ou direcionar ao painel-pai sem excluir dados. |
+| Execução e segurança | operacoes.py, sistema.py, janela.py, visual.py; painéis não executam alterações ao abrir; fila guarda intenção e não autorização. Confirmar no ponto de execução, uma vez; identificar alvo e revalidar ações destrutivas. Não bloquear consultas independentes; serializar tarefas conflitantes. |
+| Dados e idioma | estrutura.py, idioma.py, tema.py, historico.py e Dados/; manter formato/paths, histórico, preferências, tradução e compatibilidade de leitura. Nunca persistir senhas Wi-Fi em histórico. |
+| Atualizador | versao.py, Launcher.cs, atualizador.py, incremental.py, aplicar_incremental.py, tela_atualizacao.py, WinOptimus.iss; preservar manifesto/protocolo 1, App/A-B, hashes, origem HTTPS oficial, mutex, confirmação de inicialização, rollback, atalhos, Dados e Ferramentas fora da geração. |
+| Empacotamento | requirements.txt, Gerar-instalador.*, Instalar.bat, organizar_build.py, licencas_build.py e GitHub Actions; dependências atuais PySide6-Essentials, psutil, qrcode, send2trash, PyInstaller (build). Ferramentas externas opcionais e redistribuição conforme licença; binário Windows sem Python instalado. |
+
+## Regras da interface aprovada
+
+- Proporção de referência 16:9, interface compacta, barra lateral agrupada, cartões com ícones coerentes por ação, títulos curtos, espaçamento e contraste consistentes. Usar escala e fontes reais; adaptar em vez de cortar texto ou exigir janela maximizada.
+- Aplicar tema escuro aprovado com acentos azul/ciano, preservar tema claro e idioma; cores de risco/estado com rótulos, nunca cor isolada. Sem botões repetidos, pop-ups para mera consulta ou tabelas genéricas para telas aprovadas.
+- Análise rápida: iniciar exclusivamente por botão; somente leitura; não incluir DISM/SFC de reparo, remoção ou otimização. Resultados reais por item, horário da última análise e cache claramente identificado. Não apresentar pontuação/estado “excelente” sem metodologia validada; ausente/indisponível não equivale a saudável.
+- Progresso: etapas e percentuais reais, indeterminado quando não houver medição; cancelamento somente onde seguro. Sem sucesso presumido por apenas abrir instalador/comando. DirectX aguarda resultado verificável; atualizações do Windows conservam o orquestrador oficial.
+- Melhoria de otimizações: alterações pendentes por interruptor, risco explicado, marcar recomendadas e Aplicar; recomendações não ativam nada por si mesmas. Reversão guarda valor anterior e identidade do alvo. Inicialização usa ícones e estado real; impacto de boot somente se informação confiável.
+- Gestão de apps: seleção múltipla coerente, instalar/atualizar/desinstalar por WinGet quando suportado, resíduos com revisão. Exibir tamanho/data se disponíveis; sem substituir o catálogo aprovado.
+- Armazenamento: mostrar todas as unidades, seleção inicial não enganosa; distinguir meio físico e volume, usar otimização adequada, nunca forçar desfragmentação de SSD. Operações de partição hoje protegidas em VHD/VHDX; não remover bloqueio para melhorar visual. Futura autenticidade é tarefa isolada, sem teste de escrita em disco do sistema ou dados reais sem desenho/teste específico.
+- Remover abertura de janelas do Windows apenas quando existir API segura e integração validada; manter fallback explícito onde necessário. Recuperação própria de arquivos apagados segue adiada.
+
+## Etapas e condições para avançar
+
+1. Inventário e organização: mapa completo, referências e preservação registrados; sem build/release.
+2. Fundação visual: tema/componentes/ícones compartilhados; sem mudanças nas operações.
+3. Navegação e painel inicial: catálogo estável, grupos, busca/favoritos, análise manual.
+4. Otimização: ajustes e inicialização, fila e confirmação.
+5. Programas: catálogo, gestão, nativos, resíduos.
+6. Diagnóstico, Sistema, Rede e Manutenção: aplicar componentes específicos e preservar fluxos seguros.
+7. Armazenamento, Ferramentas e Reversão: conferir múltiplas unidades, guardas e limites; novos motores somente após testes isolados.
+8. Auditoria de código e regressão: testes pontuais agrupados, capturas de widgets reais, Windows 11, escala/temas, permissões, tarefas e cancelamento; nenhuma operação destrutiva em discos reais.
+9. Atualização final: um candidato, validação de salto direto das até três últimas versões estáveis elegíveis (a partir de 1.3.13), publicação única pelo atualizador e instalador oficial de fallback. Não gerar releases intermediários para documentação/layout.
+
+A política nova de suporte começa em 1.3.13. Todas as futuras versões devem manter seu protocolo de atualização, sem exigir instalação intermediária. Versões anteriores podem continuar funcionando, mas não fazem parte da garantia/teste; orientar download do instalador oficial e backup de Dados/Ferramentas caso falhem. A janela de testes de até três versões não autoriza quebrar compatibilidade com as demais elegíveis. O protocolo não tem assinatura Authenticode independente, conforme escolha do criador; manter as validações existentes.
+
+## Verificação desta etapa
+
+Comparação estática das chaves do mapa com ACTIONS e GROUPS da base: 77 de 77, sem duplicações nem omissões. A política de seleção das versões elegíveis foi atualizada nos testes, e a suíte local testar_incremental.py passou (8 testes, incluindo a nova base e o limite de três versões). As consultas/ações do Windows não foram executadas. A análise não certifica comportamento no Windows, nem valida a aparência de código que ainda será implementado.

@@ -79,8 +79,11 @@ class Incremental(unittest.TestCase):
 class PoliticaVersoes(unittest.TestCase):
     def test_tres_versoes_estaveis_sem_casos_especiais(self):
         from testar_atualizacoes import anteriores
-        tags=["v1.3.4","v1.3.9","v1.3.10","v1.3.11","v1.3.12","v1.3.13","v1.4.0-beta"]
-        self.assertEqual(anteriores(tags,"1.3.10"),["v1.3.9"])
-        self.assertEqual(anteriores(tags,"1.3.13"),["v1.3.12","v1.3.11","v1.3.10"])
+        tags=["v1.3.4","v1.3.9","v1.3.12","v1.3.13","v1.3.14",
+              "v1.3.15","v1.3.16","v1.4.0-beta"]
+        self.assertEqual(anteriores(tags,"1.3.13"),[])
+        self.assertEqual(anteriores(tags,"1.3.14"),["v1.3.13"])
+        self.assertEqual(anteriores(tags,"1.3.15"),["v1.3.14","v1.3.13"])
+        self.assertEqual(anteriores(tags,"1.4.0"),["v1.3.16","v1.3.15","v1.3.14"])
 
 if __name__=="__main__": unittest.main()

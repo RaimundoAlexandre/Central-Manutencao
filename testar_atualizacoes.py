@@ -1,6 +1,6 @@
 """Valida diretamente os até três lançamentos estáveis anteriores à versão candidata.
 
-A base 1.3.9 fixa o protocolo, não uma cadeia de instaladores intermediários.
+A base de suporte 1.3.13 fixa o protocolo, não uma cadeia de instaladores intermediários.
 O runner reutiliza o único candidato compilado e executa os binários anteriores
 em instalações temporárias, sem tocar em instalações de usuários.
 """
@@ -14,7 +14,7 @@ import tempfile
 
 from versao import VERSION
 
-BASE = (1, 3, 9)
+BASE = (1, 3, 13)
 MAX_ANTERIORES = 3
 
 
