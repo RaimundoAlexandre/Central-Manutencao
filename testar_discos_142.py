@@ -10,7 +10,7 @@ from central import Window
 from tema import aplicar_tema
 from tela_discos import TelaDiscos,disco_dados
 from tela_saude_discos import TelaSaudeDiscos
-from capacidade_disco import candidatos,testar_blocos,BLOCO,RESERVA
+from capacidade_disco import candidatos,inventario,testar_blocos,BLOCO,RESERVA
 from disco_operacoes import proteger,criar_particao,executar,limites,editar_volume
 from consultas_windows import mapa_discos
 from particionamento import dividir,unir,receptor,acao_volume,limites_volume,limpar_disco,criar,redimensionavel,tamanho_divisao
@@ -66,8 +66,8 @@ with patch("tela_discos.QInputDialog.getItem",return_value=("NTFS",True)),patch(
 dlg.selecionar(d2,None);assert dlg.botoes["criar"].isEnabled() and not dlg.botoes["excluir"].isEnabled()
 saude=TelaSaudeDiscos(w);saude.first=False;saude.carregado=True
 saude.receber(0,[("SSD NVMe",{"Saúde informada pelo Windows":"Saudável","Temperatura":"53 °C","Desgaste informado":"0%","Capacidade":"476,9 GiB","Tipo":"SSD NVMe"}),("Kingston",{"Saúde informada pelo Windows":"Saudável","Temperatura":"Não informado","Capacidade":"931 GiB"})])
-saude.modo="lista";saude.receber_job(candidatos([d2]));assert saude.tabs.count()==2
-with patch("tela_saude_discos.confirmar",return_value=False),patch.object(saude,"executar") as ex:saude.iniciar_capacidade();ex.assert_not_called()
+saude.modo="lista";saude.receber_job(inventario([d2]));assert saude.tabs.count()==2
+with patch("tela_saude_discos.confirmar",return_value=False),patch.object(saude,"executar") as ex:saude.autorizar(saude.combo.currentData());ex.assert_not_called()
 dest=Path("capturas-discos-142");dest.mkdir(exist_ok=True)
 for tema in ("escuro","claro"):
     aplicar_tema(app,tema)

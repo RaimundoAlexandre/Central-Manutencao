@@ -39,9 +39,43 @@ def candidatos(discos):
             rows.append(dict(p,DiskNumber=d["Number"],DiskUniqueId=d["UniqueId"],BusType=d["BusType"],Model=d.get("Name")))
     return rows
 
+def inventario(discos):
+    """Exibe inclusive volumes protegidos; apenas candidatos têm permissão de teste."""
+    permitidos=candidatos(discos)
+    por_letra={p["DriveLetter"]:p for p in permitidos}
+    linhas=[]
+    for d in discos:
+        for p in d.get("Partitions") or []:
+            letra=p.get("DriveLetter")
+            if not isinstance(letra,str) or not re.fullmatch("[A-Z]",letra):continue
+            alvo=por_letra.get(letra)
+            if alvo is not None and alvo["DiskNumber"]==d.get("Number"):motivo=""
+            elif letra=="C" or d.get("IsBoot") or d.get("IsSystem"):motivo="Disco do sistema protegido."
+            elif d.get("BusType") not in BARRAMENTOS:motivo="Disco interno: somente consulta de saúde."
+            elif len(d.get("Partitions") or [])!=1:motivo="Mídia com múltiplas partições."
+            else:motivo="Volume protegido, indisponível, sem espaço ou formato não suportado."
+            linhas.append((f"{letra}: — {d.get('Name') or 'Disco'}",alvo if not motivo else None,motivo))
+    return linhas
+
 def identidade(p):
     """Identifica o alvo por disco, partição e GUID de volume, não só pela letra."""
     return tuple(p.get(k) for k in ("DiskNumber","DiskUniqueId","PartitionNumber","UniqueId","Offset","Size","DriveLetter","VolumePath","BusType","FileSystem"))
+
+def lixeira_vazia(entrada):
+    """Aceita somente pastas SID e desktop.ini de sistema, sem dados excluídos.
+    Qualquer erro de acesso, reparse point ou arquivo desconhecido bloqueia.
+    """
+    if not entrada.is_dir(follow_symlinks=False) or getattr(entrada.stat(follow_symlinks=False),"st_file_attributes",0)&0x400:return False
+    with os.scandir(entrada.path) as entradas:
+        for sid in entradas:
+            if not re.fullmatch(r"S-1-(?:[0-9]+-)*[0-9]+",sid.name,re.I):return False
+            if not sid.is_dir(follow_symlinks=False) or getattr(sid.stat(follow_symlinks=False),"st_file_attributes",0)&0x400:return False
+            with os.scandir(sid.path) as arquivos:
+                for arq in arquivos:
+                    info=arq.stat(follow_symlinks=False);attr=getattr(info,"st_file_attributes",0)
+                    if not (arq.name.casefold()=="desktop.ini" and arq.is_file(follow_symlinks=False)
+                            and (attr&6)==6 and not attr&0x400 and info.st_size<=65536):return False
+    return True
 
 def revalidar(alvo):
     """Reconsulta o inventário; impede substituição de mídia e pagefile."""
@@ -61,7 +95,8 @@ def revalidar(alvo):
         raise ValueError("Identidade da montagem alterada.")
     with os.scandir(raiz) as entries:
         for e in entries:
-            if not (e.name.casefold()=="system volume information" and e.is_dir(follow_symlinks=False) and not e.is_symlink()):
+            if e.name.casefold()=="$recycle.bin" and lixeira_vazia(e):continue
+            if not (e.name.casefold()=="system volume information" and e.is_dir(follow_symlinks=False) and not getattr(e.stat(follow_symlinks=False),"st_file_attributes",0)&0x400):
                 raise ValueError("A mídia deve estar vazia. Faça backup e remova os arquivos antes de testar.")
     return raiz,shutil.disk_usage(raiz).free
 

@@ -2,6 +2,7 @@
 import ctypes
 import os
 import stat
+import shutil
 import sys
 import time
 from dataclasses import dataclass
@@ -79,20 +80,22 @@ def analisar(grupos=None):
     raiz = perfil()
     agora = time.time()
     arquivos, falhas = [], 0
-    for grupo in grupos:
+    pastas={}
+    for grupo in dict.fromkeys(grupos):
+        try:pastas.setdefault(pasta_segura(raiz,grupo),[]).append(grupo)
+        except FileNotFoundError:continue
+        except OSError:falhas+=1
+    for pasta,categorias in pastas.items():
         try:
-            pasta = pasta_segura(raiz, grupo)
-            for caminho in pasta.iterdir():
-                try:
-                    item = candidato(grupo, caminho, agora)
-                    if item:
-                        arquivos.append(item)
-                except OSError:
-                    falhas += 1
-        except FileNotFoundError:
-            continue
-        except OSError:
-            falhas += 1
+            with os.scandir(pasta) as entradas:
+                for entrada in entradas:
+                    try:
+                        for grupo in categorias:
+                            item=candidato(grupo,Path(entrada.path),agora)
+                            if item:arquivos.append(item);break
+                    except OSError:falhas+=1
+        except FileNotFoundError:continue
+        except OSError:falhas+=1
     return sorted(arquivos, key=lambda a: -a.tamanho), falhas
 
 
@@ -170,7 +173,7 @@ def remover_windows(item, diagnostico=None):
 
 
 def tamanho(n):
-    return f"{n / 1048576:.2f} MiB" if n >= 1048576 else f"{n:,} bytes".replace(",", ".")
+    return f"{n / 2**30:.2f} GiB" if n >= 2**30 else f"{n / 2**20:.2f} MiB" if n >= 2**20 else f"{n:,} bytes".replace(",", ".")
 
 
 STORE_GROUP="Cache da Microsoft Store"
@@ -186,12 +189,13 @@ def diretorio_store_seguro(pasta):
         if not stat.S_ISDIR(info.st_mode) or getattr(info,"st_file_attributes",0)&0x400:
             raise OSError("Diretório de cache redirecionado.")
 
-def item_store(caminho,base=None):
+def item_store(caminho,base=None,*,info=None):
     """Metadados de cache antigo, sem abrir o conteúdo."""
     base=pasta_store() if base is None else base
     if not caminho.is_relative_to(base):return None
-    diretorio_store_seguro(caminho.parent)
-    info=caminho.lstat()
+    if info is None:
+        diretorio_store_seguro(caminho.parent)
+        info=caminho.lstat()
     if (not stat.S_ISREG(info.st_mode) or info.st_nlink!=1 or not info.st_ino
         or getattr(info,"st_file_attributes",0)&0x1415 or info.st_mtime>time.time()-86400):return None
     return Arquivo(STORE_GROUP,caminho,info.st_size,info.st_mtime_ns,info.st_ino,info.st_dev)
@@ -209,7 +213,7 @@ def analisar_store():
                     if getattr(info,"st_file_attributes",0)&0x400 or stat.S_ISLNK(info.st_mode):continue
                     if stat.S_ISDIR(info.st_mode):pendentes.append(caminho)
                     else:
-                        item=item_store(caminho,base)
+                        item=item_store(caminho,base,info=info)
                         if item:itens.append(item)
                 except OSError:falhas+=1
         except FileNotFoundError:continue
@@ -227,10 +231,12 @@ def estimar_lixeira():
     if fn(None,ctypes.byref(info))!=0 or info.i64Size<0 or info.i64NumItems<0:raise OSError("Estimativa indisponível.")
     return info.i64NumItems,info.i64Size
 
-def limpar(itens):
+def limpar(itens,progresso=None):
+    """Revalida e exclui cada arquivo; informa contadores reais quando solicitado."""
     raiz = perfil()
     removidos = total = 0
-    for item in itens:
+    ultimo=0.0
+    for i,item in enumerate(itens,1):
         try:
             valido=(item_store(item.caminho)==item if item.grupo==STORE_GROUP else
                     item.caminho.parent == pasta_segura(raiz,item.grupo) and candidato(item.grupo,item.caminho,time.time())==item)
@@ -238,7 +244,10 @@ def limpar(itens):
                 removidos += 1
                 total += item.tamanho
         except OSError:
-            continue
+            pass
+        if progresso and (i==len(itens) or time.monotonic()-ultimo>=0.2):
+            progresso(i,len(itens),f"Arquivos: {removidos} removidos · {tamanho(total)}")
+            ultimo=time.monotonic()
     pulados = len(itens) - removidos
     estado = "Sem exclusões" if not removidos else "Parcial" if pulados else "Concluído"
     return estado, (f"Arquivos removidos: {removidos} • Tamanho lógico: {tamanho(total)}.\n"
@@ -378,12 +387,13 @@ COMPLEMENTARES = {
 }
 
 
-def analisar_completa(grupos, extras):
+def analisar_completa(grupos, extras, progresso=None):
     """Reúne prévia de arquivos e diagnóstico DISM; não modifica o sistema."""
     from sistema import analisar_componentes
     arquivos,falhas=analisar(grupos) if grupos else ([],0)
     rows=[]
     for chave in extras:
+        if progresso:progresso(0,0,"Consultando "+COMPLEMENTARES.get(chave,chave))
         if chave not in COMPLEMENTARES:raise ValueError("Categoria inválida.")
         if chave=="store":
             encontrados,erros=analisar_store();arquivos.extend(encontrados);falhas+=erros
@@ -409,34 +419,65 @@ def executar_completa(arquivos, extras, progresso=lambda *_:None):
     from sistema import limpar_componentes, launch
     if any(g not in ("componentes","lixeira") for g in extras):raise ValueError("Categoria inválida.")
     acoes=[]
-    if arquivos:acoes.append(("Arquivos revisados",lambda:limpar(arquivos)))
-    funcoes={"store":cache_store,"componentes":limpar_componentes,"lixeira":lambda:launch("$Clear-RecycleBin -Force")}
+    if arquivos:acoes.append(("Arquivos revisados",lambda:limpar(arquivos,progresso)))
+    def lixeira():
+        """Compara estimativas do shell; não promete causalidade nem bytes físicos."""
+        try:antes=estimar_lixeira()
+        except OSError:antes=None
+        estado,saida=launch("$Clear-RecycleBin -Force")
+        try:depois=estimar_lixeira()
+        except OSError:depois=None
+        if antes is not None and depois is not None:
+            saida=f"Redução estimada da Lixeira: {tamanho(max(0,antes[1]-depois[1]))} · {max(0,antes[0]-depois[0])} item(ns)."
+        return estado,saida
+    funcoes={"store":cache_store,"componentes":limpar_componentes,"lixeira":lixeira}
     for g in dict.fromkeys(extras):acoes.append((COMPLEMENTARES[g],funcoes[g]))
     resultados=[];resumos=[];falha=False
     for i,(nome,fn) in enumerate(acoes):
-        progresso(i,len(acoes),nome)
+        progresso(0,0,nome)
         try:
             estado,saida=fn()
             if estado not in ("Executado","Concluído","Sem exclusões","Sem reparo") or (nome=="Arquivos revisados" and estado=="Sem exclusões"):falha=True
-            resumos.append(f"{nome}: {estado}"+(" — "+saida.splitlines()[0] if nome=="Arquivos revisados" and saida else ""));resultados.append(f"{nome}: {estado}\n{saida}")
+            resumos.append(f"{nome}: {estado}"+(" — "+saida.splitlines()[0] if nome in ("Arquivos revisados",COMPLEMENTARES["lixeira"]) and saida else ""));resultados.append(f"{nome}: {estado}\n{saida}")
         except Exception as exc:
             falha=True;resumos.append(f"{nome}: Falha");resultados.append(f"{nome}: Falha\n{exc}")
     return ("Parcial" if falha else "Concluído"),"\n".join(resumos)+"\n\n"+"\n\n".join(resultados)
 
 
 def limpar_categorias(grupos, extras, progresso=lambda *_:None):
-    """Analisa e executa somente categorias autorizadas; preserva a revalidação
-    de identidade dos arquivos e a recomendação do DISM antes de limpar."""
-    progresso(0,2,"Localizando arquivos elegíveis")
-    arquivos,falhas,complementares=analisar_completa(grupos,extras)
+    """Uma autorização; progresso local medido e uma única análise DISM."""
+    from sistema import DRIVE, limpar_componentes
+    if any(g not in COMPLEMENTARES for g in extras):raise ValueError("Categoria inválida.")
+    def livre():
+        try:return shutil.disk_usage(DRIVE+"\\").free
+        except OSError:return None
+    inicio=livre()
+    progresso(0,0,"Localizando arquivos elegíveis")
+    arquivos,falhas,complementares=analisar_completa(grupos,[g for g in extras if g!="componentes"],progresso)
     selecionados=[chave for chave,_,elegivel in complementares if elegivel]
-    estado,saida=executar_completa(arquivos,selecionados,lambda i,n,t:progresso(i+1,n+1,t))
+    estado,saida=executar_completa(arquivos,selecionados,progresso)
     if not arquivos and not selecionados:
-        estado,saida="Sem exclusões","Nenhum item elegível encontrado."
+        estado,saida="Sem exclusões","Nenhum arquivo elegível encontrado."
+    if "componentes" in extras:
+        progresso(0,0,"Analisando componentes do Windows · pode demorar vários minutos")
+        try:
+            def fase(nome,valor=None):
+                progresso(0 if valor is None else valor,0 if valor is None else 100,nome)
+            st,det=limpar_componentes(progresso=fase)
+            if st not in ("Executado","Sem reparo"):estado="Parcial"
+            elif estado=="Sem exclusões" and st=="Executado":estado="Concluído"
+            resumo,sep,detalhes=saida.partition("\n\n")
+            saida=resumo+"\nDISM: "+st+"\n\n"+detalhes+"\n"+det
+        except Exception as exc:
+            estado="Parcial";saida+="\n\nDISM: "+str(exc)
     notas=[descricao for _,descricao,elegivel in complementares if not elegivel]
     if falhas:
-        estado="Parcial"
-        notas.append(f"{falhas} item(ns) ou diretório(s) não consultados.")
+        estado="Parcial";notas.append(f"{falhas} item(ns) ou diretório(s) não consultados.")
+    fim=livre()
+    if inicio is not None and fim is not None:
+        delta=fim-inicio
+        resumo,_,detalhes=saida.partition("\n\n")
+        saida=f"Espaço livre em {DRIVE} (variação): {'+' if delta>=0 else '-'}{tamanho(abs(delta))} (variação não exclusiva da limpeza).\n"+resumo+"\n\n"+detalhes
     if notas:saida+="\n\n"+"\n".join(notas)
     return estado,saida
 
@@ -469,6 +510,7 @@ class EscolherLimpeza(QDialog):
         card=box(l);card.addWidget(label("Limpezas complementares","section"))
         for chave,titulo in COMPLEMENTARES.items():
             c=QCheckBox(titulo);card.addWidget(c);self.extra_checks[chave]=c
+            if chave=="componentes":card.addWidget(label("Pode demorar vários minutos; opcional.","sub"))
         aviso=label("Exclusão permanente dos arquivos elegíveis. A Lixeira também é esvaziada se selecionada. Prefetch é excepcional; DISM só limpa quando recomenda.","warning")
         aviso.setWordWrap(True);l.addWidget(aviso);l.addStretch()
         row=QHBoxLayout();self.count=label("","sub");row.addWidget(self.count,1);row.addWidget(button("Cancelar",self.reject))

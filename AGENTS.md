@@ -9,3 +9,7 @@
 - Referências visuais oficiais pós-1.3.11: catálogo de aplicativos em duas colunas; Aplicativos nativos com categorias; Som e Adaptadores em cartões; Informações de rede com campos por interface; avaliação WinSAT com notas e barras; Manutenção personalizada em quatro cartões. Manter o desenho do catálogo e de telas aprovadas, não substituir por tabelas genéricas.
 
 - A modernização segue o inventário e os critérios de aceitação de `docs/MODERNIZACAO.md`; não publicar etapas isoladas.
+
+- Antes de implementar, registre uma ficha por item: causa, documentação oficial, projetos semelhantes e falhas conhecidas, solução escolhida, limites, segurança e critérios de aceitação. Só pesquise novamente durante a implementação se surgir uma dúvida indispensável.
+- Execute mudanças incrementais por etapas, sem abandonar itens aprovados. Faça validação funcional e visual exclusivamente no Windows, proporcional ao risco; não compile nem publique etapas intermediárias.
+- Em operações demoradas, mostre atividade atual, tempo decorrido e progresso medido; quando não houver denominador válido, use barra indeterminada. Informe resultados reais, inclusive falhas, sem estimativas enganosas ou confirmações redundantes.

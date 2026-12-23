@@ -57,6 +57,9 @@ def mostrar_etapa(self, indice, total, nome):
     barra = self.progress.findChild(QProgressBar)
     barra.setRange(0, total)
     barra.setValue(indice)
+    if self.pending[1]=="limpeza_lote":
+        texto=nome+(f" · {indice*100//total}%" if total else "")
+        self.etapa.setText(texto);self.status.setText(texto);return
     barra.setTextVisible(False)
     self.etapa.setText(f"Etapa {indice+1} de {total} • {nome} ({indice} concluída(s))")
     if self.pending[1]=="sequencia":
@@ -114,6 +117,10 @@ def selecionar_operacoes(self, name, modo, registros):
 def start(self, name):
     if name=="Informações do sistema":name="Hardware"  # atalho legado/favoritos
     cmd = ACTIONS[name]
+    if getattr(getattr(self,"painel_rede",None),"ativo",False):
+        from catalogo_acoes import GRUPO_ACAO
+        if GRUPO_ACAO.get(name)=="rede":
+            self.status.setText("Aguarde a operação de rede atual.");self.status.show();return
     # Uma gravação curta de preferências não pode concorrer com outro ajuste do Windows.
     if getattr(getattr(self,"painel_otimizacoes",None),"escrita",False) and cmd not in ("qr","buscar_arquivos","info","arquivos_bloqueados"):
         self.status.setText("Aguarde a aplicação dos ajustes do Windows.");self.status.show()
@@ -318,7 +325,7 @@ def start(self, name):
             self.dispatch(name, "", verificar_defender)
         return
     if cmd == "diagnostico_rede":
-        self.dispatch(name, "", diagnosticar_rede)
+        self.go("rede");self.rede_tabs.setCurrentIndex(0);self.painel_rede.consultar()
         return
     if cmd in ("integridade_windows","reparar_windows"):
         reparar=cmd=="reparar_windows"
@@ -460,7 +467,7 @@ def dispatch(self, name, mode, fn):
     layout.addLayout(rodape)
     inicio = time.monotonic()
     timer = QTimer(self.progress)
-    timer.timeout.connect(lambda: elapsed.setText("Tempo decorrido: " + time.strftime("%M:%S",time.gmtime(time.monotonic()-inicio))))
+    timer.timeout.connect(lambda: elapsed.setText("Tempo decorrido: " + time.strftime("%H:%M:%S",time.gmtime(time.monotonic()-inicio))))
     timer.start(1000)
     self.progress.show()
     self.pending = (name, mode)

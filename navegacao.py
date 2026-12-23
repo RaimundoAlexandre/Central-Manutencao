@@ -85,6 +85,20 @@ def montar_interface(self, live):
             self.history(l)
             self.stack.addWidget(w)
             continue
+        if chave == "rede":
+            # Cada aba tem rolagem própria; controles não vazam para outras páginas.
+            from painel_rede import PainelRede
+            tabs=QTabWidget();l.addWidget(tabs,1);self.rede_tabs=tabs
+            self.painel_rede=PainelRede(self)
+            diag=QScrollArea();diag.setWidgetResizable(True);diag.setWidget(self.painel_rede)
+            tabs.addTab(diag,tr("Diagnóstico e otimização"))
+            avancadas=QWidget();fl=QVBoxLayout(avancadas);fl.setContentsMargins(8,8,8,8)
+            for titulo,nomes in SECOES[chave]:
+                fl.addWidget(label(titulo,"section"));self.grid(fl,tuple(n for n in nomes if n!="Diagnosticar rede"),icone)
+            fl.addStretch()
+            sc=QScrollArea();sc.setWidgetResizable(True);sc.setWidget(avancadas);tabs.addTab(sc,tr("Ferramentas avançadas"))
+            self.stack.addWidget(w)
+            continue
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)

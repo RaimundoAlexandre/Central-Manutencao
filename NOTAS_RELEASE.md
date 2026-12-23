@@ -1,3 +1,10 @@
+## WinOptimus 1.4.8
+
+- Limpeza completa: progresso por atividade, tamanho lógico removido, redução estimada da Lixeira, variação observada do espaço livre e aviso de demora do DISM. Análise de componentes feita uma única vez.
+- Autenticidade: unidades protegidas identificadas, verificação de elegibilidade antes da confirmação, porcentagem legível e tempo decorrido. Teste de escrita continua exclusivo para mídia removível vazia.
+- Rede: diagnóstico por sondas, otimização DNS quando indicada, comparação antes/depois, ferramentas avançadas em aba própria. Teste NDT7 M-Lab integrado com seleção de servidor, velocímetro e consentimento sobre dados públicos.
+- Atualização incremental pelo atualizador existente. Precisão do NDT7 e mídia física requerem testes manuais.
+
 ## WinOptimus 1.4.7
 
 - Recuperação NTFS: leitura sequencial da MFT, selecionando somente registros base não alocados, sem percorrer conteúdo de arquivos ativos. Caminhos verificados pelas referências e sequências de diretórios; nomes existentes e registros reutilizados são descartados.

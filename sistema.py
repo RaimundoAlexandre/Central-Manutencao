@@ -775,10 +775,15 @@ def analisar_componentes():
     match = re.search(r"Component Store Cleanup Recommended\s*:\s*(Yes|No)\b",raw,re.I)
     return (match.group(1).lower() if match else None),raw
 
-def limpar_componentes():
+def limpar_componentes(progresso=None):
+    """Reanalisa antes de remover componentes; transmite avanço do DISM quando disponível."""
     # Revalidação evita executar limpeza com base em análise desatualizada.
     recomendado,saida=analisar_componentes()
     if recomendado != "yes":
         return "Sem reparo" if recomendado == "no" else "Inconclusivo",saida
-    raw=run([SYS/"Dism.exe","/Online","/Cleanup-Image","/StartComponentCleanup"])
+    args=[SYS/"Dism.exe","/Online","/Cleanup-Image","/StartComponentCleanup"]
+    if progresso:
+        progresso("Limpando componentes do Windows · pode demorar")
+        raw=run_progress(args,lambda v:progresso("DISM · limpeza de componentes",v))
+    else:raw=run(args)
     return "Executado",raw

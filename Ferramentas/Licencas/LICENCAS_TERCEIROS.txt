@@ -20,3 +20,7 @@ redistribuição das versões efetivamente compiladas antes da publicação.
 The Sleuth Kit 4.15.0: fls, icat e istat integrados como processos internos.
 Código-fonte correspondente e avisos originais incluídos em _internal/tsk.
 https://github.com/sleuthkit/sleuthkit/releases/tag/sleuthkit-4.15.0
+
+websockets (BSD-3-Clause): transporte TLS NDT7, integrado ao app.
+https://github.com/python-websockets/websockets
+M-Lab: serviço público de medição; política https://www.measurementlab.net/privacy/
