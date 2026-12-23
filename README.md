@@ -1,4 +1,4 @@
-# WinOptimus 1.3.13
+# WinOptimus 1.4.0
 
 WinOptimus é um aplicativo gratuito de manutenção, limpeza, diagnóstico e gerenciamento de programas do Windows.
 Baixe sempre a distribuição oficial: **[WinOptimus-Setup.exe](https://github.com/RaimundoAlexandre/Central-Manutencao/releases/latest/download/WinOptimus-Setup.exe)**. Não pague por cópias apresentadas como oficiais. Código próprio: MIT.
@@ -12,34 +12,15 @@ em segundo plano com a janela fechada. A busca não lê o conteúdo dos arquivos
 ### Atualizações
 A 1.3.3 migra instalações anteriores pelo instalador existente. A partir dela, o atualizador integrado utiliza o manifesto do GitHub, confere seu digest HTTPS e o SHA-256 dos arquivos, reutiliza arquivos locais e prepara uma geração candidata em App/A ou App/B. Ativa somente após a inicialização. Se interrompida antes da ativação, a geração antiga permanece ativa. Dados e Ferramentas ficam fora de App. O launcher mínimo mantém o atalho estável. O instalador completo permanece disponível para instalações novas e reparos. O GitHub Actions publica os arquivos e manifesto de forma conjunta, após validação. O protocolo 1 confia no repositório oficial e não tem assinatura independente. A base de compatibilidade garantida passa a ser a 1.3.13: preservar seu protocolo e layout de instalação nas versões seguintes; a publicação testa o salto direto de até três versões estáveis anteriores a partir dessa base. Para versões mais antigas com falha de atualização, use o instalador oficial na mesma pasta após copiar Dados e Ferramentas para segurança. Alterações futuras no launcher de recuperação exigem migração compatível explícita.
 
-**Instalação atual:** leia LEIA-ME.txt. As instruções abaixo referentes à versão 1.3 são históricas.
+### Interface e manutenção
 
-Esta branch mantém os atalhos da versão 1.2. A versão estável permanece na branch principal.
-Para testar, execute `Gerar-instalador.vbs` no Windows x64 com Python 3.12 e use a pasta
-`dist/WinOptimus` separada da instalação anterior. Não substitua a versão estável.
+- Painel inicial com telemetria e análise rápida iniciada pelo usuário; 13 páginas com temas claro e escuro.
+- Limpeza, reparo, armazenamento, aplicativos, rede, ferramentas e histórico organizados por finalidade. Ctrl+K abre ferramentas e favoritos.
+- Alterações do Windows são revisadas antes de serem aplicadas. A central de reversão reúne os registros reversíveis existentes, sem prometer desfazer operações irreversíveis.
+- Algumas opções avançadas continuam nas ferramentas oficiais do Windows. Formatação, exclusão e redimensionamento integrados permanecem limitados a discos virtuais de teste protegidos.
+- Recuperação de arquivos usa a ferramenta opcional existente; a solução proprietária fica para uma etapa separada.
 
-- **Ctrl+K** pesquisa ferramentas e permite marcar favoritos em `Dados/favoritos.json`.
-- **Programas** oferece catálogo local e pesquisa complementar pelo WinGet. Revise os IDs antes de instalar.
-- **Instalações e atualizações** mostram a etapa atual e o resultado por pacote. É possível interromper
-  a fila depois da operação em curso. O histórico recebe o resumo, sem a saída detalhada do instalador.
-- **Otimização → Manutenção personalizada** reúne as verificações de rede, discos, DISM, SFC e sistema
-  de arquivos. Revise a seleção antes de iniciar. A conclusão do comando não garante a ausência de erros.
-- **Ferramentas** gera QR Code offline. O conteúdo não entra no histórico.
-- **Limpeza → Limpeza seletiva** examina somente o perfil local, sem percorrer subpastas.
-  Inclui arquivos .tmp e .temp em Temp com 7 dias ou mais e, após 30 dias, caches de ícones
-  e miniaturas do Explorer e arquivos .dmp em CrashDumps. Os prazos usam a última modificação.
-  Nenhum arquivo vem marcado. A confirmação final autoriza exclusão permanente, sem Lixeira.
-  Arquivos em uso, alterados ou redirecionados são ignorados. O histórico mostra apenas totais.
-  O tamanho lógico pode diferir do espaço liberado e o Windows pode recriar os caches.
-- **Limpeza** analisa uma pasta em modo de leitura. O cálculo de duplicatas é opcional.
-- **Diagnóstico** consulta a saúde dos discos e abre o MRT quando disponível.
-- **Rede** consulta a configuração local. Conectividade externa exige teste separado.
-- **Otimização** verifica DISM e SFC. A imagem só pode ser reparada após confirmação.
-  Leia o resultado do SFC antes de decidir se usa o reparo individual.
-
-Execute `python testar.py` com as dependências instaladas. Os testes usam uma interface fora da tela
-e simulações para operações do Windows. Não validam reparos reais nem substituem testes em uma máquina virtual.
-Esta prévia cobre parte das 37 melhorias planejadas. As instruções abaixo são da versão anterior.
+**Instalação e desenvolvimento:** consulte [LEIA-ME.txt](LEIA-ME.txt). Os registros abaixo são históricos; não use as instruções antigas de instalação para atualizar o app atual.
 
 ---
 

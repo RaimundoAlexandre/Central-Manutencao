@@ -1,3 +1,13 @@
+## WinOptimus 1.4.0
+
+- Interface modernizada em 13 páginas, temas claro e escuro, navegação reorganizada, ícones e componentes compartilhados.
+- Painel inicial com telemetria, unidades locais, análise rápida sob demanda, atalhos e favoritos preservados.
+- Otimização com revisão de escolhas e central de reversão para alterações registradas; manutenção continua exigindo autorização explícita.
+- Catálogo, gerenciamento de aplicativos, inicialização, diagnóstico, rede, armazenamento e ferramentas com apresentação integrada, filtros, detalhes e estados de progresso aprimorados.
+- Compatibilidade do protocolo incremental preservada a partir da 1.3.13, com verificação de até três versões estáveis anteriores elegíveis. Versões anteriores que falharem podem usar o instalador oficial após backup de Dados e Ferramentas.
+- Segurança e desempenho: validação reforçada dos caminhos e dos manifestos, cancelamento, isolamento das gerações, seleção de ferramentas e filtragem do histórico.
+- Limitações: operações destrutivas integradas continuam protegidas e restritas a discos virtuais de teste; ferramentas opcionais e alguns controles avançados do Windows permanecem externos. Recuperação proprietária de arquivos e autenticidade de armazenamento ficam para depois. Sem assinatura Authenticode independente.
+
 ## WinOptimus 1.3.13
 
 - Limpeza completa: autorização única na seleção de categorias, com análise e revalidação conservadora antes da exclusão.
