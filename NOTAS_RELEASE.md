@@ -1,9 +1,9 @@
-## WinOptimus 1.3.11
+## WinOptimus 1.3.12
 
-- Interface revisada: catálogo WinGet, aplicativos nativos e gerenciador de aplicativos com ações específicas por aba, seleção e detalhes.
-- Cartões e controles integrados de mouse, inicialização da conta, disco, informações de sistema, Windows Update, políticas e privacidade; temas e QR Code preservados.
-- Consultas e atalhos de leitura não pedem confirmação sem necessidade; alterações administrativas continuam com revisão e confirmação do alvo.
-- Inicialização: gerenciamento reversível de registros Run da conta atual. Outras origens e opções avançadas de ponteiro continuam disponíveis pelo Windows.
-- DirectX: diagnóstico de componentes e instalação oficial dos complementos legados, com os termos da Microsoft. Windows Update mantém a instalação no próprio Windows.
-- Discos físicos continuam protegidos contra alterações destrutivas. Recuperação própria de arquivos permanece adiada.
-- Atualização incremental preserva o protocolo a partir da 1.3.9. O instalador completo permanece disponível acima para instalações novas ou em caso de falha de atualização de versões antigas; faça cópia de Dados e Ferramentas antes de reparar. A distribuição permanece sem assinatura Authenticode independente.
+- DirectX: redistribuível Microsoft completo, instalação silenciosa, assinatura dos executáveis e verificação posterior das bibliotecas representativas; estado e andamento coerentes com o resultado. Não altera a versão do DirectX embutida no Windows.
+- Gerenciador de aplicativos: caixas de seleção, contagem e revisão única para atualizar/desinstalar múltiplos pacotes; duplicatas idênticas e IDs repetidos evitados.
+- Aplicativos nativos: filtros Todos, Bloatware e Utilitários validados, com contagem de resultados; classificação conservadora e remoção somente após revisão.
+- Som, adaptadores e informações de rede: cartões, ícones, detalhes integrados, consulta por interface e relatório opcional. Configurações avançadas continuam nos painéis oficiais do Windows.
+- Avaliação de desempenho: notas e barras proporcionais, tempo decorrido, progresso indeterminado quando necessário e histórico. Manutenção personalizada com quatro cartões selecionáveis.
+- Catálogo de instalação, temas, QR Code e funções já aprovadas preservados.
+- Atualização direta pelo protocolo existente desde a 1.3.9. Para versões antigas que não atualizarem, use o instalador oficial acima após copiar Dados e Ferramentas. O instalador completo continua disponível; distribuição sem assinatura Authenticode independente.
