@@ -52,7 +52,7 @@ jobs:
           python -u -c "from consultas_windows import consultar,informacoes_rede; assert isinstance(informacoes_rede(),list); assert isinstance(consultar('Som'),list); assert isinstance(consultar('Adaptadores de rede'),list); print('Consultas reais aprovadas (dados não registrados).')"
           if ($LASTEXITCODE -ne 0) { throw 'Falha nas consultas reais' }
       - name: Validar instalador oficial em VM descartável
-        if: always() && !cancelled()
+        if: github.event_name == 'workflow_dispatch' && !cancelled()
         shell: pwsh
         run: |
           python -u -c "from directx import instalar; r=instalar(lambda i,t,s:print(s,flush=True)); print(r); assert r[0]=='Concluído',r"

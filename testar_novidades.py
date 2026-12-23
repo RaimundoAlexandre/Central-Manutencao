@@ -252,3 +252,9 @@ with patch("sistema.limpar_componentes",return_value=("Executado","ok")) as comp
     assert limpeza.executar_completa([],["componentes"])[0]=="Concluído"
     componentes.assert_called_once();executar.assert_not_called()
 print("Limpeza unificada: somente as categorias selecionadas são executadas.")
+
+# Autorização única: análise e execução encadeadas, sem ampliar categorias.
+with patch("limpeza.analisar_completa",return_value=([],0,[("lixeira","Lixeira",True),("componentes","DISM não recomendado",False)])) as analisar,patch("limpeza.executar_completa",return_value=("Concluído","ok")) as executar:
+    assert limpeza.limpar_categorias([],["lixeira","componentes"])[0]=="Concluído"
+    analisar.assert_called_once_with([],["lixeira","componentes"])
+    assert executar.call_args.args[:2]==([],["lixeira"])

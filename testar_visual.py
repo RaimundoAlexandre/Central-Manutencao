@@ -11,7 +11,10 @@ from PySide6.QtCore import Qt
 from central import Window,STYLE
 from apps_nativos import TelaAppsNativos,APPS,BLOAT
 from gerenciar_apps import TelaProgramas
-from inicializacao import TelaInicializacao
+from inicializacao import TelaInicializacao,estado_aprovacao
+from armazenamento import TelaArmazenamento
+from limpeza import EscolherLimpeza
+import winreg
 from mouse import TelaMouse
 from tela_directx import TelaDirectX
 from integradas import TelaIntegrada
@@ -86,12 +89,23 @@ dlg.receber(dict(speed=10,accel=(6,10,1),swap=False,click=500,scroll=3,route=2,t
 capturar(dlg,"06-mouse");fechar(dlg)
 
 dlg=TelaDirectX(w);capturar(dlg,"07-directx");fechar(dlg)
-dlg=TelaInicializacao(w);dlg.first=False;dlg.receber(({"Steam":("teste",1),"Discord":("teste2",1)},{"Spotify":("teste3",1)},[{"Name":"Microsoft OneDrive"}]))
+dlg=TelaInicializacao(w);dlg.first=False;dlg.receber(({"Steam":("teste",1),"Discord":("teste2",1)},{"Spotify":("teste3",1)},[{"Name":"Microsoft OneDrive"}],{"discord":False}))
+assert [row[1] for row in dlg.rows if row[4] is not None and row[4].isChecked()]==["Steam"]
+assert not dlg.apply.isEnabled()
+assert estado_aprovacao(bytes([3])+bytes(11),winreg.REG_BINARY) is False
+assert estado_aprovacao(bytes([9])+bytes(11),winreg.REG_BINARY) is None
 capturar(dlg,"08-inicializacao");fechar(dlg)
 
 volume=[{"DriveLetter":"C","FileSystemLabel":"Windows","FileSystem":"NTFS","Size":512*2**30,"SizeRemaining":250*2**30,"HealthStatus":"Healthy","UniqueId":"x","MediaType":"SSD"},
         {"DriveLetter":"D","FileSystemLabel":"Arquivos","FileSystem":"NTFS","Size":2*2**40,"SizeRemaining":1*2**40,"HealthStatus":"Healthy","UniqueId":"y","MediaType":"HDD"}]
-dlg=TelaIntegrada(w,"Otimizar discos");dlg.first=False;dlg.modo="consulta";dlg.concluido(volume);capturar(dlg,"09-otimizar-discos");dlg.escolha.button(0).click();assert dlg.unidade_selecionada()==volume[0];fechar(dlg)
+dlg=TelaIntegrada(w,"Otimizar discos");dlg.first=False;dlg.modo="consulta";dlg.concluido(volume);capturar(dlg,"09-otimizar-discos");dlg.escolha.button(0).click();dlg.escolha.button(1).click();assert dlg.unidades_selecionadas()==volume and all(b.isEnabled() for b in dlg.acoes)
+with patch("integradas.confirmar",return_value=False),patch.object(dlg,"executar") as ex:
+    dlg.otimizar(False);ex.assert_not_called()
+capturar(dlg,"09b-otimizar-selecao");fechar(dlg)
+dlg=TelaArmazenamento(w);dlg.first=False;dlg.receber([("C:/","Windows","SSD",512*2**30,250*2**30),("D:/","Arquivos","HDD",2*2**40,2**40)])
+assert not dlg.iniciar.isEnabled();next(b for b in dlg.group.buttons() if b.property("path")=="D:/").click();assert dlg.selecao()[0]=="D:/" and dlg.iniciar.isEnabled()
+capturar(dlg,"22-armazenamento");fechar(dlg)
+dlg=EscolherLimpeza(w);assert dlg.analisar_btn.text()=="Iniciar limpeza";capturar(dlg,"23-limpeza-completa");fechar(dlg)
 info={"Manufacturer":"Exemplo","Model":"Workstation","SystemType":"x64","Name":"COMPUTADOR","TotalPhysicalMemory":32*2**30,"NumberOfLogicalProcessors":16,"Domain":"WORKGROUP","Windows":"Microsoft Windows 11 Pro","Build":"26100","CPU":"AMD Ryzen 7","BIOS":"1.0.0"}
 dlg=TelaIntegrada(w,"Informações do sistema");dlg.first=False;dlg.modo="consulta";dlg.concluido([info]);capturar(dlg,"10-informacoes");fechar(dlg)
 part={"DiskNumber":0,"PartitionNumber":1,"DriveLetter":"C","Type":"Basic","Size":900,"Offset":100,"IsBoot":True,"IsSystem":False}

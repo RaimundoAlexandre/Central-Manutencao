@@ -417,11 +417,28 @@ def executar_completa(arquivos, extras, progresso=lambda *_:None):
         progresso(i,len(acoes),nome)
         try:
             estado,saida=fn()
-            if estado not in ("Executado","Concluído","Sem exclusões","Sem reparo"):falha=True
-            resumos.append(f"{nome}: {estado}");resultados.append(f"{nome}: {estado}\n{saida}")
+            if estado not in ("Executado","Concluído","Sem exclusões","Sem reparo") or (nome=="Arquivos revisados" and estado=="Sem exclusões"):falha=True
+            resumos.append(f"{nome}: {estado}"+(" — "+saida.splitlines()[0] if nome=="Arquivos revisados" and saida else ""));resultados.append(f"{nome}: {estado}\n{saida}")
         except Exception as exc:
             falha=True;resumos.append(f"{nome}: Falha");resultados.append(f"{nome}: Falha\n{exc}")
     return ("Parcial" if falha else "Concluído"),"\n".join(resumos)+"\n\n"+"\n\n".join(resultados)
+
+
+def limpar_categorias(grupos, extras, progresso=lambda *_:None):
+    """Analisa e executa somente categorias autorizadas; preserva a revalidação
+    de identidade dos arquivos e a recomendação do DISM antes de limpar."""
+    progresso(0,2,"Localizando arquivos elegíveis")
+    arquivos,falhas,complementares=analisar_completa(grupos,extras)
+    selecionados=[chave for chave,_,elegivel in complementares if elegivel]
+    estado,saida=executar_completa(arquivos,selecionados,lambda i,n,t:progresso(i+1,n+1,t))
+    if not arquivos and not selecionados:
+        estado,saida="Sem exclusões","Nenhum item elegível encontrado."
+    notas=[descricao for _,descricao,elegivel in complementares if not elegivel]
+    if falhas:
+        estado="Parcial"
+        notas.append(f"{falhas} item(ns) ou diretório(s) não consultados.")
+    if notas:saida+="\n\n"+"\n".join(notas)
+    return estado,saida
 
 
 class EscolherLimpeza(QDialog):
@@ -431,7 +448,7 @@ class EscolherLimpeza(QDialog):
         from componentes import label,button,box
         self.setWindowTitle("Limpeza completa");self.resize(810,455)
         l=QVBoxLayout(self);l.addWidget(label("Limpeza completa","heading"))
-        l.addWidget(label("Escolha o que analisar. Confirme os itens antes de remover.","sub"))
+        l.addWidget(label("Escolha as categorias que deseja limpar. Nada é excluído antes de iniciar.","sub"))
         card=box(l);card.addWidget(label("Arquivos e caches","section"))
         grid=QGridLayout();card.addLayout(grid);self.checks={};self.extra_checks={}
         for i,g in enumerate(REGRAS):
@@ -440,10 +457,10 @@ class EscolherLimpeza(QDialog):
         card=box(l);card.addWidget(label("Limpezas complementares","section"))
         for chave,titulo in COMPLEMENTARES.items():
             c=QCheckBox(titulo);card.addWidget(c);self.extra_checks[chave]=c
-        aviso=label("Prefetch é excepcional. O DISM só limpa quando recomenda; Lixeira é permanente.","sub")
+        aviso=label("Exclusão permanente dos arquivos elegíveis nas categorias selecionadas. Prefetch é excepcional; DISM só limpa quando recomenda.","sub")
         aviso.setWordWrap(True);l.addWidget(aviso);l.addStretch()
         row=QHBoxLayout();row.addStretch();row.addWidget(button("Cancelar",self.reject))
-        self.analisar_btn=button("Analisar seleção",self.accept,style="blue");row.addWidget(self.analisar_btn);l.addLayout(row)
+        self.analisar_btn=button("Iniciar limpeza",self.accept,style="blue");row.addWidget(self.analisar_btn);l.addLayout(row)
         for c in (*self.checks.values(),*self.extra_checks.values()):c.toggled.connect(self.estado)
         self.estado()
 

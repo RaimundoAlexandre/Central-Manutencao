@@ -4,18 +4,23 @@ Não altera StartupApproved (formato não documentado), HKLM, RunOnce, tarefas,
 serviços ou o estado de aplicativos gerenciados por outros mecanismos.
 """
 import winreg as reg
+import os
+import re
+import ctypes
+from pathlib import Path
 from apps_nativos import conta
 from consultas_windows import consultar
 from componentes import painel,button,label,box
 from desempenho import Tarefa
 from visual import confirmar
 from sistema import launch,ASSETS
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt,QFileInfo
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QDialog,QVBoxLayout,QHBoxLayout,QScrollArea,QWidget,QCheckBox,QLineEdit
+from PySide6.QtWidgets import QDialog,QVBoxLayout,QHBoxLayout,QScrollArea,QWidget,QCheckBox,QLineEdit,QFileIconProvider
 
 RUN=r"Software\Microsoft\Windows\CurrentVersion\Run"
 BACKUP=r"Software\WinOptimus\StartupDisabled"
+APPROVED=r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
 
 def valores(caminho):
     """Enumera somente valores string válidos, sem executar comandos."""
@@ -30,17 +35,55 @@ def valores(caminho):
                 result[nome]=(dado,tipo)
     return result
 
+def estado_aprovacao(dado,tipo):
+    """Interpreta somente formatos conhecidos em leitura; demais são inconclusivos.
+    StartupApproved não é uma API pública de alteração de estado."""
+    if tipo!=reg.REG_BINARY or not isinstance(dado,bytes) or len(dado)!=12 or dado[1:4]!=b"\0"*3:
+        return None
+    if dado[0]==2 and dado[4:]==b"\0"*8:return True
+    if dado[0]==3:return False
+    return None
+
+
+def aprovacoes():
+    """Diferencia ausência de registro de falha de consulta."""
+    try:key=reg.OpenKey(reg.HKEY_CURRENT_USER,APPROVED,0,reg.KEY_READ)
+    except FileNotFoundError:return {}
+    with key:
+        result={}
+        for i in range(reg.QueryInfoKey(key)[1]):
+            nome,dado,tipo=reg.EnumValue(key,i)
+            result[nome.casefold()]=estado_aprovacao(dado,tipo)
+        return result
+
+
+def icone_inicializacao(nome,comando,provider):
+    """Extrai ícone apenas de executável absoluto em disco local; não executa comandos."""
+    from selecao import icone_pacote
+    match=re.match(r'^"([^"]+)"|^(.+?\.exe)(?:\s|$)',os.path.expandvars(comando or "").strip(),re.I)
+    if match:
+        p=Path(match.group(1) or match.group(2))
+        try:
+            if p.is_absolute() and p.drive and not p.drive.startswith("\\") and ctypes.windll.kernel32.GetDriveTypeW(p.anchor)==3 and p.suffix.lower()==".exe" and p.is_file():
+                icon=provider.icon(QFileInfo(str(p)))
+                if not icon.isNull():return icon
+        except OSError:pass
+    return icone_pacote(nome,nome,{},provider)
+
+
 def inventario():
     """Diferencia entradas registradas de entradas suspensas pelo WinOptimus."""
     conta();run=valores(RUN);backup=valores(BACKUP)
     outras=consultar("Inicialização")
-    return run,backup,outras
+    return run,backup,outras,aprovacoes()
 
 def mover(nome,identidade,habilitar):
     """Copia e verifica o valor antes de apagar a origem; nunca sobrescreve outro."""
     if not nome or not isinstance(nome,str) or len(nome)>16383 or "\0" in nome:
         raise ValueError("Identidade inválida.")
     conta()
+    if aprovacoes().get(nome.casefold(),True) is not True:
+        raise RuntimeError("O Windows controla ou não informou o estado desta entrada.")
     origem,destino=(BACKUP,RUN) if habilitar else (RUN,BACKUP)
     with reg.OpenKey(reg.HKEY_CURRENT_USER,origem,0,reg.KEY_QUERY_VALUE|reg.KEY_SET_VALUE) as a:
         if reg.QueryValueEx(a,nome)!=identidade:raise RuntimeError("A entrada mudou; atualize a lista.")
@@ -88,30 +131,42 @@ class TelaInicializacao(QDialog):
         if isinstance(r,Exception):self.notice.setText(str(r));return
         erros=[]
         if len(r)==2:r,erros=r
-        run,backup,outras=r
+        run,backup,outras,aprovados=r
         while self.cards.count():
             i=self.cards.takeAt(0)
             if i.widget():i.widget().deleteLater()
         self.rows=[]
-        def card(nome,desc,ident=None,estado=None):
+        provider=QFileIconProvider()
+        contagem={True:0,False:0,None:0}
+        def card(nome,desc,ident=None,estado=None,comando=""):
+            contagem[estado]+=1
             l=box(self.cards);row=QHBoxLayout();l.addLayout(row)
-            ico=label("");ico.setPixmap(QIcon(str(ASSETS/"icones/package.svg")).pixmap(28,28));row.addWidget(ico)
+            ico=label("");ico.setPixmap(icone_inicializacao(nome,comando or (ident[0] if ident else ""),provider).pixmap(34,34));row.addWidget(ico)
             col=QVBoxLayout();col.addWidget(label(nome,"section"));sub=label(desc,"sub");sub.setWordWrap(True);col.addWidget(sub);row.addLayout(col,1)
             chk=None
             if ident is not None:
-                chk=QCheckBox("Registrar na inicialização");chk.setChecked(estado);chk.toggled.connect(self.estado);row.addWidget(chk)
+                chk=QCheckBox("Ativado" if estado else "Desativado");chk.setChecked(estado);chk.toggled.connect(lambda v,c=chk:c.setText("Ativado" if v else "Desativado"));chk.toggled.connect(self.estado);row.addWidget(chk)
                 chk.setToolTip(ident[0])
             self.rows.append((l.parentWidget(),nome,ident,estado,chk))
         nomes={n.casefold() for n in run}|{n.casefold() for n in backup}
+        run_keys={n.casefold() for n in run};backup_keys={n.casefold() for n in backup}
         for nome,ident in sorted(run.items(),key=lambda x:x[0].casefold()):
-            card(nome,"Entrada registrada • conta atual" if nome not in backup else "Conflito de cópia; gerencie pelo Windows",ident if nome not in backup else None,True)
+            chave=nome.casefold()
+            estado=aprovados.get(chave,True)
+            if chave in backup_keys:card(nome,"Conflito de cópia • Gerenciar no Windows",comando=ident[0])
+            elif estado is False:card(nome,"Desativado pelo Windows • controle nativo",estado=False,comando=ident[0])
+            elif estado is None:card(nome,"Estado não confirmado • controle nativo",comando=ident[0])
+            else:card(nome,"Conta atual • "+("Ativado pelo Windows" if chave in aprovados else "Registrado, sem bloqueio conhecido"),ident,True)
         for nome,ident in sorted(backup.items(),key=lambda x:x[0].casefold()):
-            if nome not in run:card(nome,"Suspensa pelo WinOptimus • conta atual",ident,False)
+            if nome.casefold() not in run_keys:
+                permitido=aprovados.get(nome.casefold(),True) is True
+                card(nome,"Suspenso pelo WinOptimus",ident if permitido else None,False,ident[0])
         for d in outras:
             nome=str(d.get("Name") or "Aplicativo")
-            if nome.casefold() not in nomes:card(nome,"Outra origem • gerenciamento pelo Windows")
+            if nome.casefold() not in nomes:card(nome,"Outra origem • estado não confirmado",comando=str(d.get("Command") or ""))
         self.cards.addStretch();self.filtrar(self.busca.text())
-        self.notice.setText("\n".join(erros) if erros else "A lista mostra registros, não o estado de execução dos aplicativos.")
+        self.notice.setText("\n".join(erros) if erros else f"{contagem[True]} registrados sem bloqueio conhecido  •  {contagem[False]} desativados  •  {contagem[None]} não confirmados")
+        self.estado()
     def filtrar(self,t):
         for widget,nome,*_ in self.rows:widget.setVisible(t.casefold() in nome.casefold())
     def estado(self,*_):

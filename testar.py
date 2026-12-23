@@ -413,19 +413,15 @@ with tempfile.TemporaryDirectory() as tmp, patch("limpeza.perfil", return_value=
     with patch("limpeza.remover_windows", side_effect=[True, PermissionError()]):
         estado, mensagem = limpeza.limpar(itens)
         assert estado == "Parcial" and "4 bytes" in mensagem and "primeiro" not in mensagem
-    with patch.object(w, "confirm", return_value=False) as confirmar, patch("limpeza.executar_completa") as excluir:
-        def revisar():
-            dlg = app.activeModalWidget()
-            dlg.arvore.topLevelItem(0).setCheckState(0, Qt.Checked)
-            dlg.accept()
-        w.pending = ("Limpeza completa", "previa_limpeza_completa")
-        w.busy = True
-        w.progress = QDialog(w)
-        QTimer.singleShot(0, revisar)
-        w.handle((itens, falhas, []))
-        confirmar.assert_called_once()
-        assert "2 arquivo(s)" in confirmar.call_args.args[0]
-        assert confirmar.call_args.args[1] == "Iniciar limpeza"
-        excluir.assert_not_called()
-        assert not w.busy and all(a.caminho.exists() for a in itens)
-print("Cancelamento final e limpeza parcial simulada verificados.")
+    # A seleção de categorias constitui a autorização única da limpeza completa.
+    with patch.object(w,"confirm") as confirmar,patch.object(w,"dispatch") as despachar:
+        QTimer.singleShot(0,lambda:app.activeModalWidget().reject())
+        w.start("Limpeza completa")
+        despachar.assert_not_called()
+        QTimer.singleShot(0,lambda:app.activeModalWidget().accept())
+        w.start("Limpeza completa")
+        despachar.assert_called_once()
+        assert despachar.call_args.args[1]=="limpeza_lote"
+        confirmar.assert_not_called()
+    assert all(a.caminho.exists() for a in itens)
+print("Autorização única e limpeza parcial simulada verificados.")

@@ -1,10 +1,10 @@
 """Consultas nativas em tabelas Qt, sem executar alterações ao abrir a janela."""
 import csv
-from PySide6.QtCore import Qt, QRectF
+from PySide6.QtCore import Qt, QRectF, Signal
 from PySide6.QtGui import QPainter, QColor
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QTableWidget,
     QTableWidgetItem, QAbstractItemView, QHeaderView, QLineEdit, QLabel,
-    QTabWidget, QWidget, QComboBox, QFileDialog, QMessageBox, QScrollArea, QInputDialog,QProgressBar,QRadioButton,QButtonGroup,QGridLayout)
+    QTabWidget, QWidget, QComboBox, QFileDialog, QMessageBox, QScrollArea, QInputDialog,QProgressBar,QRadioButton,QCheckBox,QButtonGroup,QGridLayout)
 from componentes import button, label, box, painel, cartao_grade
 from desempenho import Tarefa
 from sistema import ps, launch
@@ -37,6 +37,8 @@ class BarraDisco(QWidget):
 
 class TelaIntegrada(QDialog):
     """Painel pesquisável; operações administrativas ainda não validadas ficam no atalho avançado."""
+    etapa_disco=Signal(int,int,str)
+
     def __init__(self,parent,nome):
         super().__init__(parent)
         self.nome=nome;self.job=None;self.dados=[];self.first=True
@@ -57,19 +59,20 @@ class TelaIntegrada(QDialog):
             self.cards_widget=QWidget();self.cards_widget.setObjectName("scrollBody");self.cards_layout=QVBoxLayout(self.cards_widget)
             self.cards_layout.setContentsMargins(0,0,0,0);scroll.setWidget(self.cards_widget)
             body.insertWidget(1,scroll,1)
-            self.escolha=QButtonGroup(self);self.escolha.setExclusive(True)
-            self.escolha.idClicked.connect(lambda i:self.table.selectRow(i))
+            self.escolha=QButtonGroup(self);self.escolha.setExclusive(nome!="Otimizar discos")
+            self.escolha.idClicked.connect(lambda _:self.estado())
         if nome not in ("Windows Update","Rotas de rede","Segurança"):
             self.tabs.tabBar().hide()
         row=QHBoxLayout();body.addLayout(row)
         self.consulta=button("Atualizar lista",self.recarregar,style="blue")
-        row.addWidget(self.consulta);row.addWidget(button("Exportar CSV",self.exportar))
+        row.addWidget(self.consulta)
+        if nome!="Otimizar discos":row.addWidget(button("Exportar CSV",self.exportar))
         if nome not in ("Informações do sistema","Versão do Windows","Otimizar discos","Inicialização"):
             row.addWidget(button("Ver detalhes",lambda:self.detalhes_registro(self.table,self.table.currentRow())))
         row.addStretch()
         self.acoes=[]
         if nome=="Otimizar discos":
-            for title, modo in (("Analisar unidade",True),("Otimizar unidade",False)):
+            for title, modo in (("Analisar seleção",True),("Otimizar seleção",False)):
                 b=button(title,lambda a=modo:self.otimizar(a));row.addWidget(b);self.acoes.append(b)
         if nome in FALLBACK:
             row.addWidget(button("Abrir no Windows",self.avancado))
@@ -118,6 +121,9 @@ class TelaIntegrada(QDialog):
             for titulo,script in (("Verificação rápida","Start-MpScan -ScanType QuickScan"),("Verificação completa","Start-MpScan -ScanType FullScan"),("Atualizar definições","Update-MpSignature")):
                 b=button(titulo,lambda t=titulo,s=script:self.defender(t,s));row.addWidget(b);self.acoes.append(b)
         self.status=label("Carregando dados atuais…","sub");layout.addWidget(self.status)
+        if nome=="Otimizar discos":
+            self.barra_operacao=QProgressBar();self.barra_operacao.hide();layout.addWidget(self.barra_operacao)
+            self.etapa_disco.connect(self.progresso_disco)
         rodape=QHBoxLayout();rodape.addStretch();self.fechar=button("Fechar",self.reject);rodape.addWidget(self.fechar);layout.addLayout(rodape)
         self.table.itemSelectionChanged.connect(self.estado)
         self.estado()
@@ -165,7 +171,8 @@ class TelaIntegrada(QDialog):
                 card=box(self.cards_layout)
                 if self.nome=="Otimizar discos":
                     row=QHBoxLayout();card.addLayout(row)
-                    radio=QRadioButton(f"{d.get('DriveLetter','?')}:  {d.get('FileSystemLabel') or 'Unidade local'}")
+                    radio=QCheckBox(f"{d.get('DriveLetter','?')}:  {d.get('FileSystemLabel') or 'Unidade local'}")
+                    radio.setEnabled(self.volume_valido(d))
                     self.escolha.addButton(radio,i);row.addWidget(radio,1)
                     row.addWidget(label(f"{d.get('MediaType') or 'Mídia não identificada'} • {d.get('FileSystem') or 'Formato desconhecido'}","sub"))
                     total=d.get("Size");livre=d.get("SizeRemaining")
@@ -173,6 +180,7 @@ class TelaIntegrada(QDialog):
                         barra=QProgressBar();barra.setRange(0,100);barra.setValue(round(100*(total-livre)/total));barra.setFixedHeight(16);card.addWidget(barra)
                         card.addWidget(label(f"{formatar('Size',total-livre)} utilizados • {formatar('Size',livre)} livres","sub"))
                     card.addWidget(label("Saúde: "+formatar("HealthStatus",d.get("HealthStatus"))+" • Última otimização: não consultada","sub"))
+                    if not self.volume_valido(d):card.addWidget(label("Volume não suportado para esta operação.","sub"))
                 else:
                     row=QHBoxLayout();card.addLayout(row)
                     row.addWidget(label(str(d.get("Name") or "Aplicativo"),"section"),1)
@@ -208,15 +216,20 @@ class TelaIntegrada(QDialog):
         if self.nome=="Inicialização" and hasattr(self,"cards_layout"):self.render_cartoes()
         self.estado()
 
+    @staticmethod
+    def volume_valido(dado):
+        """Somente volumes fixos NTFS com identidade utilizável."""
+        return bool(dado.get("UniqueId") and dado.get("DriveLetter") and dado.get("FileSystem")=="NTFS")
+
+    def unidades_selecionadas(self):
+        """A seleção é independente da tabela oculta e permite vários volumes."""
+        return [self.dados[i] for i in range(len(self.dados))
+                if self.escolha.button(i) and self.escolha.button(i).isChecked()
+                and self.volume_valido(self.dados[i])]
+
     def unidade_selecionada(self):
-        """Recusa seleção vazia, filtrada ou sem identidade utilizável."""
-        i=self.table.currentRow()
-        if not 0<=i<len(self.dados) or self.table.isRowHidden(i) or not self.table.selectedItems():
-            return None
-        dado=self.dados[i]
-        if not dado.get("UniqueId") or not dado.get("DriveLetter") or dado.get("FileSystem")!="NTFS":
-            return None
-        return dado
+        """Compatibilidade com consultas que usam um único volume."""
+        return next(iter(self.unidades_selecionadas()),None)
 
     def particao_selecionada(self):
         """Somente um alvo visível e elegível pode entrar no fluxo destrutivo."""
@@ -244,6 +257,10 @@ class TelaIntegrada(QDialog):
 
     def estado(self,*_):
         self.consulta.setEnabled(not self.job);self.fechar.setEnabled(not self.job)
+        if self.nome=="Otimizar discos":
+            self.cards_widget.setEnabled(not self.job)
+            if not self.job:
+                n=len(self.unidades_selecionadas());self.acoes[0].setText(f"Analisar seleção ({n})");self.acoes[1].setText(f"Otimizar seleção ({n})")
         for b in self.acoes:
             valido=(self.unidade_selecionada() is not None if self.nome=="Otimizar discos"
                     else self.particao_selecionada() is not None if self.nome=="Gerenciar discos" else True)
@@ -270,6 +287,11 @@ class TelaIntegrada(QDialog):
             self.dados=r;self.preencher(self.table,[[formatar(k,d.get(k)) for k in CONSULTAS[self.nome][1]] for d in r]);self.filtrar()
             if hasattr(self,"cards_layout") and self.nome!="Inicialização":self.render_cartoes()
             self.status.setText(f"{len(r)} registro(s) encontrados.")
+            self.estado()
+        elif self.modo=="otimizacao":
+            falhas,detalhes=r
+            self.status.setText("Operações com falhas; consulte os detalhes." if falhas else "Comandos concluídos; consulte o resultado do Windows.")
+            resultado(self,self.nome,"Parcial" if falhas else "Executado",self.status.text(),detalhes)
         elif self.modo=="discos_completo":
             self.dados,discos=r
             self.preencher(self.table,[[formatar(k,d.get(k)) for k in CONSULTAS[self.nome][1]] for d in self.dados])
@@ -325,6 +347,7 @@ class TelaIntegrada(QDialog):
         self.map_layout.addStretch()
     def fim(self):
         self.job.deleteLater();self.job=None;self.estado()
+        if self.nome=="Otimizar discos":self.barra_operacao.hide()
         if self.modo=="limites_particao" and hasattr(self,"limites_resultado"):
             r=self.limites_resultado;del self.limites_resultado
             self.revisar_tamanho(r)
@@ -349,13 +372,29 @@ class TelaIntegrada(QDialog):
         if not self.job and not self.manutencao_ativa():
             try:launch(FALLBACK[self.nome])
             except Exception as err:resultado(self,self.nome,"Erro",str(err))
+    def progresso_disco(self,i,n,letra):
+        """Mostra etapas reais; não estima percentual interno do comando."""
+        self.barra_operacao.setRange(0,n);self.barra_operacao.setValue(i)
+        self.barra_operacao.setFormat(f"{i}/{n} concluídas")
+        self.status.setText(f"Unidade {letra}: • etapa {i+1} de {n}")
+
     def otimizar(self,analisar):
-        dado=self.unidade_selecionada()
-        if self.job or self.manutencao_ativa() or dado is None:return
-        letra=str(dado["DriveLetter"]).upper()
-        identidade=dado["UniqueId"]
-        if analisar or confirmar(self,"Otimizar conforme o tipo da mídia "+letra+":?","Iniciar"):
-            self.executar(lambda:otimizar(letra,identidade,analisar),"operacao")
+        """Captura apenas os volumes selecionados e executa sequencialmente."""
+        dados=self.unidades_selecionadas()
+        if self.job or self.manutencao_ativa() or not dados:return
+        alvos=[(str(d["DriveLetter"]).upper(),d["UniqueId"]) for d in dados]
+        if not analisar and not confirmar(self,"Otimizar conforme o tipo de mídia: "+", ".join(l+":" for l,_ in alvos)+"?","Iniciar"):return
+        def executar():
+            falhas=0;resultados=[]
+            for i,(letra,identidade) in enumerate(alvos):
+                self.etapa_disco.emit(i,len(alvos),letra)
+                try:resultados.append(f"{letra}:\n"+str(otimizar(letra,identidade,analisar)))
+                except Exception as e:
+                    falhas+=1;resultados.append(f"{letra}: Falha — {e}")
+            return falhas,"\n\n".join(resultados)
+        self.barra_operacao.setRange(0,len(alvos));self.barra_operacao.setValue(0);self.barra_operacao.show()
+        self.executar(executar,"otimizacao")
+
     def defender(self,titulo,script):
         if not self.job and not self.manutencao_ativa() and confirmar(self,titulo+"?","Iniciar"):
             self.executar(lambda:ps(script,3600),"operacao")

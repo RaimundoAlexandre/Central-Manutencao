@@ -1,3 +1,11 @@
+## WinOptimus 1.3.13
+
+- Limpeza completa: autorização única na seleção de categorias, com análise e revalidação conservadora antes da exclusão.
+- Armazenamento: cartões dinâmicos das unidades acessíveis, capacidade, uso e espaço livre; seleção de pasta e opções de análise integradas.
+- Otimizar discos: seleção múltipla funcional, comandos nativos por tipo de mídia, andamento por volume e resultado real do Windows.
+- Inicialização: ícones locais e distinção entre registros ativados, suspensos, bloqueados pelo Windows e estados não confirmados; alterações reversíveis apenas na conta atual.
+- Atualização direta pelo protocolo existente desde a 1.3.9. Para versões antigas que não atualizarem, use o instalador oficial após copiar Dados e Ferramentas. A distribuição permanece sem assinatura Authenticode independente.
+
 ## WinOptimus 1.3.12
 
 - DirectX: redistribuível Microsoft completo, instalação silenciosa, assinatura dos executáveis e verificação posterior das bibliotecas representativas; estado e andamento coerentes com o resultado. Não altera a versão do DirectX embutida no Windows.

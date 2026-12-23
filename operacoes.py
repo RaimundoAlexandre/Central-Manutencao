@@ -272,7 +272,7 @@ def start(self, name):
         dlg=limpeza.EscolherLimpeza(self)
         ok=dlg.exec();grupos=dlg.grupos();extras=dlg.extras();dlg.deleteLater()
         if ok and (grupos or extras):
-            self.dispatch(name,"previa_limpeza_completa",lambda:limpeza.analisar_completa(grupos,extras))
+            self.dispatch(name,"limpeza_lote",lambda:limpeza.limpar_categorias(grupos,extras,self.andamento.emit))
         return
     if cmd == "limpeza_seletiva":
         self.dispatch(name, "previa_limpeza", limpeza.analisar)
@@ -285,30 +285,13 @@ def start(self, name):
         gerar_qr(self)
         return
     if cmd == "armazenamento":
-        opcoes = {}
-        for part in psutil.disk_partitions(all=False):
-            try:
-                u = psutil.disk_usage(part.mountpoint)
-            except OSError:
-                continue
-            opcoes[f"{part.mountpoint} • {part.fstype} • {u.free/2**30:.1f} GiB livres de {u.total/2**30:.1f} GiB"] = part.mountpoint
-        escolha, ok = QInputDialog.getItem(self, name, "Escolha uma unidade ou uma pasta específica:", [*opcoes, "Selecionar pasta específica…"], 0, False)
-        if not ok:
-            return
-        pasta = opcoes.get(escolha) or QFileDialog.getExistingDirectory(self, "Escolha a pasta a analisar")
-        if not pasta:
-            return
-        limite, ok = QInputDialog.getInt(self, name, "Arquivos grandes a partir de (MiB)", 100, 1, 1000000)
-        if not ok:
-            return
-        escolha = QMessageBox.question(self, name,
-            "Procurar também arquivos duplicados? A leitura pode demorar.",
-            QMessageBox.Yes | QMessageBox.No | QMessageBox.Cancel, QMessageBox.No)
-        if escolha == QMessageBox.Cancel:
-            return
+        from armazenamento import TelaArmazenamento
+        dlg=TelaArmazenamento(self)
+        ok=dlg.exec();pasta,limite,duplicados=dlg.selecao();dlg.deleteLater()
+        if not ok or not pasta:return
         cancelar = Event()
         self.dispatch(name, "pastas", lambda: analisar_pasta(
-            pasta, limite * 1048576, escolha == QMessageBox.Yes, cancelar))
+            pasta, limite * 1048576, duplicados, cancelar))
         self.progress.layout().addWidget(button("Cancelar análise", cancelar.set))
         return
     if cmd == "discos":
@@ -553,18 +536,6 @@ def _handle(self, r):
         return
     if mode == "catalogo":
         self.catalogo(name, [] if isinstance(r, Exception) else r)
-        return
-    if mode == "previa_limpeza_completa":
-        if isinstance(r,Exception):
-            self.complete(name,r);return
-        arquivos,falhas,extras=r
-        dlg=limpeza.Previa(self,arquivos,falhas,extras)
-        ok=dlg.exec();itens=dlg.selecionados();grupos=dlg.complementares();dlg.deleteLater()
-        if not ok or not (itens or grupos):return
-        resumo=f"Excluir permanentemente {len(itens)} arquivo(s) revisado(s) ({limpeza.tamanho(sum(a.tamanho for a in itens))})?"
-        if grupos:resumo+="\nAções complementares:\n"+"\n".join(limpeza.COMPLEMENTARES[g] for g in grupos)
-        if self.confirm(resumo,"Iniciar limpeza"):
-            self.dispatch(name,"limpeza_lote",lambda:limpeza.executar_completa(itens,grupos,self.andamento.emit))
         return
     if mode=="limpeza_lote" and not isinstance(r,Exception):
         estado,saida=r;resumo,_,detalhes=saida.partition("\n\n")
