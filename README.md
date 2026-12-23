@@ -1,4 +1,4 @@
-# WinOptimus 1.4.1
+# WinOptimus 1.4.2
 
 WinOptimus é um aplicativo gratuito de manutenção, limpeza, diagnóstico e gerenciamento de programas do Windows.
 Baixe sempre a distribuição oficial: **[WinOptimus-Setup.exe](https://github.com/RaimundoAlexandre/Central-Manutencao/releases/latest/download/WinOptimus-Setup.exe)**. Não pague por cópias apresentadas como oficiais. Código próprio: MIT.
@@ -17,7 +17,7 @@ A 1.3.3 migra instalações anteriores pelo instalador existente. A partir dela,
 - Painel inicial com telemetria e análise rápida iniciada pelo usuário; 13 páginas com temas claro e escuro.
 - Limpeza, reparo, armazenamento, aplicativos, rede, ferramentas e histórico organizados por finalidade. Ctrl+K abre ferramentas e favoritos.
 - Alterações do Windows são revisadas antes de serem aplicadas. A central de reversão reúne os registros reversíveis existentes, sem prometer desfazer operações irreversíveis.
-- Algumas opções avançadas continuam nas ferramentas oficiais do Windows. Formatação, exclusão e redimensionamento integrados permanecem limitados a discos virtuais de teste protegidos.
+- Algumas opções avançadas continuam nas ferramentas oficiais do Windows. Criação, formatação, exclusão e redimensionamento integrados são limitados a discos de dados GPT/NTFS elegíveis, com identificação e confirmação. Discos do sistema e partições críticas são protegidos. A verificação de capacidade usa arquivos exclusivos em mídia removível vazia, com aviso de risco e cobertura real; não certifica a marca.
 - Recuperação de arquivos usa a ferramenta opcional existente; a solução proprietária fica para uma etapa separada.
 
 **Instalação e desenvolvimento:** consulte [LEIA-ME.txt](LEIA-ME.txt). Os registros abaixo são históricos; não use as instruções antigas de instalação para atualizar o app atual.

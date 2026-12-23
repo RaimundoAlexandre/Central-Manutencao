@@ -1,3 +1,10 @@
+## WinOptimus 1.4.2
+
+- Saúde de discos: duas abas, cartões compactos, detalhes e exportação sob demanda, diagnóstico nativo e SMART opcional associado por identidade.
+- Autenticidade e capacidade: teste real de escrita e releitura sem cache em mídia USB/SD vazia, comparação SHA-256, mapa de blocos, andamento e cancelamento. Mostra apenas o espaço realmente testado; mídia falsa pode corromper o sistema de arquivos, faça backup. Não certifica a marca.
+- Gerenciador de discos: cartões horizontais compactos, barras proporcionais finas e partições selecionáveis; ações contextuais, ocupação e espaço não alocado. Criar, formatar, excluir e redimensionar discos de dados GPT/NTFS elegíveis, com proteção do sistema, identificação revalidada e confirmação. Nome/letra e exportação preservados.
+- Atualização direta desde 1.3.13; protocolo, dados e demais funcionalidades preservados. Sem assinatura Authenticode independente.
+
 ## WinOptimus 1.4.1
 
 - Painel inicial: ajuste de títulos, navegação mais limpa, informações de GPU e hardware integradas.

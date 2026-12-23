@@ -4,6 +4,8 @@
 - Gerenciador: uma consulta para discos e partições; barras finas e selecionáveis, chips, ocupação real e maior extensão livre, detalhes/CSV sob demanda. Intervalos gráficos podem conter metadados; somente LargestFreeExtent reportado pelo Windows permite criação, sem inicialização de disco.
 - Operações físicas explicitamente autorizadas pelo usuário: criar, formatar, excluir e redimensionar somente discos de dados GPT elegíveis e volumes NTFS identificados; alterar nome/letra preservado. Bloqueio de discos de sistema, partições EFI/recuperação, pagefile, volumes ocultos/sem letra, offline e somente leitura; identidades e limites reconsultados no executor, seleção explícita e confirmação de perda de dados. Operações validadas em VHD descartável, não em disco físico do usuário.
 - Sem mudanças de protocolo, launcher, dependências ou identidade visual das demais telas.
+## Validação
+- [Execução Windows 51370783536](https://github.com/RaimundoAlexandre/Central-Manutencao/actions/runs/51370783536) aprovada: capturas Qt em ambos os temas, seleção, proteção, mídia falsa simulada e cancelamento; VHD descartável real criado, rótulo/letra alterados, E/S direta, redimensionado, formatado e excluído. Nenhuma mutação em disco físico.
 ## Referências
 - https://learn.microsoft.com/windows/win32/fileio/file-buffering
 - https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-getvolumenameforvolumemountpointw
