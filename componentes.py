@@ -295,13 +295,15 @@ class _GradeResponsiva(QObject):
         super().__init__(lista);self.lista=lista;self.altura=altura
         lista.viewport().installEventFilter(self)
     def eventFilter(self,obj,event):
-        if event.type()==QEvent.Resize:
-            w=event.size().width()
+        if event.type() in (QEvent.Resize,QEvent.Show):
+            w=event.size().width() if event.type()==QEvent.Resize else obj.width()
             # O Qt reserva espaçamento em ambos os lados de cada célula.
             # Considere duas células completas para não perder a segunda
             # coluna quando barras ou o tema mudam a largura disponível.
-            margem=4*self.lista.spacing()+4
-            novo=QSize(max(1,(w-margem)//2 if w>=480 else w-2*self.lista.spacing()-4),self.altura)
+            # 360 px lógicos ainda admitem duas células compactas; a escala
+            # do Windows pode reduzir o viewport mesmo em janelas de 1024 px.
+            margem=4*self.lista.spacing()+8
+            novo=QSize(max(1,(w-margem)//2 if w>=360 else w-2*self.lista.spacing()-4),self.altura)
             if self.lista.gridSize()!=novo:self.lista.setGridSize(novo)
         return super().eventFilter(obj,event)
 

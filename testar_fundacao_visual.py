@@ -80,7 +80,7 @@ for tema,p in PALETAS.items():
     assert contraste(p["icone"],p["icone_fundo"])>=3
     captura(w,out/f"componentes-{tema}.png")
     imagens.append(ico.pixmap().toImage())
-    assert lista.visualItemRect(lista.item(0)).y()==lista.visualItemRect(lista.item(1)).y(),tema
+    assert lista.visualItemRect(lista.item(0)).y()==lista.visualItemRect(lista.item(1)).y(),(tema,lista.viewport().size(),lista.gridSize(),lista.visualItemRect(lista.item(0)),lista.visualItemRect(lista.item(1)))
     assert check.isChecked() and mixed.checkState()==Qt.PartiallyChecked
     assert progress.value()==64 and (wait.minimum(),wait.maximum())==(0,0)
     assert not desativado.isEnabled()
@@ -103,6 +103,14 @@ for tema,p in PALETAS.items():
     QTimer.singleShot(0,rejeitar)
     assert not confirmar(w,"Excluir apenas a seleção revisada?","Excluir")
     assert not falhas, falhas
+# Reproduz a largura lógica de um painel em Windows com escala ampliada.
+estreita=QListWidget();configurar_grade(estreita)
+estreita.addItems(["Aplicativo A","Aplicativo B","Aplicativo C"])
+estreita.resize(420,180);estreita.show();app.processEvents()
+assert estreita.visualItemRect(estreita.item(0)).y()==estreita.visualItemRect(estreita.item(1)).y()
+estreita.resize(300,180);app.processEvents()
+assert estreita.visualItemRect(estreita.item(0)).y()!=estreita.visualItemRect(estreita.item(1)).y()
+estreita.close()
 assert imagens[0]!=imagens[1], "O ícone deve acompanhar o tema."
 acao.click();desativado.click();assert clicados==[True]
 w.close()
