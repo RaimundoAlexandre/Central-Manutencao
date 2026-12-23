@@ -5,6 +5,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM","windows" if os.name=="nt" else "offscreen")
+# Asserções e capturas em português não dependem do idioma da VM.
+import idioma
+idioma.IDIOMA="pt"
 from PySide6.QtWidgets import QApplication,QLabel
 from central import Window
 from tema import aplicar_tema

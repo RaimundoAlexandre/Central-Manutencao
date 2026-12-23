@@ -2,6 +2,8 @@ name: Validar visual WinOptimus
 on:
   push:
     branches: [feature/melhorias-winoptimus, feature/modernizacao-visual]
+    # Documentação isolada não exige repetir todos os testes.
+    paths-ignore: ['docs/**']
   workflow_dispatch:
 permissions:
   contents: read

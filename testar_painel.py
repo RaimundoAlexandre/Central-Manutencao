@@ -4,9 +4,14 @@ import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
-os.environ.setdefault("QT_QPA_PLATFORM","windows" if os.name=="nt" else "offscreen")
+# O teste exige 1280×720 lógicos, inclusive em runners com tela menor.
+# Offscreen usa os widgets e fontes Qt reais sem limitação do monitor virtual.
+os.environ["QT_QPA_PLATFORM"]="offscreen"
+import idioma
+idioma.IDIOMA="pt"
 
 from PySide6.QtWidgets import QApplication
+from PySide6.QtTest import QTest
 from central import Window
 from catalogo_acoes import PAGINAS,GRUPO_ACAO,INTERNAS,INDICES,registros_busca
 from sistema import ACTIONS,GROUPS
@@ -95,6 +100,7 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
     for tema in ("escuro","claro"):
         with patch("navegacao.salvar_tema"):
             alterar_tema(w,tema)
+        QTest.qWait(50)  # Processa a repolimentação dos widgets antes de medir.
         assert w.tema_lateral.currentData()==w.tema_config.currentData()==tema
         for tamanho in ((1280,720),(1024,650),(850,600)):
             w.resize(*tamanho)
