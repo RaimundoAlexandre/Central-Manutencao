@@ -57,10 +57,14 @@ dl=SocketNDT([b"x"*1024]*5+['{"TCPInfo":{"MinRTT":12000}}'])
 with patch("websockets.asyncio.client.connect",return_value=dl),patch.object(rede,"time",SimpleNamespace(monotonic=lambda c=itertools.count():next(c)*.7)):
     velocidade,ping=asyncio.run(rede._teste("wss://fixture.invalid","download",lambda *_:None,Event()))
     assert velocidade>0 and ping==12. and dl.enviados==0
-ul=SocketNDT(['{"AppInfo":{"NumBytes":75000000,"ElapsedTime":1000000}}','{"AppInfo":{"NumBytes":675000000,"ElapsedTime":9000000}}'])
+class SocketUpload(SocketNDT):
+    async def recv(self):
+        while not self.enviados:await asyncio.sleep(0)
+        return await super().recv()
+ul=SocketUpload(['{"AppInfo":{"NumBytes":50000000,"ElapsedTime":1000000}}','{"AppInfo":{"NumBytes":675000000,"ElapsedTime":9000000}}'])
 with patch("websockets.asyncio.client.connect",return_value=ul),patch.object(rede,"time",SimpleNamespace(monotonic=lambda c=itertools.count():next(c)*.3)):
     velocidade,ping=asyncio.run(rede._teste("wss://fixture.invalid","upload",lambda *_:None,Event()))
-    assert velocidade==600. and ul.enviados>0
+    assert abs(velocidade-600.)<.001 and ul.enviados>0,(velocidade,ul.enviados)
 # UI real: no external call on launch, no sample until explicitly started.
 app=QApplication([]);w=Window(False);w.resize(1280,720)
 with patch("painel_rede.servidores") as locate,patch("painel_rede.diagnosticar") as diag:

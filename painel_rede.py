@@ -59,7 +59,9 @@ class PainelRede(QWidget):
             wrapper=QWidget();cl=QVBoxLayout(wrapper);cl.setContentsMargins(0,0,0,0);c=box(cl);titulo_metric=label(titulo,"sub");titulo_metric.setWordWrap(True);c.addWidget(titulo_metric);v=label("—","metric");v.setWordWrap(True);c.addWidget(v);grid.addWidget(wrapper,i//3,i%3);self.valores[chave]=v
         self.detalhe=label("Inicie para verificar a conexão. O diagnóstico não altera configurações.","sub");self.detalhe.setWordWrap(True);card.addWidget(self.detalhe)
         self.barra=barra_progresso(12,True,False);self.barra.hide();card.addWidget(self.barra)
-        speed=box(l);speed.addWidget(label("Teste de velocidade","heading"))
+        speed=box(l);header=QHBoxLayout();speed.addLayout(header);header.addWidget(label("Teste de velocidade","heading"),1)
+        self.cancelar=button("Cancelar",self.stop.set);self.cancelar.hide();header.addWidget(self.cancelar)
+        self.btn_speed=button("Iniciar teste",self.iniciar_teste,"activity","blue");header.addWidget(self.btn_speed)
         row=QHBoxLayout();speed.addLayout(row);self.combo=QComboBox();self.combo.addItem("Servidor automático",None);self.combo.setMinimumWidth(140);self.combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon);self.combo.setMinimumContentsLength(14);row.addWidget(self.combo,1)
         self.btn_servidor=button("Escolher servidor",self.escolher,"network");row.addWidget(self.btn_servidor)
         self.status_teste=label("M-Lab NDT7 · nenhuma medição realizada","sub");self.status_teste.setWordWrap(True);speed.addWidget(self.status_teste)
@@ -68,9 +70,6 @@ class PainelRede(QWidget):
         for k,t in (("download","Download"),("upload","Upload"),("ping","Latência TCP")):
             c=box(row,weight=1);titulo_m=label(t,"sub");titulo_m.setWordWrap(True);c.addWidget(titulo_m);v=label("—","metric");v.setWordWrap(True);c.addWidget(v);self.medidas[k]=v
         self.comparacao=label("","sub");self.comparacao.setWordWrap(True);speed.addWidget(self.comparacao)
-        row=QHBoxLayout();speed.addLayout(row)
-        self.cancelar=button("Cancelar",self.stop.set);self.cancelar.hide();row.addWidget(self.cancelar)
-        row.addStretch();self.btn_speed=button("Iniciar teste",self.iniciar_teste,"activity","blue");row.addWidget(self.btn_speed)
         self.aviso=label("Medição de uma conexão TCP. Servidor, Wi-Fi e rota podem influenciar o resultado.","sub");self.aviso.setWordWrap(True);speed.addWidget(self.aviso)
         l.addStretch()
     def consentimento(self):
@@ -160,6 +159,7 @@ class PainelRede(QWidget):
             for v in self.medidas.values():v.setText("—")
             self.vel.mostrar("Download",0);return
         for k,v in self.medidas.items():v.setText("—" if r[k] is None else f"{r[k]:.1f} "+("ms" if k=="ping" else "Mbps"))
+        self.vel.mostrar("Upload",r["upload"])
         self.status_teste.setText("Teste concluído · "+r["machine"].split(".")[0])
         if self.baseline and self.baseline["machine"]==r["machine"]:
             self.comparacao.setText(f"Teste anterior → atual (mesmo servidor): download {self.baseline['download']:.1f} → {r['download']:.1f} Mbps · upload {self.baseline['upload']:.1f} → {r['upload']:.1f} Mbps.")

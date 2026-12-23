@@ -62,7 +62,7 @@ class TelaSaudeDiscos(QDialog):
         scroll=QScrollArea();scroll.setWidgetResizable(True);content=QWidget();content.setObjectName("scrollBody");self.cards=QVBoxLayout(content);self.cards.setContentsMargins(0,0,0,0);scroll.setWidget(content);pg.addWidget(scroll,1)
         self.refresh=button("Verificar saúde",self.consultar_smart,"refresh","blue");pg.addWidget(self.refresh,alignment=Qt.AlignRight)
         page=QWidget();pg=QVBoxLayout(page);self.tabs.addTab(page,"Autenticidade e capacidade")
-        c=box(pg);c.addWidget(label("Mídia removível selecionada","section"));self.combo=QComboBox();c.addWidget(self.combo)
+        c=box(pg);c.addWidget(label("Unidade selecionada","section"));self.combo=QComboBox();c.addWidget(self.combo)
         self.aviso=label("Teste de gravação e releitura em mídia USB/SD vazia. Faça backup: uma mídia falsa pode corromper dados. Não confirma a marca.","sub");self.aviso.setWordWrap(True);c.addWidget(self.aviso)
         c=box(pg);c.addWidget(label("Mapa de verificação de blocos","section"));self.mapa=Blocos();c.addWidget(self.mapa)
         c.addWidget(label("Verde: verificado   ·   Azul: gravado   ·   Vermelho: falha   ·   Cinza: pendente","sub"))
