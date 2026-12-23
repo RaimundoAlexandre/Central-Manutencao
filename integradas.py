@@ -4,13 +4,13 @@ from PySide6.QtCore import Qt, QRectF
 from PySide6.QtGui import QPainter, QColor
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QTableWidget,
     QTableWidgetItem, QAbstractItemView, QHeaderView, QLineEdit, QLabel,
-    QTabWidget, QWidget, QComboBox, QFileDialog, QMessageBox, QScrollArea)
+    QTabWidget, QWidget, QComboBox, QFileDialog, QMessageBox, QScrollArea, QInputDialog)
 from componentes import button, label, box
 from desempenho import Tarefa
 from sistema import ps, launch
 from visual import confirmar, resultado
 
-from consultas_windows import CONSULTAS, FALLBACK, consultar, formatar, otimizar, rastrear, mapa_discos, segmentos_disco
+from consultas_windows import CONSULTAS, FALLBACK, consultar, formatar, otimizar, rastrear, mapa_discos, segmentos_disco, atualizacoes_disponiveis
 
 class BarraDisco(QWidget):
     """Desenha a geometria real em escala; a legenda mantém partições pequenas legíveis."""
@@ -67,8 +67,18 @@ class TelaIntegrada(QDialog):
             scroll.setWidget(self.map_widget);col.addWidget(scroll,1)
             self.map_button=button("Consultar mapa",lambda:self.executar(mapa_discos,"mapa"),style="blue")
             col.addWidget(self.map_button)
+            body.addWidget(label("Alterações de partição habilitadas somente em discos virtuais VHD/VHDX neste candidato.","warning"))
+            partrow=QHBoxLayout();body.addLayout(partrow)
+            for titulo,acao in (("Formatar","formatar"),("Excluir partição","excluir"),("Redimensionar","redimensionar")):
+                b=button(titulo,lambda a=acao:self.particao(a),style="danger" if acao!="redimensionar" else "")
+                partrow.addWidget(b);self.acoes.append(b)
         if nome=="Windows Update":
             body.addWidget(label("Lista de correções registradas pelo Windows; não representa todo o histórico de atualizações.","sub"))
+            pg=QWidget();col=QVBoxLayout(pg);self.tabs.addTab(pg,"Atualizações disponíveis")
+            self.update_table=self.tabela(("Atualização","KB","Baixada","Tamanho máximo","Reinício"));col.addWidget(self.update_table,1)
+            self.update_button=button("Verificar disponibilidade",lambda:self.executar(atualizacoes_disponiveis,"updates"),style="blue")
+            col.addWidget(self.update_button)
+            col.addWidget(label("A instalação permanece no Windows Update para não interferir no orquestrador do sistema.","sub"))
         if nome=="Rotas de rede":
             self.tabs.setTabText(0,"Tabela de rotas")
             trace=QWidget();col=QVBoxLayout(trace);self.tabs.addTab(trace,"Rastrear rota")
@@ -115,9 +125,37 @@ class TelaIntegrada(QDialog):
             return None
         return dado
 
+    def particao_selecionada(self):
+        """Somente um alvo visível e elegível pode entrar no fluxo destrutivo."""
+        i=self.table.currentRow()
+        if not 0<=i<len(self.dados) or self.table.isRowHidden(i) or not self.table.selectedItems():return None
+        dado=self.dados[i]
+        try:
+            from disco_operacoes import proteger
+            proteger(dado)
+        except ValueError:return None
+        return dict(dado)
+
+    def particao(self,acao):
+        from disco_operacoes import executar,limites
+        dado=self.particao_selecionada()
+        if self.job or self.manutencao_ativa() or dado is None:return
+        self.alvo_particao=dado
+        if acao=="redimensionar":
+            self.executar(lambda:limites(dado),"limites_particao")
+            return
+        nome="Formatar" if acao=="formatar" else "Excluir partição"
+        alvo=f"Disco {dado['DiskNumber']} • Partição {dado['PartitionNumber']} • {dado['DriveLetter']}: • {formatar('Size',dado['Size'])}"
+        if confirmar(self,f"{alvo}\nTodos os dados da partição selecionada serão perdidos. Confirme que este é um VHD de teste.",nome):
+            self.executar(lambda:executar(dado,acao),"particao_alterada")
+
     def estado(self,*_):
         self.consulta.setEnabled(not self.job);self.fechar.setEnabled(not self.job)
-        for b in self.acoes:b.setEnabled(not self.job and (self.nome!="Otimizar discos" or self.unidade_selecionada() is not None))
+        for b in self.acoes:
+            valido=(self.unidade_selecionada() is not None if self.nome=="Otimizar discos"
+                    else self.particao_selecionada() is not None if self.nome=="Gerenciar discos" else True)
+            b.setEnabled(not self.job and valido)
+        if hasattr(self,"update_button"):self.update_button.setEnabled(not self.job)
         if hasattr(self,"map_button"):self.map_button.setEnabled(not self.job)
         if hasattr(self,"tracebutton"):self.tracebutton.setEnabled(not self.job)
     def executar(self,fn,modo):
@@ -142,6 +180,15 @@ class TelaIntegrada(QDialog):
         elif self.modo in ("Firewall","Ameaças"):
             self.preencher(self.seguranca_tables[self.modo],[[formatar(k,d.get(k)) for k in CONSULTAS[self.modo][1]] for d in r])
             self.status.setText(f"{len(r)} registro(s) encontrados.")
+        elif self.modo=="updates":
+            self.preencher(self.update_table,[[formatar(k,d.get(k)) for k in ("Title","KB","Downloaded","Size","Reboot")] for d in r])
+            self.status.setText(f"{len(r)} atualização(ões) de software encontradas.")
+        elif self.modo=="limites_particao":
+            self.limites_resultado=r
+        elif self.modo=="particao_alterada":
+            self.dados=[];self.table.setRowCount(0)
+            self.status.setText("Operação retornou sem erro. Consulte novamente o disco.")
+            resultado(self,self.nome,"Executado","Consulte novamente a geometria do disco.",str(r))
         elif self.modo=="mapa":
             self.preencher_mapa(r)
             self.status.setText(f"{len(r)} disco(s) encontrados.")
@@ -174,6 +221,20 @@ class TelaIntegrada(QDialog):
         self.map_layout.addStretch()
     def fim(self):
         self.job.deleteLater();self.job=None;self.estado()
+        if self.modo=="limites_particao" and hasattr(self,"limites_resultado"):
+            r=self.limites_resultado;del self.limites_resultado
+            self.revisar_tamanho(r)
+    def revisar_tamanho(self,r):
+        """Mostra limites em MiB e confirma apenas a partição anteriormente capturada."""
+        from disco_operacoes import executar
+        dado=self.alvo_particao
+        if not isinstance(r,dict) or any(type(r.get(k)) is not int for k in ("SizeMin","SizeMax")):return
+        minimo=(r["SizeMin"]+1048575)//1048576;maximo=min(2147483647,r["SizeMax"]//1048576)
+        if maximo<minimo:return
+        alvo=f"Disco {dado['DiskNumber']} • Partição {dado['PartitionNumber']} • {dado['DriveLetter']}:"
+        val,ok=QInputDialog.getInt(self,"Redimensionar partição",alvo+" — tamanho final em MiB",max(minimo,min(maximo,dado["Size"]//1048576)),minimo,maximo)
+        if ok and confirmar(self,f"{alvo}\nNovo tamanho: {val} MiB. Faça backup antes de redimensionar.","Redimensionar"):
+            self.executar(lambda:executar(dado,"redimensionar",val*1048576),"particao_alterada")
     def manutencao_ativa(self):
         """Não permite abrir controles de alteração concorrentes à manutenção."""
         if getattr(self.parent(),"busy",False):
@@ -200,6 +261,9 @@ class TelaIntegrada(QDialog):
             self.executar(lambda:rastrear(host),"trace")
     def exportar(self):
         table=self.traces if self.nome=="Rotas de rede" and self.tabs.currentIndex()==1 else self.table
+        if self.nome=="Windows Update" and self.tabs.currentIndex()==1:table=self.update_table
+        if self.nome=="Segurança" and self.tabs.currentIndex()>0:
+            table=self.seguranca_tables.get(self.tabs.tabText(self.tabs.currentIndex()),self.table)
         path,_=QFileDialog.getSaveFileName(self,"Exportar relatório","WinOptimus.csv","CSV (*.csv)")
         if path:
             try:

@@ -47,17 +47,33 @@ jobs:
             .\.buildenv\Scripts\python.exe -u $test
             if ($LASTEXITCODE -ne 0) { throw "Falha: $test" }
           }
-      - name: Compilar apenas candidato incremental, sem instalador e sem publicar
+      - name: Localizar Inno Setup
         shell: pwsh
         run: |
-          .\.buildenv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onedir --windowed --name WinOptimus --uac-admin --icon central.ico --add-data "central.ico;." --add-data "icones;icones" central.py
-          if ($LASTEXITCODE -ne 0) { throw 'Falha na compilacao candidata' }
-          .\.buildenv\Scripts\python.exe licencas_build.py dist/WinOptimus/Licencas
-          if ($LASTEXITCODE -ne 0) { throw 'Falha nas licencas' }
-          .\.buildenv\Scripts\python.exe organizar_build.py
-          if ($LASTEXITCODE -ne 0) { throw 'Falha no manifesto' }
+          $paths = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe")
+          $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+          if ($cmd) { $paths = @($cmd.Source) + $paths }
+          $iscc = $paths | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Falha ao instalar Inno Setup' }
+            $iscc = $paths | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+          }
+          if (-not $iscc) { throw 'ISCC.exe não encontrado' }
+          "ISCC=$iscc" >> $env:GITHUB_ENV
+      - name: Gerar candidato uma única vez (sem publicar)
+        shell: cmd
+        env:
+          WINOPTIMUS_CI: "1"
+          WINOPTIMUS_DEPS_READY: "1"
+        run: call Instalar.bat
+      - name: Verificar arquivos candidatos
+        shell: pwsh
+        run: |
           .\.buildenv\Scripts\python.exe -c "from pathlib import Path; from incremental import verify_slot; p=Path('dist/WinOptimus/App/A'); verify_slot(p,(p/'WinOptimus-manifest.json').read_bytes())"
           if ($LASTEXITCODE -ne 0) { throw 'Manifesto invalido' }
+          $exe='release/WinOptimus-Setup.exe'
+          if ((Get-FileHash $exe -Algorithm SHA256).Hash.ToLower() -ne (Get-Content "$exe.sha256").Split(' ')[0]) { throw 'SHA-256 incompatível' }
       - name: Validar atualizacao direta da 1.3.4
         shell: pwsh
         env:
@@ -72,4 +88,14 @@ jobs:
             dependencias-validadas.txt
             auditoria-dependencias.json
           if-no-files-found: warn
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: WinOptimus-release
+          path: |
+            release/WinOptimus-Setup.exe
+            release/WinOptimus-Setup.exe.sha256
+            release/incremental/*
+          if-no-files-found: error
           retention-days: 7

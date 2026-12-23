@@ -4,6 +4,16 @@ from sistema import read_json, ps, run, SYS
 
 # Cada consulta usa campos explícitos, evitando texto de Format-List e interpretação de comandos do usuário.
 CONSULTAS = {
+    "Informações do sistema": ("""Get-CimInstance Win32_ComputerSystem | Select-Object Manufacturer,Model,SystemType,Name,TotalPhysicalMemory,NumberOfLogicalProcessors,Domain""",
+        ("Manufacturer","Model","SystemType","Name","TotalPhysicalMemory","NumberOfLogicalProcessors","Domain"),
+        ("Fabricante","Modelo","Arquitetura","Computador","Memória física","Processadores lógicos","Domínio")),
+    "Versão do Windows": ("""Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,BuildNumber,OSArchitecture,InstallDate,LastBootUpTime""",
+        ("Caption","Version","BuildNumber","OSArchitecture","InstallDate","LastBootUpTime"),
+        ("Edição","Versão","Compilação","Arquitetura","Instalação","Última inicialização")),
+    "Confiabilidade": ("""Get-CimInstance Win32_ReliabilityRecords | Sort-Object TimeGenerated -Descending | Select-Object -First 100 @{n='Date';e={$_.TimeGenerated.ToString('yyyy-MM-dd HH:mm:ss')}},SourceName,EventIdentifier,ProductName,Message""",
+        ("Date","SourceName","EventIdentifier","ProductName","Message"),("Data","Origem","Evento","Aplicativo","Descrição")),
+    "Recursos": ("""Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object Name,Id,CPU,WorkingSet64,Handles""",
+        ("Name","Id","CPU","WorkingSet64","Handles"),("Processo","PID","CPU acumulada (s)","Memória residente","Handles")),
     "Estatísticas": ("Get-NetAdapterStatistics | Select-Object Name,ReceivedBytes,SentBytes,ReceivedUnicastPackets,SentUnicastPackets,ReceivedPacketErrors,OutboundPacketErrors",
         ("Name","ReceivedBytes","SentBytes","ReceivedUnicastPackets","SentUnicastPackets","ReceivedPacketErrors","OutboundPacketErrors"),
         ("Adaptador","Recebido","Enviado","Pacotes RX","Pacotes TX","Erros RX","Erros TX")),
@@ -35,7 +45,7 @@ CONSULTAS = {
         ("Name","Enabled"),("Perfil","Ativo")),
     "Ameaças": ("Get-MpThreatDetection | Sort-Object InitialDetectionTime -Descending | Select-Object -First 100 ThreatID,@{n='Date';e={$_.InitialDetectionTime.ToString('yyyy-MM-dd HH:mm:ss')}},ActionSuccess,Resources",
         ("ThreatID","Date","ActionSuccess","Resources"),("Identificador","Detectada em","Ação bem-sucedida","Recursos")),
-    "Gerenciar discos": ("Get-Partition | Select-Object DiskNumber,PartitionNumber,DriveLetter,Type,Size,IsBoot,IsSystem",
+    "Gerenciar discos": ("""Get-Partition | ForEach-Object {$p=$_;$d=Get-Disk -Number $p.DiskNumber; $p | Select-Object DiskNumber,PartitionNumber,DriveLetter,Type,Size,IsBoot,IsSystem,Offset,Guid,UniqueId,@{n='DiskUniqueId';e={$d.UniqueId}},@{n='BusType';e={$d.BusType.ToString()}}}""",
         ("DiskNumber","PartitionNumber","DriveLetter","Type","Size","IsBoot","IsSystem"),("Disco","Partição","Letra","Tipo","Capacidade","Inicialização","Sistema")),
     "Otimizar discos": ("Get-Volume | Where-Object {$_.DriveLetter -and $_.DriveType -eq 'Fixed'} | Select-Object DriveLetter,FileSystemLabel,FileSystem,Size,SizeRemaining,HealthStatus,UniqueId",
         ("DriveLetter","FileSystemLabel","FileSystem","Size","SizeRemaining","HealthStatus"),("Unidade","Nome","Formato","Capacidade","Livre","Saúde")),
@@ -44,7 +54,8 @@ CONSULTAS = {
 FALLBACK = {"Dispositivos":"devmgmt.msc", "Serviços":"services.msc", "Agendador":"taskschd.msc",
     "Recursos opcionais":"OptionalFeatures.exe","Eventos":"eventvwr.msc","Inicialização":"ms-settings:startupapps",
     "Adaptadores de rede":"ncpa.cpl","Gerenciar discos":"diskmgmt.msc","Segurança":"windowsdefender:",
-    "Som":"mmsys.cpl","Windows Update":"ms-settings:windowsupdate"}
+    "Som":"mmsys.cpl","Windows Update":"ms-settings:windowsupdate",
+    "Informações do sistema":"msinfo32.exe","Confiabilidade":"perfmon.exe /rel","Recursos":"resmon.exe"}
 
 def consultar(nome):
     """Consulta somente leitura. Falhas não viram dados vazios ou sucesso simulado."""
@@ -106,7 +117,7 @@ def formatar(chave, valor):
         return {"Running":"Em execução","Stopped":"Parado","Enabled":"Ativado","Disabled":"Desativado",
                 "Ready":"Pronto","Healthy":"Íntegro","OK":"OK","Auto":"Automático","Manual":"Manual",
                 "Up":"Conectado","Down":"Desconectado"}.get(str(valor),str(valor))
-    if chave in ("Size", "SizeRemaining", "ReceivedBytes", "SentBytes") and isinstance(valor, (int,float)):
+    if chave in ("Size", "SizeRemaining", "ReceivedBytes", "SentBytes", "TotalPhysicalMemory", "WorkingSet64") and isinstance(valor, (int,float)):
         n=float(valor)
         for u in ("B","KiB","MiB","GiB","TiB"):
             if n<1024 or u=="TiB": return f"{n:.2f} {u}"
@@ -142,3 +153,22 @@ def rastrear(host):
     if not linhas: raise RuntimeError("Nenhum salto identificado. "+raw[:300])
     return linhas
 
+
+
+def atualizacoes_disponiveis():
+    """Consulta WUA usando a origem configurada; não altera políticas nem instala."""
+    import json
+    raw=ps("""
+    $session=New-Object -ComObject Microsoft.Update.Session
+    $searcher=$session.CreateUpdateSearcher()
+    $searcher.CanAutomaticallyUpgradeService=$false
+    $r=$searcher.Search("IsInstalled=0 and IsHidden=0 and Type='Software'")
+    if($r.ResultCode -ne 2){throw 'A consulta de atualizações não foi concluída.'}
+    $rows=@(foreach($u in $r.Updates){
+        [ordered]@{Title=$u.Title;KB=($u.KBArticleIDs -join ', ');Downloaded=$u.IsDownloaded;Size=$u.MaxDownloadSize;Reboot=$u.RebootRequired}
+    })
+    ConvertTo-Json -InputObject $rows -Compress
+    """,180)
+    dados=json.loads(raw)
+    if not isinstance(dados,list) or any(not isinstance(d,dict) for d in dados):raise RuntimeError("Resposta WUA inválida.")
+    return dados

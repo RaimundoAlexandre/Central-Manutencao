@@ -135,7 +135,7 @@ class Tela(QDialog):
 
 
 def verificar_atualizacoes(parent):
-    if parent.busy:
+    if parent.busy or getattr(parent,"fila_espera",[]):
         QMessageBox.information(parent, "WinOptimus", tr("Aguarde a operação atual terminar."))
         return
     tela = Tela(parent)

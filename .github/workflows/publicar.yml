@@ -172,11 +172,26 @@ jobs:
           [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
           gh run view "$SOURCE_RUN" --json headSha,headBranch,workflowName,jobs > source.json
           python - <<'PYVERIFY'
-          import json,os
+          import json,os,re,subprocess
           d=json.load(open("source.json"))
-          assert d["headBranch"]=="main" and d["workflowName"]=="Publicar WinOptimus"
-          assert any(j["name"]=="gerar" and j["conclusion"]=="success" for j in d["jobs"])
-          with open(os.environ["GITHUB_ENV"],"a") as f: f.write("RECOVER_SHA="+d["headSha"]+"\n")
+          sha=d["headSha"]
+          assert re.fullmatch(r"[0-9a-f]{40}",sha)
+          if d["headBranch"]=="main":
+              assert d["workflowName"]=="Publicar WinOptimus"
+              assert any(j["name"]=="gerar" and j["conclusion"]=="success" for j in d["jobs"])
+              target=sha
+          else:
+              assert d["headBranch"]=="feature/melhorias-winoptimus"
+              assert d["workflowName"]=="WinOptimus Windows (validacao, sem publicar)"
+              assert any(j["name"]=="verificar" and j["conclusion"]=="success" for j in d["jobs"])
+              # Reusar exatamente o candidato validado, somente com o mesmo
+              # conteúdo na main. Não recompilar nem publicar revisão diferente.
+              repo=os.environ["GITHUB_REPOSITORY"]
+              def tree(commit):
+                  return subprocess.check_output(["gh","api",f"repos/{repo}/git/commits/{commit}","--jq",".tree.sha"],text=True).strip()
+              target=os.environ["GITHUB_SHA"]
+              assert tree(sha)==tree(target), "A main não corresponde ao candidato validado"
+          with open(os.environ["GITHUB_ENV"],"a") as f: f.write("RECOVER_SHA="+target+"\n")
           PYVERIFY
           gh run download "$SOURCE_RUN" --name WinOptimus-release --dir release
       - name: Publicar release estável

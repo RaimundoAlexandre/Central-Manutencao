@@ -197,6 +197,24 @@ Copiar tudo|Copy all|Copiar todo|Tout copier|Alles kopieren
 """.splitlines():
     p,*v=linha.split("|"); T[p]=dict(zip(("en","es","fr","de"),v))
 
+# Rótulos dos novos grupos e controles de navegação, sem alterar os idiomas existentes.
+for linha in """Energia|Power|Energía|Énergie|Energie
+Jogos e gráficos|Gaming and graphics|Juegos y gráficos|Jeux et graphismes|Spiele und Grafik
+Reparar interface|Repair interface|Reparar interfaz|Réparer l’interface|Oberfläche reparieren
+Aparência|Appearance|Apariencia|Apparence|Darstellung
+Escuro|Dark|Oscuro|Sombre|Dunkel
+Claro|Light|Claro|Clair|Hell
+Aplicar tema|Apply theme|Aplicar tema|Appliquer le thème|Design anwenden
+Central de operações|Operations center|Centro de operaciones|Centre des opérations|Aufgabenzentrale
+Analisar seleção|Analyze selection|Analizar selección|Analyser la sélection|Auswahl analysieren
+Revisar alterações|Review changes|Revisar cambios|Vérifier les modifications|Änderungen prüfen
+Atualizar todos|Update all|Actualizar todo|Tout mettre à jour|Alle aktualisieren
+Adicionar à fila|Add to queue|Añadir a la cola|Ajouter à la file|Zur Warteschlange hinzufügen
+Remover da fila|Remove from queue|Quitar de la cola|Retirer de la file|Aus Warteschlange entfernen
+Ver progresso|View progress|Ver progreso|Voir la progression|Fortschritt anzeigen
+""".splitlines():
+    p,*v=linha.split("|");T[p]=dict(zip(("en","es","fr","de"),v))
+
 def tr(s):
     if IDIOMA=="pt":
         return {"Políticas de grupo":"Políticas do Windows", "Verificar DISM":"Verificar imagem do Windows","Reparar DISM":"Reparar imagem do Windows","Verificar SFC":"Verificar arquivos do sistema","Reparar SFC":"Reparar arquivos do sistema","Gráficos e HAGS":"Configurações gráficas"}.get(s,s)

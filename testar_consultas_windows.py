@@ -55,4 +55,43 @@ class Consultas(unittest.TestCase):
             with self.assertRaises(ValueError):
                 c.segmentos_disco({"Size":100,"Partitions":partes})
 
+    def test_alteracoes_disponiveis_apenas_vhd(self):
+        """Nenhum comando de partição pode ser emitido para disco físico/protegido."""
+        import disco_operacoes as disco
+        alvo={"DiskNumber":9,"PartitionNumber":1,"Size":1073741824,"Offset":1048576,
+            "DriveLetter":"V","Guid":"{a1234567-1234-1234-1234-123456789abc}",
+            "UniqueId":"p'", "DiskUniqueId":"d'", "BusType":"File Backed Virtual","IsBoot":False,"IsSystem":False}
+        with patch.object(disco,"ps",return_value="OK") as ps:
+            for alterado in ({**alvo,"BusType":"SATA"},{**alvo,"IsBoot":True},{**alvo,"Guid":"x;whoami"},{**alvo,"DiskUniqueId":""}):
+                with self.assertRaises(ValueError):disco.executar(alterado,"excluir")
+            ps.assert_not_called()
+            disco.executar(alvo,"redimensionar",536870912)
+            script=ps.call_args.args[0]
+            self.assertIn("Get-PartitionSupportedSize",script)
+            self.assertIn("Resize-Partition -InputObject $p",script)
+            self.assertIn("UniqueId -cne 'd''",script)
+            disco.executar(alvo,"formatar")
+            self.assertIn("Format-Volume -Partition $p",ps.call_args.args[0])
+            disco.executar(alvo,"excluir")
+            self.assertIn("Remove-Partition -InputObject $p",ps.call_args.args[0])
+
+    def test_directx_origem(self):
+        """Bloqueia domínios parecidos, portas alternativas e credenciais na URL."""
+        import directx
+        self.assertTrue(directx.oficial(directx.URL))
+        for url in ("http://download.microsoft.com/a","https://download.microsoft.com.evil/a",
+                    "https://download.microsoft.com:8080/a","https://x@download.microsoft.com/a"):
+            self.assertFalse(directx.oficial(url))
+
+    def test_energia_altera_apenas_selecao(self):
+        import energia
+        guid="12345678-1234-1234-1234-123456789abc"
+        with patch.object(energia,"run",side_effect=[guid+" (Teste) *","","outro"]) as run:
+            self.assertEqual(energia.aplicar(guid,{2:600},False)[0],"Executado")
+            args=run.call_args_list[1].args[0]
+            self.assertEqual(args[1:],["/setacvalueindex",guid,"SUB_SLEEP","STANDBYIDLE","600"])
+        with patch.object(energia,"run") as run:
+            with self.assertRaises(ValueError):energia.aplicar("x;whoami",{0:600},True)
+            run.assert_not_called()
+
 if __name__=="__main__":unittest.main()

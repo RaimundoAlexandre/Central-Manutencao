@@ -1,8 +1,9 @@
 """Gerenciamento de aplicativos com inventário e ações WinGet por identificador exato."""
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QTableWidget,QTableWidgetItem,
-    QAbstractItemView,QHeaderView,QTabWidget,QLineEdit,QWidget)
-from componentes import button,label
+    QAbstractItemView,QHeaderView,QTabWidget,QLineEdit,QWidget,QFileIconProvider)
+from componentes import button,label,box
+from selecao import icones_locais,icone_pacote
 from desempenho import Tarefa
 from manutencao import programas
 from sistema import package_rows,package_batch,executar_fila,launch
@@ -13,10 +14,14 @@ class TelaProgramas(QDialog):
     """Inventário independente do WinGet; falha do catálogo não apaga dados do Registro."""
     def __init__(self,parent):
         super().__init__(parent);self.setWindowTitle("Gerenciar aplicativos");self.resize(940,540)
-        self.job=None;self.depois=None
+        self.job=None;self.depois=None;self.locais=None;self.provider=QFileIconProvider();self.primeira=True
         l=QVBoxLayout(self);l.addWidget(label("Gerenciar aplicativos","heading"))
         self.search=QLineEdit();self.search.setPlaceholderText("Pesquisar aplicativos…");l.addWidget(self.search)
-        self.tabs=QTabWidget();l.addWidget(self.tabs,1)
+        area=QHBoxLayout();l.addLayout(area,1)
+        self.tabs=QTabWidget();area.addWidget(self.tabs,3)
+        card=box(area,weight=1);card.addWidget(label("Detalhes do aplicativo","section"))
+        self.detalhes=label("Selecione um aplicativo para consultar seus dados.","sub")
+        self.detalhes.setWordWrap(True);card.addWidget(self.detalhes);card.addStretch()
         self.tables={}
         for mode,title,cols in (
             ("inventario","Informações",("Aplicativo","Versão","Fabricante","Tamanho","Instalado em","Local")),
@@ -27,13 +32,16 @@ class TelaProgramas(QDialog):
             t.setSelectionMode(QAbstractItemView.ExtendedSelection);t.setAlternatingRowColors(True);t.verticalHeader().hide()
             t.horizontalHeader().setStretchLastSection(True);v.addWidget(t);self.tables[mode]=t
             self.tabs.addTab(p,title)
+            t.itemSelectionChanged.connect(self.detalhar)
         self.search.textChanged.connect(self.filtrar)
+        self.tabs.currentChanged.connect(self.detalhar)
         self.status=label("Consulte o inventário ou o WinGet para começar.","sub");l.addWidget(self.status)
         row=QHBoxLayout();l.addLayout(row)
         self.controls=[button("Consultar inventário",lambda:self.load("inventario")),
             button("Verificar atualizações",lambda:self.load("upgrade")),
             button("Listar desinstaláveis",lambda:self.load("list")),
             button("Atualizar selecionados",lambda:self.acao("upgrade"),style="blue"),
+            button("Atualizar todos",lambda:self.acao("upgrade",todos=True)),
             button("Desinstalar selecionados",lambda:self.acao("list"),style="danger"),
             button("Desinstalador clássico",self.classico)]
         for b in self.controls[:3]:row.addWidget(b)
@@ -41,6 +49,17 @@ class TelaProgramas(QDialog):
         rodape=QHBoxLayout();
         for b in self.controls[3:]:rodape.addWidget(b)
         self.residuo_button=button("Revisar resíduos",lambda:self.executar(analisar_detalhado,"residuos"));rodape.addWidget(self.residuo_button);self.controls.append(self.residuo_button);rodape.addStretch();self.close_button=button("Fechar",self.reject);rodape.addWidget(self.close_button);l.addLayout(rodape)
+    def showEvent(self,event):
+        super().showEvent(event)
+        if self.primeira:
+            self.primeira=False;self.load("inventario")
+    def detalhar(self,*_):
+        """Mostra detalhes da linha selecionada; nunca executa comandos."""
+        mode=list(self.tables)[self.tabs.currentIndex()]
+        t=self.tables[mode];i=t.currentRow()
+        if i<0 or t.isRowHidden(i) or not t.selectedItems():self.detalhes.setText("Selecione um aplicativo.");return
+        self.detalhes.setText("\n\n".join(f"{t.horizontalHeaderItem(j).text()}: {t.item(i,j).text()}" for j in range(t.columnCount()) if t.item(i,j)))
+
     def load(self,mode):
         self.tabs.setCurrentIndex(list(self.tables).index(mode))
         self.executar(programas if mode=="inventario" else lambda:package_rows(mode),mode)
@@ -73,26 +92,31 @@ class TelaProgramas(QDialog):
             r=[[x.get("DisplayName"),x.get("DisplayVersion"),x.get("Publisher"),
                 f"{x['EstimatedSize']/1024:.1f} MiB" if isinstance(x.get("EstimatedSize"),(int,float)) else None,
                 x.get("InstallDate"),x.get("InstallLocation")] for x in r]
+        t.clearSelection()
         t.setRowCount(len(r))
+        if self.locais is None:self.locais=icones_locais()
         for i,values in enumerate(r):
             for j in range(t.columnCount()):
                 value=str(values[j]) if j<len(values) and values[j] not in (None,"") else "Não informado"
-                item=QTableWidgetItem(value);item.setToolTip(value);t.setItem(i,j,item)
+                item=QTableWidgetItem(value);item.setToolTip(value)
+                if j==0:item.setIcon(icone_pacote(value,str(values[1]) if len(values)>1 else value,self.locais,self.provider))
+                t.setItem(i,j,item)
         t.resizeColumnsToContents()
         for j in range(t.columnCount()):t.setColumnWidth(j,min(310,max(85,t.columnWidth(j))))
-        self.status.setText(f"{len(r)} registro(s).");self.filtrar()
+        self.status.setText(f"{len(r)} registro(s).");self.filtrar();self.detalhar()
     def filtrar(self,*_):
         q=self.search.text().casefold()
         for t in self.tables.values():
             for i in range(t.rowCount()):
                 t.setRowHidden(i,not any(q in t.item(i,j).text().casefold() for j in range(t.columnCount())))
-    def acao(self,mode):
+    def acao(self,mode,todos=False):
         t=self.tables[mode]
         if self.job or self.tabs.currentIndex()!=list(self.tables).index(mode):return
-        ids=[t.item(i.row(),1).text() for i in t.selectionModel().selectedRows() if not t.isRowHidden(i.row())]
+        ids=([t.item(i,1).text() for i in range(t.rowCount())] if todos
+             else [t.item(i.row(),1).text() for i in t.selectionModel().selectedRows() if not t.isRowHidden(i.row())])
         if not ids:return
         verbo="Atualizar" if mode=="upgrade" else "Desinstalar"
-        if not confirmar(self,verbo+" os pacotes selecionados?\n\n"+"\n".join(ids),verbo):return
+        if not confirmar(self,verbo+(" todos os pacotes listados?" if todos else " os pacotes selecionados?")+"\n\n"+"\n".join(ids),verbo):return
         def executar():
             # Reconsulta antes da alteração: evita usar pacote que deixou de estar elegível.
             atuais={r[1] for r in package_rows(mode)}

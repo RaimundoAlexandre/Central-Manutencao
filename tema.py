@@ -46,3 +46,45 @@ QToolTip{background:#28374c;color:white}
 """
 
 CORES = {"sucesso": "#82d9bb", "aviso": "#f3c479", "erro": "#fa8484", "info": "#91bdf9"}
+
+# A aparência escura continua padrão; o tema claro usa a mesma geometria.
+CLARO = {
+    "#e5e7eb":"#253548","#121417":"#f4f6fa","#1b1e24":"#e5ebf3","#191c22":"#ffffff",
+    "#2c3037":"#d6dfeb","#f1f5fb":"#152a43","#b8cbe3":"#365474","#82d9bb":"#157451",
+    "#f3c479":"#946016","#fa8484":"#a52836","#91bdf9":"#2761a0","#86bbff":"#245ca5",
+    "#a7b7ca":"#586b82","#232c38":"#eaf0f8","#354150":"#cbd6e4","#8290a3":"#6e7d90",
+    "#1b222c":"#e9edf2","#2a3441":"#d4deeb","#1c2026":"#ffffff","#303640":"#d1dce9",
+    "#253447":"#e4edf9","#527aa3":"#638bbe","#91c5ff":"#3269aa","#263344":"#dce8f7",
+    "#e5eaf0":"#20354f","#929eae":"#586c84","#294672":"#d5e5ff","#598bd1":"#437abf",
+    "#253b59":"#d1e3fb","#91c2ff":"#244f85","#292f39":"#d8e2ed","#1d2632":"#e1e9f3",
+    "#191f27":"#ffffff","#202731":"#eef3fa","#275088":"#c9ddf9","#263342":"#dce7f5",
+    "#171c22":"#e8edf4","#425470":"#9aaec7","#28374c":"#2d435f",
+}
+
+def ler_tema():
+    """Mantém preferência independente dos arquivos do atualizador."""
+    from sistema import DATA
+    try:valor=(DATA/"tema.txt").read_text(encoding="utf8").strip()
+    except OSError:valor="escuro"
+    return valor if valor in ("escuro","claro") else "escuro"
+
+def aplicar_tema(app,valor):
+    """Aplica a paleta mantendo as mesmas dimensões e a semântica de estado."""
+    import re
+    if valor not in ("escuro","claro"):raise ValueError("Tema inválido.")
+    css=re.sub(r"#[0-9a-fA-F]{6}\b",lambda m:CLARO.get(m.group().lower(),m.group()),STYLE) if valor=="claro" else STYLE
+    if valor=="claro":
+        css+="QPushButton#blue,QPushButton#danger{color:white} QToolTip{color:white}"
+    CORES.update({"sucesso": "#157451", "aviso":"#946016","erro":"#a52836","info":"#2761a0"} if valor=="claro" else
+                 {"sucesso":"#82d9bb","aviso":"#f3c479","erro":"#fa8484","info":"#91bdf9"})
+    app.setStyleSheet(css)
+
+def salvar_tema(valor):
+    """Salva atomicamente somente um valor permitido."""
+    from PySide6.QtCore import QSaveFile,QIODevice
+    from sistema import DATA
+    if valor not in ("escuro","claro"):raise ValueError("Tema inválido.")
+    DATA.mkdir(parents=True,exist_ok=True)
+    f=QSaveFile(str(DATA/"tema.txt"));raw=valor.encode("ascii")
+    if not f.open(QIODevice.WriteOnly) or f.write(raw)!=len(raw) or not f.commit():
+        raise OSError("Não foi possível salvar o tema.")

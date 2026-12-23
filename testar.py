@@ -42,7 +42,8 @@ for width, height in ((1280, 720), (1024, 650), (850, 600)):
             if item.property("acao") in ACTIONS:
                 item.click()
                 assert seen[-1] == item.property("acao")
-assert set(seen) == set(ACTIONS) - {"Buscar pacote", "Ponto de restauração"}
+from sistema import GROUPS
+assert set(seen) == {n for g in GROUPS.values() for n in g} - {"Ponto de restauração"}
 print(len(ACTIONS), "ações verificadas sem executar comandos.")
 w.resize(1280, 720)
 w.go(0)
@@ -113,9 +114,14 @@ with patch.object(w, "confirm", return_value=False), patch("operacoes.launch") a
 # Manutenção não pode ser sobrescrita por novo despacho.
 w.busy = True
 w.pending = ("Teste", "")
-with patch.object(w, "confirm") as confirm:
+with patch.object(w, "confirm",return_value=False) as confirm:
     w.start("Reparar Windows")
-    confirm.assert_not_called()
+    confirm.assert_called_once()
+    assert not w.fila_espera
+with patch.object(w,"confirm",return_value=True):
+    w.start("Reparar Windows")
+    assert w.fila_espera==["Reparar Windows"]
+w.fila_espera.clear()
 try:
     w.dispatch("Outra operação", "", lambda:None)
 except RuntimeError:

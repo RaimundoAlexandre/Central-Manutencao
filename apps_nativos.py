@@ -7,7 +7,7 @@ from desempenho import Tarefa
 from idioma import tr
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QPushButton,
-    QListWidget, QListWidgetItem, QLineEdit, QComboBox)
+    QListWidget, QListWidgetItem, QLineEdit, QComboBox,QFileIconProvider)
 
 # Lista deliberadamente restrita: não inclui Store, App Installer, dependências,
 # segurança, shell, componentes de login ou pacotes de infraestrutura.
@@ -115,7 +115,13 @@ class TelaAppsNativos(QDialog):
         layout.addWidget(texto("Selecione aplicativos opcionais da sua conta. A remoção pode excluir dados locais do aplicativo. Componentes essenciais não são exibidos.","sub"))
         self.search=QLineEdit();self.search.setPlaceholderText(tr("Buscar aplicativo"));layout.addWidget(self.search)
         self.filtro=QComboBox();self.filtro.addItems(["Todos","Bloatware (opcional)","Utilitários"]);layout.addWidget(self.filtro)
-        self.lista=QListWidget();layout.addWidget(self.lista,1)
+        from componentes import box
+        area=QHBoxLayout();layout.addLayout(area,1)
+        self.lista=QListWidget();area.addWidget(self.lista,3)
+        card=box(area,weight=2);card.addWidget(texto("Aplicativo selecionado","section"))
+        self.detalhe=texto("Selecione um aplicativo para ver seus detalhes.","sub");card.addWidget(self.detalhe);card.addStretch()
+        self.lista.currentItemChanged.connect(self.detalhar)
+        self.provider=QFileIconProvider()
         self.filtro.currentIndexChanged.connect(lambda:self.filtrar(self.search.text()))
         self.lista.setSpacing(4)
         self.lista.setAlternatingRowColors(True)
@@ -132,6 +138,10 @@ class TelaAppsNativos(QDialog):
     def showEvent(self,event):
         super().showEvent(event)
         if self.first:self.first=False;self.executar(listar)
+
+    def detalhar(self,item,*_):
+        """Distingue a recomendação de remoção da identidade real do pacote."""
+        self.detalhe.setText((item.text()+"\n\n"+item.toolTip()+"\n\n"+("Opcional: revise se utiliza este aplicativo." if item.data(Qt.UserRole+1) else "Utilitário: mantenha se utilizar.")) if item else "Selecione um aplicativo.")
 
     def selecionados(self):
         return [self.lista.item(i).data(Qt.UserRole) for i in range(self.lista.count()) if self.lista.item(i).checkState()==Qt.Checked]
@@ -175,6 +185,8 @@ class TelaAppsNativos(QDialog):
             bloat=ident.casefold() in BLOAT
             descricao=DESCRICOES.get(ident.casefold(),"Aplicativo opcional")
             item=QListWidgetItem(name+"  •  "+descricao+("  •  Remoção opcional" if bloat else ""))
+            from selecao import icone_pacote
+            item.setIcon(icone_pacote(name,ident,{},self.provider))
             item.setData(Qt.UserRole,package);item.setData(Qt.UserRole+1,bloat);item.setToolTip(ident)
             item.setFlags(item.flags()|Qt.ItemIsUserCheckable);item.setCheckState(Qt.Unchecked);self.lista.addItem(item)
         self.filtrar(self.search.text())

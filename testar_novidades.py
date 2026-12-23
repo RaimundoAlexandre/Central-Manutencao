@@ -242,3 +242,13 @@ with tempfile.TemporaryDirectory() as tmp:
         assert residuos.remover([("Exemplo",candidate)],{str(candidate):current})[0]=="Concluído"
         trash.assert_called_once_with(str(candidate))
 print("Auditoria: inventário e identidade de resíduos verificados.")
+
+# Limpeza em lote: uma prévia, nenhuma remoção ao abrir e só etapas explícitas.
+with patch("limpeza.analisar",return_value=([],0)),patch("limpeza.analisar_store",return_value=([],0)),patch("limpeza.estimar_lixeira",return_value=(2,1024)),patch("sistema.analisar_componentes",return_value=("no","")):
+    arquivos,falhas,extras=limpeza.analisar_completa(["Temporários"],["store","lixeira","componentes"])
+    assert not arquivos and not falhas
+    assert extras[0][0]=="lixeira" and extras[0][2] and extras[1][0]=="componentes" and not extras[1][2]
+with patch("sistema.limpar_componentes",return_value=("Executado","ok")) as componentes,patch("sistema.launch",return_value=("Executado","ok")) as executar:
+    assert limpeza.executar_completa([],["componentes"])[0]=="Concluído"
+    componentes.assert_called_once();executar.assert_not_called()
+print("Limpeza unificada: somente as categorias selecionadas são executadas.")

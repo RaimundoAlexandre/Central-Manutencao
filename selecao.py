@@ -353,6 +353,9 @@ def ler_favoritos(path, validos):
             aliases.update({x:"Gerenciar aplicativos" for x in (
                 "Desinstalar programas","Programas instalados","Atualizar com WinGet",
                 "Detalhes dos aplicativos","Desinstalar com WinGet","Revisar resíduos de aplicativos")})
+            aliases.update({x:"Energia" for x in ("Planos de energia","Tela e suspensão","Diagnóstico energético","Hibernação")})
+            aliases.update({x:"Jogos e gráficos" for x in ("Modo de Jogo","Xbox Game Bar","Gráficos e HAGS")})
+            aliases.update({x:"Reparar interface" for x in ("Reparar barra de tarefas","Atualizar ícones")})
             return {aliases.get(x,x) for x in dados if isinstance(x,str) and aliases.get(x,x) in validos}
     except (OSError, ValueError):
         pass

@@ -45,7 +45,7 @@ def dashboard(self, l):
             "Verificar integridade",
             "Otimizar discos",
             "Buscar arquivos",
-            "Modo de Jogo",
+            "Jogos e gráficos",
             "Inicialização",
         ],
         3,

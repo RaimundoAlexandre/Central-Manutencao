@@ -15,6 +15,7 @@ import operacoes
 # A janela agrega os módulos; os métodos mantêm o mesmo contrato de chamada.
 class Window(QWidget):
     andamento = Signal(int, int, str)
+    percentual = Signal(int, int)
 
     montar_interface = navegacao.montar_interface
     go = navegacao.go
@@ -39,11 +40,15 @@ class Window(QWidget):
     details = detalhes.details
     catalogo = operacoes.catalogo
     mostrar_etapa = operacoes.mostrar_etapa
+    mostrar_percentual = operacoes.mostrar_percentual
     revisar_fila = operacoes.revisar_fila
     selecionar_operacoes = operacoes.selecionar_operacoes
     start = operacoes.start
     dispatch = operacoes.dispatch
     handle = operacoes.handle
+    atualizar_fila = operacoes.atualizar_fila
+    avancar_fila = operacoes.avancar_fila
+    ver_fila = operacoes.ver_fila
 
     # Inicializa estado e conexões antes de montar os widgets; live=False evita consultas reais em testes.
     def __init__(self, live=True):
@@ -56,7 +61,9 @@ class Window(QWidget):
         self.progress = None
         self.jobs = set()
         self.andamento.connect(self.mostrar_etapa, Qt.QueuedConnection)
+        self.percentual.connect(self.mostrar_percentual, Qt.QueuedConnection)
         self.busy = False
+        self.fila_espera = []
         self.hw = {}
         self.sensor = {}
         self.logfile = DATA / "historico.jsonl"
@@ -96,6 +103,10 @@ class Window(QWidget):
             if hasattr(self, "timer") and not self.busy:
                 self.timer.stop()
                 QTimer.singleShot(500, self.close)
+        elif self.fila_espera:
+            if not self.confirm("Descartar as operações que aguardam na fila e fechar?","Fechar"):
+                e.ignore();return
+            self.fila_espera.clear()
 
 
     # Reorganiza a grade quando o tamanho da janela muda.

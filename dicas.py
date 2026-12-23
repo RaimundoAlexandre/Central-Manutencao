@@ -170,5 +170,11 @@ DICAS.pop("Revisar resíduos de aplicativos",None)
 DESCRICOES["Instalar aplicativos"]="Instalar programas via WinGet"
 
 DICAS.pop("Instalador DirectX",None)
-DICAS["Atualizar DirectX"]="Instala bibliotecas legadas pelo instalador oficial. A versão moderna do DirectX é mantida pelo Windows Update."
+DICAS["Atualizar DirectX"]="Baixa e valida o instalador oficial das bibliotecas legadas. A versão moderna do DirectX é mantida pelo Windows Update."
 DESCRICOES["Atualizar DirectX"]="Componentes legados oficiais"
+
+DICAS.update({"Energia":"Gerencie planos, tempos da tela e suspensão, hibernação e diagnóstico energético.",
+              "Jogos e gráficos":"Acesse ajustes de jogos, barra de jogos e preferência gráfica.",
+              "Reparar interface":"Reinicie o Explorer ou atualize os ícones após revisão."})
+DESCRICOES.update({"Energia":"Planos, tela e suspensão","Jogos e gráficos":"Modo de jogo e GPU",
+                   "Reparar interface":"Explorer e ícones"})

@@ -4,7 +4,7 @@ import sys
 from PySide6.QtCore import QLocale, QLibraryInfo, QTranslator
 from PySide6.QtWidgets import QApplication, QMessageBox
 from janela import Window
-from tema import STYLE
+from tema import STYLE, ler_tema, aplicar_tema
 from sistema import ACTIONS, admin
 from versao import APP_MUTEX
 
@@ -24,7 +24,7 @@ if __name__ == "__main__":
         QMessageBox.information(None, "WinOptimus", "O WinOptimus já está aberto ou não pôde iniciar.")
         sys.exit(1)
     app.setStyle("Fusion")
-    app.setStyleSheet(STYLE)
+    aplicar_tema(app,ler_tema())
     qt_translator = QTranslator()
     if qt_translator.load(QLocale.system(), "qtbase", "_", QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
         app.installTranslator(qt_translator)

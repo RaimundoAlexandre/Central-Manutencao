@@ -19,9 +19,9 @@ SECOES = {
         ("Segurança e eventos", ("Segurança", "Verificação rápida", "Remover malware", "Confiabilidade", "Eventos"))],
     2: [("Arquivos e armazenamento", ("Limpeza completa", "Analisar armazenamento")),
         ("Registro", ("Corrigir referências do registro",))],
-    3: [("Desempenho e reparo", ("Otimizar discos", "Inicialização", "Manutenção personalizada", "Avaliar desempenho do computador", "Reparar barra de tarefas", "Atualizar ícones")),
-        ("Energia", ("Planos de energia", "Tela e suspensão", "Diagnóstico energético", "Hibernação")),
-        ("Jogos e gráficos", ("Modo de Jogo", "Xbox Game Bar", "Gráficos e HAGS"))],
+    3: [("Desempenho e reparo", ("Otimizar discos", "Inicialização", "Manutenção personalizada", "Avaliar desempenho do computador", "Reparar interface")),
+        ("Energia", ("Energia",)),
+        ("Jogos e gráficos", ("Jogos e gráficos",))],
     4: [("Informações e conexões", ("Informações de rede", "Adaptadores de rede", "Estatísticas", "Conexões ativas", "Consultar senhas Wi-Fi")),
         ("Diagnóstico e ajustes", ("Diagnosticar rede", "Ping", "Rotas de rede", "Limpar cache DNS", "Propriedades avançadas"))],
     5: [("Instalação e atualizações", ("Instalar aplicativos", "Gerenciar aplicativos")),
@@ -67,7 +67,7 @@ def montar_interface(self, live):
     self.title = label("", "heading")
     self.title.setWordWrap(True)
     bar.addWidget(self.title, 1)
-    bar.addWidget(self.action("Limpeza completa"))
+    bar.addWidget(self.action("Buscar arquivos","search"))
     bar.addWidget(self.action("Ponto de restauração"))
     self.stack = QStackedWidget()
     self.stack.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
@@ -148,11 +148,21 @@ def montar_interface(self, live):
                         QMessageBox.information(self,"WinOptimus","Reinicie o aplicativo / Restart the application.")
                     except OSError as e: QMessageBox.warning(self,"WinOptimus",str(e))
                 salvar=button("Salvar idioma", mudar_idioma);salvar.setMaximumWidth(180);card.addWidget(salvar)
+                from tema import ler_tema, aplicar_tema, salvar_tema
+                from PySide6.QtWidgets import QApplication
+                card=box(l);card.addWidget(label("Aparência","heading"))
+                tema=QComboBox();tema.addItem("Escuro","escuro");tema.addItem("Claro","claro")
+                tema.setCurrentIndex(tema.findData(ler_tema()));tema.setMaximumWidth(260);card.addWidget(tema)
+                def mudar_tema(c=tema):
+                    try:
+                        salvar_tema(c.currentData());aplicar_tema(QApplication.instance(),c.currentData())
+                    except OSError as e:QMessageBox.warning(self,"WinOptimus",str(e))
+                card.addWidget(button("Aplicar tema",mudar_tema,style="blue"))
         l.addStretch()
     self.status = label("Pronto", "sub")
     self.status.setWordWrap(True)
     self.status.hide()
-    self.atividade = button("Ver operação em andamento", lambda: self.progress.show() if self.progress else None)
+    self.atividade = button("Ver operação em andamento", self.ver_fila)
     self.atividade.hide()
     area.addWidget(self.status)
     area.addWidget(self.atividade)

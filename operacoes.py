@@ -50,7 +50,7 @@ def catalogo(self, name, rows):
 
 # Atualiza o indicador de progresso com a etapa real da fila.
 def mostrar_etapa(self, indice, total, nome):
-    if not self.busy or self.pending[1] not in ("fila","sequencia"):
+    if not self.busy or self.pending[1] not in ("fila","sequencia","limpeza_lote","directx"):
         return
     barra = self.progress.findChild(QProgressBar)
     barra.setRange(0, total)
@@ -58,6 +58,8 @@ def mostrar_etapa(self, indice, total, nome):
     barra.setTextVisible(False)
     self.etapa.setText(f"Etapa {indice+1} de {total} • {nome} ({indice} concluída(s))")
     if self.pending[1]=="sequencia":
+        self.indice_etapa=indice
+        self.progresso_etapa.setRange(0,0);self.progresso_etapa.setTextVisible(False)
         for k,(line,title) in enumerate(self.etapas_ui):
             prefix="✓" if k<indice else "●" if k==indice else "○"
             line.setText(prefix+"  "+title)
@@ -65,6 +67,12 @@ def mostrar_etapa(self, indice, total, nome):
     self.status.setText(f"Etapa {indice+1} de {total} • {nome[:40]}")
     if indice + 1 == total and self.pending[1]=="fila":
         self.parar.setEnabled(False)
+
+def mostrar_percentual(self,etapa,valor):
+    """Percentual emitido pelo comando atual, nunca uma estimativa artificial."""
+    if not self.busy or self.pending[1]!="sequencia" or getattr(self,"indice_etapa",-1)!=etapa:return
+    self.progresso_etapa.setRange(0,100);self.progresso_etapa.setValue(valor)
+    self.progresso_etapa.setTextVisible(True)
 
 # Exibe as operações selecionadas e aguarda confirmação antes de executar.
 def revisar_fila(self, name, modo, ids):
@@ -111,10 +119,30 @@ def start(self, name):
     # que já têm sua própria interface também ficam acessíveis durante manutenção.
     independentes = {"qr", "buscar_arquivos", "info", "arquivos_bloqueados"}
     if self.busy and (cmd not in independentes or (cmd == "info" and not self.hw)):
-        self.status.setText("Operação em andamento: " + self.pending[0])
-        self.status.show()
-        if self.progress:
-            self.progress.show()
+        # A fila guarda intenções, não autorizações: cada ação é revista quando chegar sua vez.
+        if self.confirm("Há uma manutenção em andamento. Adicionar "+name+" à fila? A ação ainda exigirá sua confirmação.","Adicionar à fila"):
+            self.fila_espera.append(name);self.atualizar_fila()
+            if not self.busy:QTimer.singleShot(0,self.avancar_fila)
+        return
+    if cmd in ("energia_painel","jogos_painel","interface_painel"):
+        # Abrir o grupo apenas apresenta opções; cada ação conserva a própria confirmação.
+        dlg=QDialog(self);dlg.setWindowTitle(name);dlg.resize(520,300)
+        l=QVBoxLayout(dlg);l.addWidget(label(name,"heading"))
+        opcoes={"energia_painel":("Planos, tela e suspensão","Hibernação","Diagnóstico energético"),
+                "jogos_painel":("Modo de Jogo","Xbox Game Bar","Gráficos e HAGS"),
+                "interface_painel":("Reparar barra de tarefas","Atualizar ícones")}[cmd]
+        if cmd=="jogos_painel":
+            aviso=label("Estes controles avançados permanecem nas configurações oficiais do Windows.","sub");aviso.setWordWrap(True);l.addWidget(aviso)
+        escolhido=[]
+        def escolher(n):
+            escolhido.append(n);dlg.accept()
+        for n in opcoes:l.addWidget(button(n,lambda nome=n:escolher(nome)))
+        l.addStretch();l.addWidget(button("Fechar",dlg.reject));ok=dlg.exec();dlg.deleteLater()
+        if ok and escolhido:
+            if escolhido[0]=="Planos, tela e suspensão":
+                from energia import consultar
+                self.dispatch(name,"energia_config",consultar)
+            else:self.start(escolhido[0])
         return
     if cmd not in independentes | {"politicas", "privacidade_windows", "apps_nativos", "winsat", "fila", "registro", "programas", "limpeza_completa", "main.cpl"}:
         if not self.confirm(DICAS.get(name, name) + "\n\nA operação só começa após sua confirmação.", "Iniciar"):
@@ -211,16 +239,9 @@ def start(self, name):
         return
     if cmd == "limpeza_completa":
         dlg=limpeza.EscolherLimpeza(self)
-        ok=dlg.exec();modo=dlg.modo;grupos=dlg.grupos();dlg.deleteLater()
-        if not ok:return
-        if modo=="arquivos" and grupos:
-            self.dispatch(name,"previa_limpeza",lambda:limpeza.analisar(grupos))
-        elif modo=="store" and self.confirm("Feche a Microsoft Store. Remover somente cache local, preservando configurações?","Iniciar"):
-            self.dispatch(name,"",limpeza.cache_store)
-        elif modo=="componentes":
-            self.dispatch(name,"componentes",analisar_componentes)
-        elif modo=="lixeira" and self.confirm("Excluir permanentemente o conteúdo da Lixeira de todas as unidades?","Excluir permanentemente"):
-            self.dispatch(name,"",lambda:launch("$Clear-RecycleBin -Force"))
+        ok=dlg.exec();grupos=dlg.grupos();extras=dlg.extras();dlg.deleteLater()
+        if ok and (grupos or extras):
+            self.dispatch(name,"previa_limpeza_completa",lambda:limpeza.analisar_completa(grupos,extras))
         return
     if cmd == "limpeza_seletiva":
         self.dispatch(name, "previa_limpeza", limpeza.analisar)
@@ -275,9 +296,13 @@ def start(self, name):
         reparar=cmd=="reparar_windows"
         if reparar and not self.confirm("Reparar a imagem do Windows com DISM e, após sua conclusão, executar o SFC? Pode usar o Windows Update.","Iniciar reparação"):
             return
-        self.dispatch(name,"sequencia",lambda: integridade_windows(reparar,self.andamento.emit))
+        self.dispatch(name,"sequencia",lambda: integridade_windows(reparar,self.andamento.emit,self.percentual.emit))
         self.etapa.setText("Preparando operações…")
         self.etapas_ui=[]
+        self.indice_etapa=-1
+        self.progresso_etapa=QProgressBar();self.progresso_etapa.setRange(0,0)
+        self.progresso_etapa.setFixedHeight(19);self.progresso_etapa.setTextVisible(False)
+        self.progress.layout().insertWidget(self.progress.layout().count()-1,self.progresso_etapa)
         for title in (("Reparar imagem do Windows","Reparar arquivos protegidos") if reparar else ("Verificar imagem do Windows","Verificar arquivos protegidos")):
             line=label("○  "+title,"sub")
             self.etapas_ui.append((line,title))
@@ -345,7 +370,12 @@ def start(self, name):
         ):
             return
         cmd = f"!shutdown.exe /s /t {n*60}"
-    if cmd in ("chip", "directx"):
+    if cmd == "directx":
+        from directx import instalar
+        if self.confirm("Baixar o instalador oficial da Microsoft e validar sua assinatura antes da execução? Bibliotecas legadas não alteram a versão do DirectX do Windows.","Baixar e instalar"):
+            self.dispatch(name,"directx",lambda:instalar(self.andamento.emit))
+        return
+    if cmd == "chip":
         file = ferramentas_ext.obter(self, cmd, confirmar_execucao=True)
         if file is None:
             return
@@ -382,6 +412,7 @@ def dispatch(self, name, mode, fn):
     self.progress.setWindowModality(Qt.NonModal)
     self.progress.setWindowTitle(tr(name))
     self.atividade.show()
+    self.atualizar_fila()
     layout = QVBoxLayout(self.progress)
     self.progress.setMinimumWidth(460)
     layout.setContentsMargins(20,18,20,18)
@@ -416,7 +447,16 @@ def dispatch(self, name, mode, fn):
     self.worker(fn, self.handle)
 
 # Interpreta o resultado na thread da interface; confirma etapas destrutivas antes de despachá-las.
-def handle(self, r):
+def handle(self,r):
+    """Finaliza e só libera a fila após fechar eventuais revisões de resultado."""
+    try:
+        _handle(self,r)
+    finally:
+        self.atualizar_fila()
+        if not self.busy and self.fila_espera:
+            QTimer.singleShot(0,self.avancar_fila)
+
+def _handle(self, r):
     name, mode = self.pending
     self.busy = False
     self.progress.close()
@@ -484,6 +524,22 @@ def handle(self, r):
     if mode == "catalogo":
         self.catalogo(name, [] if isinstance(r, Exception) else r)
         return
+    if mode == "previa_limpeza_completa":
+        if isinstance(r,Exception):
+            self.complete(name,r);return
+        arquivos,falhas,extras=r
+        dlg=limpeza.Previa(self,arquivos,falhas,extras)
+        ok=dlg.exec();itens=dlg.selecionados();grupos=dlg.complementares();dlg.deleteLater()
+        if not ok or not (itens or grupos):return
+        resumo=f"Excluir permanentemente {len(itens)} arquivo(s) revisado(s) ({limpeza.tamanho(sum(a.tamanho for a in itens))})?"
+        if grupos:resumo+="\nAções complementares:\n"+"\n".join(limpeza.COMPLEMENTARES[g] for g in grupos)
+        if self.confirm(resumo,"Iniciar limpeza"):
+            self.dispatch(name,"limpeza_lote",lambda:limpeza.executar_completa(itens,grupos,self.andamento.emit))
+        return
+    if mode=="limpeza_lote" and not isinstance(r,Exception):
+        estado,saida=r;resumo,_,detalhes=saida.partition("\n\n")
+        self.complete(name,(estado,resumo),detalhes=detalhes)
+        return
     if mode == "previa_limpeza":
         if isinstance(r, Exception):
             self.showtext(name, "Não foi possível consultar o perfil local. Nenhum arquivo foi alterado.")
@@ -528,6 +584,12 @@ def handle(self, r):
             return
         registros = [("WinGet", f[0] + "  •  " + f[2] + (" → " + f[3] if mode == "packages:upgrade" and len(f)>3 else ""), f[1], "Identificador: " + f[1] + "\n" + " • ".join(f[2:])) for f in r]
         self.selecionar_operacoes(name, mode.split(":")[1], registros)
+        return
+    if mode=="energia_config":
+        from energia import escolher,aplicar
+        escolhido=escolher(self,r)
+        if escolhido and self.confirm("Aplicar somente as alterações selecionadas ao plano de energia?","Aplicar"):
+            self.dispatch(name,"",lambda:aplicar(*escolhido))
         return
     if mode == "power":
         items = plans(r)
@@ -612,3 +674,43 @@ def handle(self, r):
             self.dispatch(name, "", lambda: change_net(item, value))
         return
     self.complete(name, r)
+
+
+def atualizar_fila(self):
+    """Mostra a fila sem misturar operações em curso com as aguardando autorização."""
+    n=len(self.fila_espera)
+    self.atividade.setVisible(self.busy or bool(n))
+    self.atividade.setText(("Operação em andamento" if self.busy else "Fila de operações")+f" • {n} aguardando")
+
+def avancar_fila(self):
+    """Inicia somente a próxima revisão; se cancelada, passa à seguinte."""
+    if self.busy or not self.fila_espera or not self.isEnabled():return
+    from PySide6.QtWidgets import QApplication
+    if QApplication.activeModalWidget():
+        QTimer.singleShot(500,self.avancar_fila);return
+    nome=self.fila_espera.pop(0);self.atualizar_fila()
+    self.start(nome)
+    if not self.busy and self.fila_espera:QTimer.singleShot(0,self.avancar_fila)
+
+def ver_fila(self):
+    """Permite ver o progresso e descartar pedidos ainda não iniciados."""
+    from PySide6.QtWidgets import QListWidget
+    dlg=QDialog(self);dlg.setWindowTitle("Central de operações");dlg.resize(570,360)
+    l=QVBoxLayout(dlg);l.addWidget(label("Central de operações","heading"))
+    ativo=label(self.pending[0] if self.busy else "Nenhuma manutenção ativa","section");l.addWidget(ativo)
+    lista=QListWidget();l.addWidget(lista,1)
+    def carregar():
+        ativo.setText(self.pending[0] if self.busy else "Nenhuma manutenção ativa")
+        atual=[lista.item(i).text() for i in range(lista.count())]
+        if atual!=self.fila_espera:
+            lista.clear();lista.addItems(self.fila_espera)
+    def cancelar():
+        i=lista.currentRow()
+        if 0<=i<len(self.fila_espera) and lista.item(i).text()==self.fila_espera[i]:
+            self.fila_espera.pop(i);self.atualizar_fila();carregar()
+    def progresso():
+        dlg.accept()
+        if self.progress:self.progress.show();self.progress.raise_()
+    row=QHBoxLayout();l.addLayout(row);row.addWidget(button("Ver progresso",progresso))
+    row.addWidget(button("Remover da fila",cancelar));row.addStretch();row.addWidget(button("Fechar",dlg.reject))
+    timer=QTimer(dlg);timer.timeout.connect(carregar);timer.start(500);carregar();dlg.exec();dlg.deleteLater()

@@ -173,14 +173,68 @@ def tamanho(n):
     return f"{n / 1048576:.2f} MiB" if n >= 1048576 else f"{n:,} bytes".replace(",", ".")
 
 
+STORE_GROUP="Cache da Microsoft Store"
+
+def pasta_store():
+    """Raiz fixa do cache, não inclui dados nem configurações do aplicativo."""
+    return perfil()/"Packages/Microsoft.WindowsStore_8wekyb3d8bbwe/LocalCache"
+
+def diretorio_store_seguro(pasta):
+    """Recusa redirecionamentos em toda a cadeia de diretórios."""
+    for parte in (*reversed(pasta.parents),pasta):
+        info=parte.lstat()
+        if not stat.S_ISDIR(info.st_mode) or getattr(info,"st_file_attributes",0)&0x400:
+            raise OSError("Diretório de cache redirecionado.")
+
+def item_store(caminho,base=None):
+    """Metadados de cache antigo, sem abrir o conteúdo."""
+    base=pasta_store() if base is None else base
+    if not caminho.is_relative_to(base):return None
+    diretorio_store_seguro(caminho.parent)
+    info=caminho.lstat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_nlink!=1 or not info.st_ino
+        or getattr(info,"st_file_attributes",0)&0x1415 or info.st_mtime>time.time()-86400):return None
+    return Arquivo(STORE_GROUP,caminho,info.st_size,info.st_mtime_ns,info.st_ino,info.st_dev)
+
+def analisar_store():
+    """Lista cache antigo e preserva a identidade de cada arquivo para revisão."""
+    base=pasta_store();pendentes=[base];itens=[];falhas=0
+    while pendentes:
+        pasta=pendentes.pop()
+        try:
+            diretorio_store_seguro(pasta)
+            for caminho in pasta.iterdir():
+                try:
+                    info=caminho.lstat()
+                    if getattr(info,"st_file_attributes",0)&0x400 or stat.S_ISLNK(info.st_mode):continue
+                    if stat.S_ISDIR(info.st_mode):pendentes.append(caminho)
+                    else:
+                        item=item_store(caminho,base)
+                        if item:itens.append(item)
+                except OSError:falhas+=1
+        except FileNotFoundError:continue
+        except OSError:falhas+=1
+    return itens,falhas
+
+def estimar_lixeira():
+    """Consulta quantidade e tamanho lógico da Lixeira pela API oficial do shell."""
+    from ctypes import wintypes as w
+    class Info(ctypes.Structure):
+        _fields_=[("cbSize",w.DWORD),("i64Size",ctypes.c_int64),("i64NumItems",ctypes.c_int64)]
+    info=Info();info.cbSize=ctypes.sizeof(info)
+    fn=ctypes.WinDLL("shell32").SHQueryRecycleBinW
+    fn.argtypes=[w.LPCWSTR,ctypes.POINTER(Info)];fn.restype=ctypes.c_long
+    if fn(None,ctypes.byref(info))!=0 or info.i64Size<0 or info.i64NumItems<0:raise OSError("Estimativa indisponível.")
+    return info.i64NumItems,info.i64Size
+
 def limpar(itens):
     raiz = perfil()
     removidos = total = 0
     for item in itens:
         try:
-            if (item.caminho.parent == pasta_segura(raiz, item.grupo)
-                    and candidato(item.grupo, item.caminho, time.time()) == item
-                    and remover_windows(item)):
+            valido=(item_store(item.caminho)==item if item.grupo==STORE_GROUP else
+                    item.caminho.parent == pasta_segura(raiz,item.grupo) and candidato(item.grupo,item.caminho,time.time())==item)
+            if valido and remover_windows(item):
                 removidos += 1
                 total += item.tamanho
         except OSError:
@@ -192,7 +246,7 @@ def limpar(itens):
 
 
 class Previa(QDialog):
-    def __init__(self, parent, arquivos, falhas):
+    def __init__(self, parent, arquivos, falhas, extras=()):
         super().__init__(parent)
         self.setWindowTitle("Limpeza completa • Revisão")
         self.resize(740, 470)
@@ -211,7 +265,7 @@ class Previa(QDialog):
             cab.setSectionResizeMode(i, QHeaderView.ResizeToContents)
         layout.addWidget(self.arvore)
         self.linhas = []
-        for grupo in REGRAS:
+        for grupo in (*REGRAS,STORE_GROUP):
             lista = [a for a in arquivos if a.grupo == grupo]
             if not lista:continue
             pai = QTreeWidgetItem(self.arvore, [f"{grupo} ({len(lista)})", tamanho(sum(a.tamanho for a in lista))])
@@ -223,6 +277,15 @@ class Previa(QDialog):
                 linha.setToolTip(0, str(a.caminho))
                 self.linhas.append((linha, a))
         self.arvore.collapseAll()
+        self.extras = []
+        for chave, descricao, habilitado in extras:
+            item=QTreeWidgetItem(self.arvore,[descricao,"Não estimado",""])
+            if habilitado:
+                item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+                item.setCheckState(0,Qt.Unchecked)
+                self.extras.append((item,chave))
+            else:
+                item.setFlags(item.flags() & ~Qt.ItemIsEnabled)
         self.resumo = QLabel()
         layout.addWidget(self.resumo)
         rodape = QHBoxLayout()
@@ -232,6 +295,11 @@ class Previa(QDialog):
         self.revisar.clicked.connect(self.accept)
         cancelar = QPushButton("Cancelar")
         cancelar.clicked.connect(self.reject)
+        selecionar=QPushButton("Selecionar arquivos revisáveis")
+        def marcar():
+            for linha,a in self.linhas:
+                if not a.grupo.startswith("Prefetch"):linha.setCheckState(0,Qt.Checked)
+        selecionar.clicked.connect(marcar);rodape.addWidget(selecionar)
         rodape.addStretch()
         rodape.addWidget(cancelar)
         rodape.addWidget(self.revisar)
@@ -245,10 +313,14 @@ class Previa(QDialog):
     def selecionados(self):
         return [a for linha, a in self.linhas if linha.checkState(0) == Qt.Checked]
 
+    def complementares(self):
+        """Retorna somente operações complementares explicitamente marcadas."""
+        return [chave for item,chave in self.extras if item.checkState(0)==Qt.Checked]
+
     def atualizar(self):
         itens = self.selecionados()
-        self.revisar.setEnabled(bool(itens))
-        self.resumo.setText(f"{len(itens)} selecionados de {len(self.linhas)} • Espaço selecionado: {tamanho(sum(a.tamanho for a in itens))} • Total encontrado: {tamanho(sum(a.tamanho for _, a in self.linhas))}")
+        self.revisar.setEnabled(bool(itens or self.complementares()))
+        self.resumo.setText(f"{len(itens)} arquivo(s) e {len(self.complementares())} ação(ões) selecionadas • Espaço estimado de arquivos: {tamanho(sum(a.tamanho for a in itens))} • Total encontrado: {tamanho(sum(a.tamanho for _, a in self.linhas))}")
 
 
 def cache_store():
@@ -299,25 +371,87 @@ def cache_store():
                    "A Store não foi aberta nem redefinida; dados e configurações foram preservados.")
 
 
+COMPLEMENTARES = {
+    "store":"Cache da Microsoft Store",
+    "componentes":"Resíduos de atualizações (DISM)",
+    "lixeira":"Lixeira de todas as unidades",
+}
+
+
+def analisar_completa(grupos, extras):
+    """Reúne prévia de arquivos e diagnóstico DISM; não modifica o sistema."""
+    from sistema import analisar_componentes
+    arquivos,falhas=analisar(grupos) if grupos else ([],0)
+    rows=[]
+    for chave in extras:
+        if chave not in COMPLEMENTARES:raise ValueError("Categoria inválida.")
+        if chave=="store":
+            encontrados,erros=analisar_store();arquivos.extend(encontrados);falhas+=erros
+        elif chave=="lixeira":
+            try:
+                n,bytes_=estimar_lixeira()
+                rows.append((chave,f"{COMPLEMENTARES[chave]} • {n} item(ns), {tamanho(bytes_)} (estimativa)",n>0))
+            except OSError:
+                rows.append((chave,COMPLEMENTARES[chave]+" • estimativa indisponível",True))
+        elif chave=="componentes":
+            try:
+                estado,_=analisar_componentes()
+                rows.append((chave,COMPLEMENTARES[chave]+(" • recomendado" if estado=="yes" else " • não recomendado ou inconclusivo"),estado=="yes"))
+            except Exception:
+                rows.append((chave,COMPLEMENTARES[chave]+" • análise indisponível",False))
+        else:
+            rows.append((chave,COMPLEMENTARES[chave]+" • tamanho a determinar pelo Windows",True))
+    return arquivos,falhas,rows
+
+
+def executar_completa(arquivos, extras, progresso=lambda *_:None):
+    """Executa apenas itens revistos, em série; não anuncia sucesso parcial como total."""
+    from sistema import limpar_componentes, launch
+    if any(g not in ("componentes","lixeira") for g in extras):raise ValueError("Categoria inválida.")
+    acoes=[]
+    if arquivos:acoes.append(("Arquivos revisados",lambda:limpar(arquivos)))
+    funcoes={"store":cache_store,"componentes":limpar_componentes,"lixeira":lambda:launch("$Clear-RecycleBin -Force")}
+    for g in dict.fromkeys(extras):acoes.append((COMPLEMENTARES[g],funcoes[g]))
+    resultados=[];resumos=[];falha=False
+    for i,(nome,fn) in enumerate(acoes):
+        progresso(i,len(acoes),nome)
+        try:
+            estado,saida=fn()
+            if estado not in ("Executado","Concluído","Sem exclusões","Sem reparo"):falha=True
+            resumos.append(f"{nome}: {estado}");resultados.append(f"{nome}: {estado}\n{saida}")
+        except Exception as exc:
+            falha=True;resumos.append(f"{nome}: Falha");resultados.append(f"{nome}: Falha\n{exc}")
+    return ("Parcial" if falha else "Concluído"),"\n".join(resumos)+"\n\n"+"\n\n".join(resultados)
+
+
 class EscolherLimpeza(QDialog):
-    """Agrupa categorias de arquivo e operações nativas que exigem revisão própria."""
+    """Uma seleção única para as categorias de limpeza; nada é removido ao abrir."""
     def __init__(self,parent):
         super().__init__(parent)
-        from componentes import label,button
-        self.setWindowTitle("Limpeza completa");self.resize(730,430)
+        from componentes import label,button,box
+        self.setWindowTitle("Limpeza completa");self.resize(810,455)
         l=QVBoxLayout(self);l.addWidget(label("Limpeza completa","heading"))
-        l.addWidget(label("Selecione categorias para análise. Nada será removido nesta etapa.","sub"))
-        grid=QGridLayout();l.addLayout(grid);self.checks={};self.modo=None
+        l.addWidget(label("Escolha o que analisar. Confirme os itens antes de remover.","sub"))
+        card=box(l);card.addWidget(label("Arquivos e caches","section"))
+        grid=QGridLayout();card.addLayout(grid);self.checks={};self.extra_checks={}
         for i,g in enumerate(REGRAS):
             c=QCheckBox(g);c.setChecked(not g.startswith("Prefetch"))
             grid.addWidget(c,i//2,i%2);self.checks[g]=c
-        l.addWidget(label("Limpezas complementares","section"))
-        for title,modo in (("Cache da Microsoft Store","store"),("Resíduos de atualizações (DISM)","componentes"),("Lixeira","lixeira")):
-            l.addWidget(button(title,lambda m=modo:self.escolher(m)))
-        l.addWidget(label("O espaço das limpezas complementares depende do Windows. Prefetch não é recomendado rotineiramente.","sub"))
-        row=QHBoxLayout();row.addStretch();row.addWidget(button("Cancelar",self.reject));row.addWidget(button("Analisar",lambda:self.escolher("arquivos"),style="blue"));l.addLayout(row)
-    def escolher(self,modo):
-        self.modo=modo
-        self.accept()
+        card=box(l);card.addWidget(label("Limpezas complementares","section"))
+        for chave,titulo in COMPLEMENTARES.items():
+            c=QCheckBox(titulo);card.addWidget(c);self.extra_checks[chave]=c
+        aviso=label("Prefetch é excepcional. O DISM só limpa quando recomenda; Lixeira é permanente.","sub")
+        aviso.setWordWrap(True);l.addWidget(aviso);l.addStretch()
+        row=QHBoxLayout();row.addStretch();row.addWidget(button("Cancelar",self.reject))
+        self.analisar_btn=button("Analisar seleção",self.accept,style="blue");row.addWidget(self.analisar_btn);l.addLayout(row)
+        for c in (*self.checks.values(),*self.extra_checks.values()):c.toggled.connect(self.estado)
+        self.estado()
+
+    def estado(self,*_):
+        self.analisar_btn.setEnabled(bool(self.grupos() or self.extras()))
+
     def grupos(self):
         return [g for g,c in self.checks.items() if c.isChecked()]
+
+    def extras(self):
+        return [g for g,c in self.extra_checks.items() if c.isChecked()]

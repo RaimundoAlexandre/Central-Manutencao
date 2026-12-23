@@ -302,8 +302,13 @@ for _nome in ("Arquivos temporários","Pasta temporária","Temporários Windows"
 GROUPS[2]["Limpeza completa"]="limpeza_completa"
 
 
+GROUPS[3].update({"Energia":"energia_painel","Jogos e gráficos":"jogos_painel","Reparar interface":"interface_painel"})
 ACTIONS = {k: v for g in GROUPS.values() for k, v in g.items()}
 GROUPS[5].pop("Buscar pacote")
+# Os comandos antigos permanecem no catálogo interno para compatibilidade de favoritos.
+for _nome in ("Planos de energia","Tela e suspensão","Diagnóstico energético","Hibernação",
+              "Modo de Jogo","Xbox Game Bar","Gráficos e HAGS","Reparar barra de tarefas","Atualizar ícones"):
+    GROUPS[3].pop(_nome,None)
 DATA = ROOT / "Dados"
 
 
@@ -687,13 +692,37 @@ def verificar_integridade(nome):
     estado,resumo=resultado_sfc(raw)
     return estado,resumo,raw
 
-def integridade_windows(reparar=False, progresso=lambda *_:None):
+def run_progress(args,callback):
+    """Lê a saída incremental do Windows e emite apenas percentuais observados."""
+    import codecs
+    partes=[];decoder=None;janela="";ultimo=-1
+    with sp.Popen(args,cwd=SYS,stdout=sp.PIPE,stderr=sp.STDOUT,stdin=sp.DEVNULL,creationflags=sp.CREATE_NO_WINDOW) as proc:
+        while True:
+            bloco=proc.stdout.read1(4096)
+            if not bloco:break
+            if decoder is None:
+                encoding="utf-16le" if b"\0" in bloco[:100] else "oem"
+                decoder=codecs.getincrementaldecoder(encoding)(errors="replace")
+            trecho=decoder.decode(bloco).replace("\0","");partes.append(trecho)
+            janela=(janela[-32:]+trecho)
+            valores=re.findall(r"(?<![\d.])(\d{1,3})(?:[.,]\d+)?\s*%",janela)
+            if valores:
+                v=int(valores[-1])
+                if ultimo<=v<=100 and v!=ultimo:ultimo=v;callback(v)
+        if decoder:partes.append(decoder.decode(b"",final=True))
+        codigo=proc.wait()
+    texto="".join(partes).strip()
+    if codigo:raise RuntimeError(f"Código {codigo}. Consulte a saída.\n{texto}")
+    return texto
+
+def integridade_windows(reparar=False, progresso=lambda *_:None, percentual=None):
     """DISM antecede SFC. Uma falha do DISM interrompe a sequência de reparo."""
     etapas = ("Reparar imagem do Windows", "Reparar arquivos protegidos") if reparar else (
         "Verificar imagem do Windows", "Verificar arquivos protegidos")
     progresso(0,2,etapas[0])
     if reparar:
-        dism = run([SYS/"Dism.exe","/Online","/Cleanup-Image","/RestoreHealth"])
+        args=[SYS/"Dism.exe","/Online","/Cleanup-Image","/RestoreHealth"]
+        dism=run_progress(args,lambda n:percentual(0,n)) if percentual else run(args)
         estado_imagem = "Reparo da imagem concluído pelo DISM."
     else:
         estado = ps("(Repair-WindowsImage -Online -ScanHealth).ImageHealthState.ToString()").strip()
@@ -702,7 +731,8 @@ def integridade_windows(reparar=False, progresso=lambda *_:None):
         dism = estado
     progresso(1,2,etapas[1])
     try:
-        raw = run([SYS/"sfc.exe","/scannow" if reparar else "/verifyonly"])
+        args=[SYS/"sfc.exe","/scannow" if reparar else "/verifyonly"]
+        raw=run_progress(args,lambda n:percentual(1,n)) if percentual else run(args)
     except Exception as erro:
         return "Falha parcial", estado_imagem+"\nSFC não concluído: "+str(erro)
     status, resumo = resultado_sfc(raw)

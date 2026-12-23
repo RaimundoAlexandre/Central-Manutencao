@@ -17,10 +17,12 @@ if not exist .buildenv\Scripts\python.exe (
 )
 set "P=.buildenv\Scripts\python.exe"
 echo [2/5] Preparando dependencias...
-if defined WINOPTIMUS_CI (
-  "%P%" -m pip install --upgrade pip || goto erro
+if not defined WINOPTIMUS_DEPS_READY (
+  if defined WINOPTIMUS_CI (
+    "%P%" -m pip install --upgrade pip || goto erro
+  )
+  "%P%" -m pip install -r requirements.txt || goto erro
 )
-"%P%" -m pip install -r requirements.txt || goto erro
 "%P%" -m pip check || goto erro
 echo [3/5] Gerando WinOptimus...
 "%P%" -c "from versao import VERSION; print(VERSION)" > .buildenv\winoptimus-version.txt || goto erro
