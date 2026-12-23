@@ -120,11 +120,15 @@ class TelaIntegrada(QDialog):
             scroll.setWidget(self.map_widget);scroll.setMinimumHeight(125);body.insertWidget(1,scroll,2)
             self.table.setMinimumHeight(105);self.table.setMaximumHeight(190)
             self.particao_nota=label("Selecione uma partição para revisar o alvo.","sub");self.particao_nota.setWordWrap(True);body.addWidget(self.particao_nota)
-            body.addWidget(label("Alterações de partição habilitadas somente em discos virtuais VHD/VHDX de teste.","warning"))
+            aviso=label("Formatar, excluir, criar e redimensionar: somente VHD de teste. Nome/letra: volumes de dados elegíveis.","warning");aviso.setWordWrap(True);body.addWidget(aviso)
             partrow=QHBoxLayout();body.addLayout(partrow)
             for titulo,acao in (("Formatar","formatar"),("Excluir partição","excluir"),("Redimensionar","redimensionar")):
                 b=button(titulo,lambda a=acao:self.particao(a),style="danger" if acao!="redimensionar" else "")
                 partrow.addWidget(b);self.acoes.append(b)
+            self.edicao=[]
+            for titulo,acao in (("Alterar nome","nome"),("Alterar letra","letra")):
+                b=button(titulo,lambda a=acao:self.editar_disco(a));partrow.addWidget(b);self.edicao.append(b)
+            self.criar=button("Criar partição (VHD)",self.criar_particao);partrow.addWidget(self.criar)
         if nome=="Windows Update":
             self.tabs.setTabText(0,"Histórico de atualizações")
             self.busca.hide()
@@ -310,14 +314,14 @@ class TelaIntegrada(QDialog):
         """Compatibilidade com consultas que usam um único volume."""
         return next(iter(self.unidades_selecionadas()),None)
 
-    def particao_selecionada(self):
+    def particao_selecionada(self,somente_virtual=True):
         """Somente um alvo visível e elegível pode entrar no fluxo destrutivo."""
         i=self.table.currentRow()
         if not 0<=i<len(self.dados) or self.table.isRowHidden(i) or not self.table.selectedItems():return None
         dado=self.dados[i]
         try:
             from disco_operacoes import proteger
-            proteger(dado)
+            proteger(dado,somente_virtual=somente_virtual)
         except ValueError:return None
         return dict(dado)
 
@@ -350,6 +354,24 @@ class TelaIntegrada(QDialog):
         if confirmar(self,f"{alvo}\nTodos os dados da partição selecionada serão perdidos. Confirme que este é um VHD de teste.",nome):
             self.executar(lambda:executar(dado,acao),"particao_alterada")
 
+    def editar_disco(self,acao):
+        from disco_operacoes import editar_volume
+        dado=self.particao_selecionada(False)
+        if not dado or self.job or self.manutencao_ativa():return
+        alvo=self.alvo_texto(dado)
+        valor,ok=QInputDialog.getText(self,"Alterar volume",alvo+" • "+("Novo nome" if acao=="nome" else "Nova letra (D–Z)"))
+        if acao=="letra":valor=valor.strip().upper().rstrip(":")
+        if ok and valor and confirmar(self,f"{alvo}\nNovo valor: {valor}. Alterar letra pode interromper aplicativos e atalhos.","Aplicar"):
+            self.executar(lambda:editar_volume(dado,acao,valor),"particao_alterada")
+    def criar_particao(self):
+        from disco_operacoes import criar_virtual
+        d=next((x for x in getattr(self,"mapa_atual",[]) if x.get("Number")==self.disco_filtro.currentData()),None)
+        if self.job or self.manutencao_ativa() or not d or d.get("BusType")!="File Backed Virtual":return
+        maximo=min(2147483647,int(d.get("LargestFreeExtent") or 0)//1048576)
+        if maximo<1:return
+        n,ok=QInputDialog.getInt(self,"Criar partição",f"Disco VHD {d['Number']} • tamanho MiB",maximo,1,maximo)
+        if ok and confirmar(self,f"Criar e formatar uma nova partição NTFS de {n} MiB no VHD {d['Number']}?","Criar"):
+            self.executar(lambda:criar_virtual(d,n*1048576),"particao_alterada")
     def estado(self,*_):
         self.consulta.setEnabled(not self.job);self.fechar.setEnabled(not self.job)
         for b in self.botoes_consulta:b.setEnabled(not self.job)
@@ -367,6 +389,10 @@ class TelaIntegrada(QDialog):
             valido=(self.unidade_selecionada() is not None if self.nome=="Otimizar discos"
                     else self.particao_selecionada() is not None if self.nome=="Gerenciar discos" else True)
             b.setEnabled(not self.job and valido and not getattr(self.parent(),"busy",False))
+        if hasattr(self,"edicao"):
+            for b in self.edicao:b.setEnabled(not self.job and self.particao_selecionada(False) is not None and not getattr(self.parent(),"busy",False))
+            selecionado=next((d for d in getattr(self,"mapa_atual",[]) if d.get("Number")==self.disco_filtro.currentData()),{})
+            self.criar.setEnabled(not self.job and selecionado.get("BusType")=="File Backed Virtual" and (selecionado.get("LargestFreeExtent") or 0)>=1048576)
         if hasattr(self,"update_button"):self.update_button.setEnabled(not self.job)
         if hasattr(self,"map_button"):self.map_button.setEnabled(not self.job)
         if hasattr(self,"tracebutton"):self.tracebutton.setEnabled(not self.job)
@@ -416,8 +442,12 @@ class TelaIntegrada(QDialog):
             self.estado()
         elif self.modo=="otimizacao":
             falhas,detalhes=r
-            self.status.setText("Operações com falhas; consulte os detalhes." if falhas else "Comandos concluídos; consulte o resultado do Windows.")
-            resultado(self,self.nome,"Parcial" if falhas else "Executado",self.status.text(),detalhes)
+            self.status.setText("Operações com falhas; consulte o histórico." if falhas else ("Análise concluída com sucesso." if getattr(self,"analisando_disco",False) else "Discos selecionados otimizados com sucesso."))
+            estado_visual(self.status,"aviso" if falhas else "sucesso")
+            pai=self.parent()
+            if hasattr(pai,"complete"):
+                pai.complete(self.nome,("Parcial" if falhas else "Consultado" if getattr(self,"analisando_disco",False) else "Executado",self.status.text()),detalhes,mostrar_popup=False)
+            self.status.setToolTip(detalhes)
         elif self.modo=="discos_completo":
             self.dados,discos=r
             self.preencher(self.table,[[formatar(k,d.get(k)) for k in CONSULTAS[self.nome][1]] for d in self.dados])
@@ -459,13 +489,13 @@ class TelaIntegrada(QDialog):
             item=self.map_layout.takeAt(0)
             if item.widget():
                 item.widget().hide();item.widget().deleteLater()
-        self.map_cards=[]
+        self.map_cards=[];self.mapa_atual=discos
         self.disco_filtro.blockSignals(True);self.disco_filtro.clear();self.disco_filtro.addItem("Todos os discos",None)
         for i,d in enumerate(discos):
             self.disco_filtro.addItem(f"Disco {d.get('Number','?')} — {d.get('Name') or 'Sem nome'}",d.get("Number"))
             card=cartao_grade(self.map_layout,i,f"Disco {d.get('Number','?')} • {d.get('Name') or 'Sem nome'}","disk");self.map_cards.append((d.get("Number"),card.parentWidget()))
             card.setContentsMargins(8,5,8,5);card.setSpacing(3)
-            card.addWidget(label(formatar("Size",d.get("Size")),"sub"))
+            card.addWidget(label(formatar("Size",d.get("Size"))+" • Maior espaço não alocado: "+formatar("Size",d.get("LargestFreeExtent")),"sub"))
             try:segmentos=segmentos_disco(d)
             except ValueError:
                 card.addWidget(label("Geometria indisponível; consulte a tabela de partições.","warning"))
@@ -477,8 +507,13 @@ class TelaIntegrada(QDialog):
                 else:
                     letra=p.get("DriveLetter")
                     nome=f"Partição {p.get('PartitionNumber','?')}"+(f" • {letra}:" if letra else "")+f" • {formatar('Type',p.get('Type'))}"
+                if p is not None and isinstance(p.get("VolumeSize"),int) and isinstance(p.get("SizeRemaining"),int) and 0<=p["SizeRemaining"]<=p["VolumeSize"]:
+                    nome+=f" • Ocupado {formatar('Size',p['VolumeSize']-p['SizeRemaining'])} / Livre {formatar('Size',p['SizeRemaining'])}"
                 linhas.append(f"{nome} — {formatar('Size',tamanho)}")
             barra.setToolTip("\n".join(linhas))
+            for linha_texto in linhas:
+                if "Ocupado" in linha_texto:
+                    info=label(linha_texto,"sub");info.setWordWrap(True);card.addWidget(info)
             linha=label(f"{len(d.get('Partitions',[]))} partição(ões) • detalhes na lista abaixo","sub");linha.setWordWrap(True);card.addWidget(linha)
         self.disco_filtro.blockSignals(False);self.filtrar_particoes()
     def fim(self):
@@ -529,6 +564,7 @@ class TelaIntegrada(QDialog):
                 except Exception as e:
                     falhas+=1;resultados.append(f"{letra}: Falha — {e}")
             return falhas,"\n\n".join(resultados)
+        self.analisando_disco=analisar
         self.barra_operacao.setRange(0,len(alvos));self.barra_operacao.setValue(0);self.barra_operacao.show()
         self.executar(executar,"otimizacao")
 

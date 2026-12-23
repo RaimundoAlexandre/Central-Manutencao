@@ -45,8 +45,8 @@ CONSULTAS = {
         ("Name","Enabled"),("Perfil","Ativo")),
     "Ameaças": ("Get-MpThreatDetection | Sort-Object InitialDetectionTime -Descending | Select-Object -First 100 ThreatID,@{n='Date';e={$_.InitialDetectionTime.ToString('yyyy-MM-dd HH:mm:ss')}},ActionSuccess,Resources",
         ("ThreatID","Date","ActionSuccess","Resources"),("Identificador","Detectada em","Ação bem-sucedida","Recursos")),
-    "Gerenciar discos": ("""Get-Partition | ForEach-Object {$p=$_;$d=Get-Disk -Number $p.DiskNumber; $p | Select-Object DiskNumber,PartitionNumber,DriveLetter,Type,Size,IsBoot,IsSystem,Offset,Guid,UniqueId,@{n='DiskUniqueId';e={$d.UniqueId}},@{n='BusType';e={$d.BusType.ToString()}}}""",
-        ("DiskNumber","PartitionNumber","DriveLetter","Type","Size","IsBoot","IsSystem"),("Disco","Partição","Letra","Tipo","Capacidade","Inicialização","Sistema")),
+    "Gerenciar discos": ("""Get-Partition | ForEach-Object {$p=$_;$d=Get-Disk -Number $p.DiskNumber; $v=Get-Volume -Partition $p -ErrorAction SilentlyContinue; $p | Select-Object DiskNumber,PartitionNumber,DriveLetter,Type,Size,IsBoot,IsSystem,Offset,Guid,UniqueId,@{n='DiskUniqueId';e={$d.UniqueId}},@{n='BusType';e={$d.BusType.ToString()}},@{n='FileSystem';e={$v.FileSystem}},@{n='FileSystemLabel';e={$v.FileSystemLabel}},@{n='VolumeSize';e={$v.Size}},@{n='SizeRemaining';e={$v.SizeRemaining}}}""",
+        ("DiskNumber","PartitionNumber","DriveLetter","Type","Size","FileSystemLabel","SizeRemaining"),("Disco","Partição","Letra","Tipo","Capacidade","Nome","Livre")),
     "Otimizar discos": ("Get-Volume | Where-Object {$_.DriveLetter -and $_.DriveType -eq 'Fixed'} | ForEach-Object {$v=$_;$media='';try{$d=Get-Partition -DriveLetter $v.DriveLetter -ErrorAction Stop | Get-Disk -ErrorAction Stop;$m=@(Get-PhysicalDisk | Where-Object {$_.UniqueId -and $_.UniqueId -eq $d.UniqueId});if($m.Count -eq 1){$media=$m[0].MediaType.ToString()}}catch{};$v | Select-Object DriveLetter,FileSystemLabel,FileSystem,Size,SizeRemaining,HealthStatus,UniqueId,@{n='MediaType';e={$media}}}",
         ("DriveLetter","FileSystemLabel","FileSystem","Size","SizeRemaining","HealthStatus"),("Unidade","Nome","Formato","Capacidade","Livre","Saúde")),
 }
@@ -109,9 +109,9 @@ def mapa_discos():
     $particoes=@(Get-Partition)
     $discos=@(Get-Disk | Sort-Object Number | ForEach-Object {
         $d=$_
-        [ordered]@{Number=$d.Number;Name=$d.FriendlyName;Size=$d.Size;
+        [ordered]@{Number=$d.Number;Name=$d.FriendlyName;Size=$d.Size;UniqueId=$d.UniqueId;BusType=$d.BusType.ToString();LargestFreeExtent=$d.LargestFreeExtent;
             Partitions=@($particoes | Where-Object DiskNumber -eq $d.Number |
-            Sort-Object Offset | Select-Object PartitionNumber,DriveLetter,Type,Offset,Size,IsSystem,IsBoot)}
+            Sort-Object Offset | ForEach-Object {$p=$_;$v=Get-Volume -Partition $p -ErrorAction SilentlyContinue;$p | Select-Object PartitionNumber,DriveLetter,Type,Offset,Size,IsSystem,IsBoot,@{n='VolumeSize';e={$v.Size}},@{n='SizeRemaining';e={$v.SizeRemaining}}})}
     })
     ConvertTo-Json -InputObject $discos -Depth 5 -Compress
     """)

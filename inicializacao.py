@@ -1,7 +1,5 @@
-"""Gerencia somente entradas Run da conta interativa, com cópia reversível.
-
-Não altera StartupApproved (formato não documentado), HKLM, RunOnce, tarefas,
-serviços ou o estado de aplicativos gerenciados por outros mecanismos.
+"""Gerencia entradas Run registradas, com cópia reversível por escopo e vista.
+Não escreve StartupApproved, RunOnce, tarefas, serviços ou mecanismos externos.
 """
 import winreg as reg
 import os
@@ -22,9 +20,9 @@ RUN=r"Software\Microsoft\Windows\CurrentVersion\Run"
 BACKUP=r"Software\WinOptimus\StartupDisabled"
 APPROVED=r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
 
-def valores(caminho):
+def valores(caminho,raiz=None,vista=0):
     """Enumera somente valores string válidos, sem executar comandos."""
-    try:key=reg.OpenKey(reg.HKEY_CURRENT_USER,caminho,0,reg.KEY_READ)
+    try:key=reg.OpenKey(raiz if raiz is not None else reg.HKEY_CURRENT_USER,caminho,0,reg.KEY_READ|vista)
     except FileNotFoundError:return {}
     result={}
     with key:
@@ -45,9 +43,9 @@ def estado_aprovacao(dado,tipo):
     return None
 
 
-def aprovacoes():
+def aprovacoes(raiz=None,vista=0,run32=False):
     """Diferencia ausência de registro de falha de consulta."""
-    try:key=reg.OpenKey(reg.HKEY_CURRENT_USER,APPROVED,0,reg.KEY_READ)
+    try:key=reg.OpenKey(raiz if raiz is not None else reg.HKEY_CURRENT_USER,APPROVED+("32" if run32 else ""),0,reg.KEY_READ|vista)
     except FileNotFoundError:return {}
     with key:
         result={}
@@ -71,24 +69,65 @@ def icone_inicializacao(nome,comando,provider):
     return icone_pacote(nome,nome,{},provider)
 
 
+def protegido(nome,comando):
+    """Recusa entradas de componentes Windows/segurança reconhecíveis.
+    Não classifica o restante como seguro: a revisão explícita é obrigatória.
+    """
+    texto=(nome+" "+os.path.expandvars(comando)).casefold().replace("/","\\")
+    raiz=(os.getenv("SystemRoot") or "C:\\Windows").casefold().rstrip("\\")
+    return any(x in texto for x in ("securityhealth","windows defender","msmpeng","antimalware","antivirus","windows security",raiz+"\\system32",raiz+"\\syswow64"))
+
+def escopos_maquina():
+    """Vistas Run do computador, sem alterar serviços ou entradas StartupApproved."""
+    raiz=reg.HKEY_LOCAL_MACHINE
+    for nome,vista in (("Computador 64 bits",reg.KEY_WOW64_64KEY),("Computador 32 bits",reg.KEY_WOW64_32KEY)):
+        try:
+            run=valores(RUN,raiz,vista);backup=valores(BACKUP,raiz,vista)
+            # StartupApproved/Run32 é lido na vista nativa, não escrito.
+            ap=aprovacoes(raiz,reg.KEY_WOW64_64KEY,vista==reg.KEY_WOW64_32KEY)
+            # Se houver bloqueio por usuário, não contorne o controle nativo.
+            for k,v in aprovacoes(reg.HKEY_CURRENT_USER,reg.KEY_WOW64_64KEY,vista==reg.KEY_WOW64_32KEY).items():
+                if v is not True:ap[k]=v
+            yield nome,run,backup,ap
+        except OSError:continue
+
 def inventario():
     """Diferencia entradas registradas de entradas suspensas pelo WinOptimus."""
     conta();run=valores(RUN);backup=valores(BACKUP)
-    outras=consultar("Inicialização")
+    try:outras=consultar("Inicialização")
+    except Exception:outras=[]
+    # Preserve a origem por vista; o mesmo nome pode existir em mais de um escopo.
+    for escopo,ativos,suspensos,ap in escopos_maquina():
+        for nome,ident in ativos.items():
+            estado=ap.get(nome.casefold(),True)
+            outras.append({"Name":nome,"Command":ident[0],"Escopo":escopo,"Ident":ident,"Estado":estado,"Conflito":any(n.casefold()==nome.casefold() for n in suspensos)})
+        for nome,ident in suspensos.items():
+            if not any(n.casefold()==nome.casefold() for n in ativos):
+                outras.append({"Name":nome,"Command":ident[0],"Escopo":escopo,"Ident":ident,"Estado":False,"Suspenso":True,"Conflito":ap.get(nome.casefold(),True) is not True})
     return run,backup,outras,aprovacoes()
 
-def mover(nome,identidade,habilitar,sid_esperado=None):
+def mover(nome,identidade,habilitar,sid_esperado=None,escopo=None):
     """Copia e verifica o valor antes de apagar a origem; nunca sobrescreve outro."""
     if not nome or not isinstance(nome,str) or len(nome)>16383 or "\0" in nome:
         raise ValueError("Identidade inválida.")
     sid=conta()
     if sid_esperado is not None and sid!=sid_esperado:raise ValueError("A conta mudou; consulte novamente.")
-    if aprovacoes().get(nome.casefold(),True) is not True:
+    raiz=reg.HKEY_CURRENT_USER;vista=0
+    if escopo is not None:
+        vistas={"Computador 64 bits":reg.KEY_WOW64_64KEY,"Computador 32 bits":reg.KEY_WOW64_32KEY}
+        if escopo not in vistas:raise ValueError("Escopo inválido.")
+        raiz=reg.HKEY_LOCAL_MACHINE;vista=vistas[escopo]
+        aprov=aprovacoes(raiz,reg.KEY_WOW64_64KEY,vista==reg.KEY_WOW64_32KEY)
+        for k,v in aprovacoes(reg.HKEY_CURRENT_USER,reg.KEY_WOW64_64KEY,vista==reg.KEY_WOW64_32KEY).items():
+            if v is not True:aprov[k]=v
+        if not habilitar and protegido(nome,identidade[0]):raise RuntimeError("Entrada essencial ou de segurança; gerencie pelo Windows.")
+    else:aprov=aprovacoes()
+    if aprov.get(nome.casefold(),True) is not True:
         raise RuntimeError("O Windows controla ou não informou o estado desta entrada.")
     origem,destino=(BACKUP,RUN) if habilitar else (RUN,BACKUP)
-    with reg.OpenKey(reg.HKEY_CURRENT_USER,origem,0,reg.KEY_QUERY_VALUE|reg.KEY_SET_VALUE) as a:
+    with reg.OpenKey(raiz,origem,0,reg.KEY_QUERY_VALUE|reg.KEY_SET_VALUE|vista) as a:
         if reg.QueryValueEx(a,nome)!=identidade:raise RuntimeError("A entrada mudou; atualize a lista.")
-        with reg.CreateKeyEx(reg.HKEY_CURRENT_USER,destino,0,reg.KEY_QUERY_VALUE|reg.KEY_SET_VALUE) as b:
+        with reg.CreateKeyEx(raiz,destino,0,reg.KEY_QUERY_VALUE|reg.KEY_SET_VALUE|vista) as b:
             try:reg.QueryValueEx(b,nome)
             except FileNotFoundError:pass
             else:raise RuntimeError("Já existe outra entrada com este nome; nenhuma alteração.")
@@ -101,7 +140,7 @@ def aplicar(mudancas):
     """Opera apenas sobre itens selecionados, reportando falhas individualmente."""
     erros=[]
     for nome,identidade,habilitar in mudancas:
-        try:mover(nome,identidade,habilitar)
+        try:mover(nome,identidade[:2],habilitar,escopo=identidade[2] if len(identidade)==3 else None)
         except Exception as e:erros.append(nome+": "+str(e))
     return inventario(),erros
 
@@ -181,9 +220,16 @@ class TelaInicializacao(QDialog):
             if nome.casefold() not in run_keys:
                 permitido=aprovados.get(nome.casefold(),True) is True
                 card(nome,"Suspenso pelo WinOptimus",ident if permitido else None,False,ident[0])
+        escopados=[d for d in outras if d.get("Escopo")]
+        for d in escopados:
+            nome=str(d["Name"]);escopo=d["Escopo"];estado=d["Estado"]
+            permitido=not d.get("Conflito") and (d.get("Suspenso") or (estado is True and not protegido(nome,str(d.get("Command") or ""))))
+            ident=(*d["Ident"],escopo) if permitido else None
+            card(nome,escopo+" • "+("Suspenso pelo WinOptimus" if d.get("Suspenso") else "Registrado" if estado is True else "Controle nativo"),ident,estado,str(d.get("Command") or ""))
+        conhecidos={(str(d["Name"]).casefold(),str(d.get("Command") or "").casefold()) for d in escopados}
         for d in outras:
             nome=str(d.get("Name") or "Aplicativo")
-            if nome.casefold() not in nomes:card(nome,"Outra origem • estado não confirmado",comando=str(d.get("Command") or ""))
+            if not d.get("Escopo") and nome.casefold() not in nomes and (nome.casefold(),str(d.get("Command") or "").casefold()) not in conhecidos:card(nome,"Outra origem • estado não confirmado",comando=str(d.get("Command") or ""))
         self.cards.addStretch();self.filtrar(self.busca.text())
         for estado,n in self.resumos.items():n.setText(str(contagem[estado]))
         self.notice.setText("\n".join(erros) if erros else f"{contagem[True]} registrados sem bloqueio conhecido  •  {contagem[False]} desativados  •  {contagem[None]} não confirmados")
@@ -213,7 +259,7 @@ class TelaInicializacao(QDialog):
         self.estado()
     def confirmar(self):
         mudancas=[(nome,ident,c.isChecked()) for _,nome,ident,estado,c in self.rows if c is not None and estado!=c.isChecked()]
-        if mudancas and confirmar(self,"Alterar os registros de inicialização selecionados da sua conta?\n\n"+"\n".join(n+": "+("registrar" if v else "suspender") for n,_,v in mudancas),"Aplicar alterações"):
+        if mudancas and confirmar(self,"Alterar os registros de inicialização selecionados? Entradas do computador afetam todos os usuários. Mantenha softwares de segurança e componentes essenciais.\n\n"+"\n".join(n+" ("+(ident[2] if len(ident)==3 else "Conta atual") +"): "+("registrar" if v else "suspender") for n,ident,v in mudancas),"Aplicar alterações"):
             self.executar(lambda:aplicar(mudancas))
     def avancado(self):
         if not self.job:

@@ -51,7 +51,7 @@ with patch.object(priv,"contexto",return_value=(sid,False,26100)),patch.object(p
     with patch.object(priv,"contexto",return_value=("S-1-5-21-2",False,26100)):
         recusa(lambda:rev.restaurar(r))
     gravar.assert_not_called()
-with patch.object(ini,"conta",return_value=sid),patch.object(ini,"valores",side_effect=[{"EXEMPLO":("outro",1)},{"exemplo":("original",1),"Steam":("original",1)}]),patch.object(ini,"aprovacoes",return_value={}):
+with patch.object(ini,"conta",return_value=sid),patch.object(ini,"valores",side_effect=[{"EXEMPLO":("outro",1)},{"exemplo":("original",1),"Steam":("original",1)}]),patch.object(ini,"aprovacoes",return_value={}),patch.object(ini,"escopos_maquina",return_value=[]):
     rows=rev.inicio();assert rows[0].bloqueio and not rows[1].bloqueio
     with patch.object(ini,"mover") as mover:rev.restaurar(rows[1]);mover.assert_called_once_with("Steam",("original",1),True,sid_esperado=sid)
     with patch.object(ini,"conta",return_value="S-1-5-21-2"):recusa(lambda:ini.mover("Steam",("original",1),True,sid_esperado=sid))

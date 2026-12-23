@@ -199,7 +199,10 @@ class TelaSaudeDiscos(QDialog):
         if isinstance(r,Exception):self.notas[aba].setText("Consulta indisponível: "+str(r)[:240]);return
         self.notas[aba].setText(f"{len(r)} registro(s) reportado(s)." if r else "Nenhum dado reportado por esta consulta; a saúde física permanece inconclusiva.")
         for i,(nome,campos) in enumerate(r):
-            card=cartao_grade(g,i,nome,"disk");campos_cartao(card,campos.items())
+            card=cartao_grade(g,i,nome,"disk")
+            saude=campos.get("Saúde informada pelo Windows") or campos.get("Saúde SMART") or "Não informado"
+            card.addWidget(label(saude,"success" if saude in ("Saudável","Aprovado") else "warning" if saude in ("Atenção","Com falha","ATENÇÃO — falha SMART") else "sub"))
+            campos_cartao(card,campos.items())
         g.setRowStretch((len(r)+1)//2,1)
 
     def fim(self):

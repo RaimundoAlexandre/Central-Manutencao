@@ -55,7 +55,11 @@ def _cartao_atalho(self,titulo,icone,acao,pagina,descricao=None):
         texto=DescricaoCartao(descricao);texto.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);col.addWidget(texto)
         texto.setAttribute(Qt.WA_TransparentForMouseEvents);l.addLayout(col,1)
         b.setToolTip(tr(descricao))
-    else:l.addWidget(nome,1)
+    else:
+        # Reserve duas linhas completas: o tamanho fixo de 62 px cortava o título.
+        l.addWidget(nome,1)
+        b.titulo_atalho=nome;b.icone_atalho=ic
+        b.setToolTip(tr(titulo))
     for w in (ic,nome):w.setAttribute(Qt.WA_TransparentForMouseEvents)
     return b
 
@@ -144,7 +148,11 @@ def reflow_painel(self,largura):
     # No rodapé compacto, evita que um botão longo concorra com as duas
     # informações de status. Em 16:9 conserva o rodapé horizontal.
     self.rodape_painel.setDirection(QBoxLayout.LeftToRight if largura>=680 else QBoxLayout.TopToBottom)
-    _grade(self.atalhos_grid,self.atalhos_cards,4 if largura>=850 or not horizontal and largura>=510 else 2)
+    cols=4 if largura>=850 or not horizontal and largura>=510 else 2
+    for b in self.atalhos_cards:
+        fm=b.titulo_atalho.fontMetrics()
+        b.setFixedHeight(max(62,8+3+b.icone_atalho.height()+2*fm.lineSpacing()))
+    _grade(self.atalhos_grid,self.atalhos_cards,cols)
     _grade(self.categorias_grid,self.categorias_cards,4 if largura>=830 else 2 if largura>=380 else 1)
 
 
@@ -183,7 +191,7 @@ def got_hw(self,r):
     if not isinstance(r,dict):
         self.os.setText(tr("Dados indisponíveis"));return
     self.hw=r;self.os.setText(r.get("Windows") or tr("Dados indisponíveis"))
-    self.pc_lateral.setText(tr("Meu PC")+"\n"+str(r.get("CPU") or "—").split(" | ")[0]+"\n"+str(r.get("RAM") or "—"))
+
 
 
 def sensores():
@@ -220,7 +228,7 @@ def tick(self):
         detalhes_volume="\n".join(f"{nome}: {(t-f)/t*100:.0f}% • {f/2**30:.1f} GiB livres" for nome,t,f in self.volumes)
         self.space.setToolTip(detalhes_volume or espaco)
         detalhes=[str(self.hw.get("CPU") or "Processador").split(" | ")[0],
-                 (f'{self.sensor["temp"]} °C' if self.sensor.get("temp") is not None else "N/D"),
+                 ((f'{self.sensor["temp"]} °C' if self.sensor.get("temp") is not None else "Temperatura N/D")+" • "+str(self.sensor.get("nome") or self.hw.get("GPU") or "GPU")),
                  f"{ram.used/2**30:.1f} / {ram.total/2**30:.1f} GiB",espaco,f"↑ {tx:.1f} Mbps" if tx is not None else "—"]
         for j,v in enumerate([cpu,self.sensor.get("uso"),ram.percent,uso,rx]):
             _,a,d,c=self.metrics[j]

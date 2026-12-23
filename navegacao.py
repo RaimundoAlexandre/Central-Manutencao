@@ -56,27 +56,10 @@ def montar_interface(self, live):
     nav_scroll.setWidget(menu)
     self.nav_scroll = nav_scroll
     side.addWidget(nav_scroll,1)
-    self.pc_lateral = label("Meu PC","sub")
-    self.pc_lateral.setWordWrap(True)
-    self.pc_lateral.setMaximumHeight(49)
-    side.addWidget(self.pc_lateral)
-    # A barra lateral oferece as mesmas preferências, sem criar arquivos paralelos.
-    self.tema_lateral=QComboBox();self.tema_lateral.setAccessibleName(tr("Aparência"))
-    self.tema_lateral.addItem(tr("Escuro"),"escuro");self.tema_lateral.addItem(tr("Claro"),"claro")
-    self.tema_lateral.setCurrentIndex(self.tema_lateral.findData(ler_tema()))
-    self.idioma_lateral=QComboBox();self.idioma_lateral.setAccessibleName(tr("Idioma"))
-    for codigo,nome in IDIOMAS.items():self.idioma_lateral.addItem(tr("Automático") if codigo=="auto" else nome,codigo)
-    self.idioma_lateral.setCurrentIndex(self.idioma_lateral.findData(ESCOLHA))
+    # Tema e idioma ficam apenas em Configurações; rodapé compacto.
     self.idioma_escolhido=ESCOLHA
-    for seletor in (self.tema_lateral,self.idioma_lateral):
-        seletor.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        seletor.setMinimumContentsLength(8);seletor.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Fixed)
-        side.addWidget(seletor)
     side.addWidget(label("WinOptimus "+VERSION,"sub"))
     side.addWidget(label("●  Administrador" if live else "Teste local", "sub"))
-    host = label(platform.node(), "sub")
-    host.setWordWrap(True)
-    side.addWidget(host)
     area = QVBoxLayout()
     main.addLayout(area, 1)
     bar = box(area, True, "");bar.setContentsMargins(9,4,9,4)
@@ -167,8 +150,6 @@ def montar_interface(self, live):
                 self.tema_config=tema
                 aplicar=button("Aplicar tema",lambda:alterar_tema(self,tema.currentData()),style="blue");aplicar.setMaximumWidth(180);card.addWidget(aplicar)
         l.addStretch()
-    self.tema_lateral.activated.connect(lambda _:alterar_tema(self,self.tema_lateral.currentData()))
-    self.idioma_lateral.activated.connect(lambda _:alterar_idioma(self,self.idioma_lateral.currentData()))
     self.status = label("Pronto", "sub")
     self.status.setWordWrap(True)
     self.status.hide()
@@ -185,8 +166,7 @@ def alterar_tema(self,valor):
         salvar_tema(valor);aplicar_tema(QApplication.instance(),valor)
     except (OSError,ValueError) as e:
         QMessageBox.warning(self,"WinOptimus",str(e));valor=ler_tema()
-    for seletor in (self.tema_lateral,self.tema_config):
-        seletor.setCurrentIndex(seletor.findData(valor))
+    self.tema_config.setCurrentIndex(self.tema_config.findData(valor))
 
 
 def alterar_idioma(self,valor):
@@ -197,8 +177,7 @@ def alterar_idioma(self,valor):
             QMessageBox.information(self,"WinOptimus","Reinicie o aplicativo / Restart the application.")
         except OSError as e:
             QMessageBox.warning(self,"WinOptimus",str(e))
-    for seletor in (self.idioma_lateral,self.idioma_config):
-        seletor.setCurrentIndex(seletor.findData(self.idioma_escolhido))
+    self.idioma_config.setCurrentIndex(self.idioma_config.findData(self.idioma_escolhido))
 
 
 # Sincroniza página, título e estado dos botões de navegação.

@@ -63,7 +63,7 @@ def _discos():
     from sistema import dados_discos
     discos=dados_discos()
     if not isinstance(discos,list) or not discos:return "neutro","Não informado"
-    estados=[d.get("HealthStatus") for d in discos]
+    estados=[{"Healthy":0,"Warning":1,"Unhealthy":2}.get(d.get("HealthStatus"),d.get("HealthStatus")) for d in discos]
     if any(type(x) is int and x in (1,2) for x in estados):
         return "aviso","Windows relatou atenção ou falha"
     if all(type(x) is int and x==0 for x in estados):

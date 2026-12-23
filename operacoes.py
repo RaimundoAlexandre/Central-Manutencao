@@ -112,6 +112,7 @@ def selecionar_operacoes(self, name, modo, registros):
 
 # Encaminha cada ação pela regra correspondente e mantém as confirmações de segurança.
 def start(self, name):
+    if name=="Informações do sistema":name="Hardware"  # atalho legado/favoritos
     cmd = ACTIONS[name]
     # Uma gravação curta de preferências não pode concorrer com outro ajuste do Windows.
     if getattr(getattr(self,"painel_otimizacoes",None),"escrita",False) and cmd not in ("qr","buscar_arquivos","info","arquivos_bloqueados"):
@@ -125,7 +126,13 @@ def start(self, name):
         from inicializacao import TelaInicializacao
         dlg=TelaInicializacao(self);dlg.exec();dlg.deleteLater()
         return
-    if name in ("Som","Adaptadores de rede","Informações de rede"):
+    if name=="Dispositivos":
+        from dispositivos import TelaDispositivos
+        dlg=TelaDispositivos(self);dlg.exec();dlg.deleteLater();return
+    if name=="Som":
+        from tela_som import TelaSom
+        dlg=TelaSom(self);dlg.exec();dlg.deleteLater();return
+    if name in ("Adaptadores de rede","Informações de rede"):
         from paineis_consulta import TelaConsultaVisual
         dlg=TelaConsultaVisual(self,name);dlg.exec();dlg.deleteLater()
         return

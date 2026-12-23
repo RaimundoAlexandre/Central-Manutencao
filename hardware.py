@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QTabWidget,
 GRUPOS = {
     "Sistema": ("Win32_OperatingSystem", {
         "Caption": ("Edição",""), "OSArchitecture": ("Arquitetura",""), "Version": ("Versão",""), "BuildNumber": ("Compilação","")}),
+    "Computador": ("Win32_ComputerSystem", {"Manufacturer": ("Fabricante",""), "Model": ("Modelo",""), "SystemType": ("Arquitetura",""), "Name": ("Nome do computador",""), "Domain": ("Domínio",""), "TotalPhysicalMemory": ("Memória física","GiB"), "NumberOfLogicalProcessors": ("Processadores lógicos","")}),
     "Processador": ("Win32_Processor", {
         "Name": ("Modelo", ""), "Manufacturer": ("Fabricante", ""),
         "SocketDesignation": ("Soquete", ""), "NumberOfCores": ("Núcleos", ""),
@@ -134,7 +135,10 @@ def consultar():
 
 def gpu_live():
     rows = nvidia(["name","utilization.gpu","temperature.gpu","memory.used"])
-    return "\n".join(f"{name}: utilização {u+'%' if u.isdigit() else 'N/D'} • temperatura {t+' °C' if t.isdigit() else 'N/D'} • VRAM {m+' MiB' if m.isdigit() else 'N/D'}" for name,u,t,m in rows) or "Sensores dedicados indisponíveis."
+    if rows:return "\n".join(f"{name}: utilização {u+'%' if u.isdigit() else 'N/D'} • temperatura {t+' °C' if t.isdigit() else 'N/D'} • VRAM {m+' MiB' if m.isdigit() else 'N/D'}" for name,u,t,m in rows)
+    from sistema import gpu
+    d=gpu()
+    return f"{d.get('nome') or 'GPU'} • Uso: {str(d['uso'])+'%' if d.get('uso') is not None else 'N/D'} • Temperatura: {str(d['temp'])+' °C' if d.get('temp') is not None else 'N/D'}"
 
 class TelaHardware(QDialog):
     def __init__(self, parent, initial):
@@ -162,12 +166,19 @@ class TelaHardware(QDialog):
         self.copy_all=QPushButton(tr("Copiar tudo")); self.copy_all.clicked.connect(lambda:QApplication.clipboard().setText(self.report()))
         self.export = QPushButton(tr("Exportar TXT")); self.export.clicked.connect(self.salvar)
         self.copy.setEnabled(False); self.copy_all.setEnabled(False); self.export.setEnabled(False)
-        buttons.addWidget(self.copy); buttons.addWidget(self.copy_all); buttons.addWidget(self.export); buttons.addStretch()
+        buttons.addWidget(self.copy); buttons.addWidget(self.copy_all); buttons.addWidget(self.export);
+        native=QPushButton("Informações do Windows");native.clicked.connect(self.abrir_nativo);buttons.addWidget(native);buttons.addStretch()
         self.close_button=QPushButton(tr("Fechar")); self.close_button.clicked.connect(self.reject); buttons.addWidget(self.close_button)
         layout.addLayout(buttons)
         self.timer=QTimer(self); self.timer.setInterval(2500); self.timer.timeout.connect(self.update_live)
         self.tabs.currentChanged.connect(self.update_live)
         self.job=Tarefa(consultar,self); self.job.resultado.connect(self.render); self.job.finished.connect(self.ready); self.job.start()
+
+    def abrir_nativo(self):
+        """Mantém o acesso secundário ao relatório oficial."""
+        from sistema import launch
+        try:launch("msinfo32.exe")
+        except Exception as e:self.status.setText(str(e))
 
     def ready(self):
         self.job.deleteLater(); self.job=None

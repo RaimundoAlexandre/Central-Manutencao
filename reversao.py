@@ -66,9 +66,14 @@ def inicio():
     import inicializacao as m
     sid=m.conta();ativos=m.valores(m.RUN);backup=m.valores(m.BACKUP);aprov=m.aprovacoes()
     nomes={k.casefold() for k in ativos}
-    return [Registro("inicio",k,k,"Recolocar na inicialização da conta atual.",(sid,v),
+    rows=[Registro("inicio",k,k,"Recolocar na inicialização da conta atual.",(sid,v),
         "Entrada conflitante ou controlada pelo Windows." if k.casefold() in nomes or aprov.get(k.casefold(),True) is not True else "")
         for k,v in backup.items()]
+    for escopo,ativos,suspensos,ap in m.escopos_maquina():
+        for k,v in suspensos.items():
+            bloqueio="Entrada conflitante ou controlada pelo Windows." if any(n.casefold()==k.casefold() for n in ativos) or ap.get(k.casefold(),True) is not True else ""
+            rows.append(Registro("inicio",k,k,"Recolocar na inicialização: "+escopo,(sid,v,escopo),bloqueio))
+    return rows
 
 def consultar():
     """Falha de uma fonte não oculta as demais nem é interpretada como zero."""
@@ -96,8 +101,9 @@ def restaurar(r):
         m.alterar(r.chave,None,True,esperado=r.snapshot)
     elif r.fonte=="inicio":
         import inicializacao as m
-        sid,v=r.snapshot
-        m.mover(r.chave,v,True,sid_esperado=sid)
+        sid,v,*escopo=r.snapshot
+        if escopo:m.mover(r.chave,v,True,sid_esperado=sid,escopo=escopo[0])
+        else:m.mover(r.chave,v,True,sid_esperado=sid)
     else:raise ValueError("Origem não reconhecida.")
     return "Concluído","O motor confirmou a restauração registrada. Algumas preferências exigem entrar novamente na sessão."
 

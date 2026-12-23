@@ -35,7 +35,6 @@ SECOES = {'manutencao': (('Limpeza e registro', ('Limpeza completa', 'Corrigir r
                 ('Gerenciar aplicativos', 'Instalar aplicativos', 'Aplicativos nativos')),),
  'sistema': (('Sobre o computador',
               ('Hardware',
-               'Informações do sistema',
                'Versão do Windows',
                'Ativação',
                'DirectX • diagnóstico',
@@ -81,7 +80,8 @@ SECOES = {'manutencao': (('Limpeza e registro', ('Limpeza completa', 'Corrigir r
                    'Cancelar desligamento'))),
  'configuracoes': (('Dados e instalação',
                     ('Pasta do aplicativo', 'Ferramentas locais', 'Dados e histórico')),)}
-INTERNAS = {'Planos de energia': 'Energia',
+INTERNAS = {'Informações do sistema': 'Hardware',
+ 'Planos de energia': 'Energia',
  'Tela e suspensão': 'Energia',
  'Diagnóstico energético': 'Energia',
  'Hibernação': 'Energia',

@@ -23,10 +23,10 @@ import analise_rapida as ar
 from dashboard import ATALHOS,CATEGORIAS
 
 assert set(ACTIONS)==set(GRUPO_ACAO) and len(ACTIONS)==77
-assert sum(map(len,GROUPS.values()))==67 and len(INTERNAS)==10
+assert sum(map(len,GROUPS.values()))==66 and len(INTERNAS)==11
 assert set(GRUPO_ACAO.values()) <= set(INDICES)
 registros=registros_busca(DICAS)
-assert len({x[2] for x in registros})==67
+assert len({x[2] for x in registros})==66
 for filhao,pai in INTERNAS.items():
     assert filhao in next(x[3] for x in registros if x[2]==pai)
 
@@ -109,7 +109,7 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
         with patch("navegacao.salvar_tema"):
             alterar_tema(w,tema)
         QTest.qWait(50)  # Processa a repolimentação dos widgets antes de medir.
-        assert w.tema_lateral.currentData()==w.tema_config.currentData()==tema
+        assert w.tema_config.currentData()==tema
         assert w.minimumWidth()==850 and w.minimumHeight()==545
         for tamanho in ((1280,720),(1024,650),(850,600)):
             w.resize(*tamanho)

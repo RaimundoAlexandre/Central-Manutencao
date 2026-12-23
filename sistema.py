@@ -122,36 +122,26 @@ def cim():
 
 
 def gpu():
-    candidatos=[SYS/"nvidia-smi.exe"]
-    if os.getenv("ProgramW6432") or os.getenv("ProgramFiles"):
-        candidatos.append(Path(os.getenv("ProgramW6432") or os.getenv("ProgramFiles"))/"NVIDIA Corporation"/"NVSMI"/"nvidia-smi.exe")
-    nv=next((p for p in candidatos if p.is_file()),None)
-    if nv is not None:
-        try:
-            fields = (
-                run(
-                    [
-                        nv,
-                        "--query-gpu=utilization.gpu,temperature.gpu",
-                        "--format=csv,noheader,nounits",
-                    ],
-                    timeout=6,
-                )
-                .splitlines()[0]
-                .split(",")
-            )
-            return {
-                "uso": int(fields[0]),
-                "temp": int(fields[1]) if fields[1].strip().isdigit() else None,
-            }
-        except Exception:
-            pass
-    return read_json("""
-    $ErrorActionPreference="SilentlyContinue";$u=(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -EA SilentlyContinue |
-      group {$_.Name -replace '^.*?_luid_', ''}|%{($_.Group|measure UtilizationPercentage -Sum).Sum}|measure -Maximum).Maximum
-    $t=(Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -EA SilentlyContinue|select -First 1).CurrentTemperature
-    @{uso=$u;zona=$(if($t){[math]::Round($t/10-273.15)})}|ConvertTo-Json
-    """)
+    """NVML fornece sensores reais NVIDIA; contadores WDDM são alternativa de uso."""
+    from gpu_sensores import nvml
+    dados=nvml()
+    if dados.get("uso") is not None:return dados
+    try:
+        wddm=read_json("""
+        $engines=@(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -ErrorAction Stop |
+            Where-Object {$_.Name -match '_luid_.*_phys_.*_eng_' -and $null -ne $_.UtilizationPercentage})
+        $val=$null
+        if($engines.Count -gt 0){
+          $val=($engines | Group-Object {$_.Name -replace '^.*?_luid_', ''} |
+            ForEach-Object {($_.Group | Measure-Object UtilizationPercentage -Sum).Sum} |
+            Measure-Object -Maximum).Maximum
+        }
+        @{uso=$val}|ConvertTo-Json -Compress
+        """)
+        if isinstance(wddm,dict) and isinstance(wddm.get("uso"),(int,float)):
+            dados["uso"]=min(100,max(0,wddm["uso"]))
+    except Exception:pass
+    return dados
 
 
 PAGES = [
@@ -551,28 +541,58 @@ def verificar_lote(itens, cancelar, progresso):
 
 
 def dados_discos():
-    return read_json("""
-    $ErrorActionPreference='SilentlyContinue'
-    $itens=@(foreach($d in Get-PhysicalDisk){
-      $r=$null
-      try {$r=$d | Get-StorageReliabilityCounter -ErrorAction Stop} catch {}
-      [pscustomobject]@{
-        FriendlyName=$d.FriendlyName; MediaType=[int]$d.MediaType; BusType=$d.BusType.ToString()
-        HealthStatus=[int]$d.HealthStatus; OperationalStatus=($d.OperationalStatus -join ', ')
-        Size=$d.Size; SerialNumber=$d.SerialNumber
-        Temperature=$r.Temperature; TemperatureMax=$r.TemperatureMax; Wear=$r.Wear
-        PowerOnHours=$r.PowerOnHours; ReadErrorsTotal=$r.ReadErrorsTotal
-        ReadErrorsUncorrected=$r.ReadErrorsUncorrected; WriteErrorsTotal=$r.WriteErrorsTotal
-        WriteErrorsUncorrected=$r.WriteErrorsUncorrected; StartStopCycleCount=$r.StartStopCycleCount
-      }
-    })
-    ConvertTo-Json -InputObject $itens -Compress
-    """)
+    """Consulta propriedades CIM sem converter enums textualizados pelo PowerShell.
+    A ausência de contadores não invalida o inventário; Win32 é fallback de leitura.
+    """
+    try:
+        dados=read_json("""
+        $fisicos=@(Get-CimInstance -Namespace root/Microsoft/Windows/Storage -ClassName MSFT_PhysicalDisk -ErrorAction Stop)
+        $itens=@(foreach($d in $fisicos){
+          [pscustomobject]@{FriendlyName=$d.FriendlyName; MediaType=$d.MediaType; BusType=$d.BusType;
+            HealthStatus=$d.HealthStatus; OperationalStatus=($d.OperationalStatus -join ', ');
+            Size=$d.Size; Fonte='MSFT_PhysicalDisk'; ObjectId=$d.ObjectId}
+        })
+        ConvertTo-Json -InputObject $itens -Depth 4 -Compress
+        """)
+    except Exception:dados=[]
+    if not dados:
+        dados=read_json("""
+        $itens=@(Get-CimInstance Win32_DiskDrive -ErrorAction Stop | ForEach-Object {
+          [pscustomobject]@{FriendlyName=$_.Model;Size=$_.Size;BusType=$_.InterfaceType;
+            MediaType=$_.MediaType;HealthStatus=$null;OperationalStatus=$_.Status;Fonte='Win32_DiskDrive'}
+        })
+        ConvertTo-Json -InputObject $itens -Depth 4 -Compress
+        """)
+    if not isinstance(dados,list) or any(not isinstance(d,dict) for d in dados):
+        raise RuntimeError("Inventário de discos inválido.")
+    if any(d.get("ObjectId") for d in dados):
+        try:
+            raw=ps("""
+            $itens=@(foreach($d in Get-CimInstance -Namespace root/Microsoft/Windows/Storage -ClassName MSFT_PhysicalDisk){
+              try {
+                $r=Get-StorageReliabilityCounter -PhysicalDisk $d -ErrorAction Stop
+                [pscustomobject]@{ObjectId=$d.ObjectId;Temperature=$r.Temperature;TemperatureMax=$r.TemperatureMax;
+                  Wear=$r.Wear;PowerOnHours=$r.PowerOnHours;ReadErrorsTotal=$r.ReadErrorsTotal;
+                  ReadErrorsUncorrected=$r.ReadErrorsUncorrected;WriteErrorsTotal=$r.WriteErrorsTotal;
+                  WriteErrorsUncorrected=$r.WriteErrorsUncorrected;StartStopCycleCount=$r.StartStopCycleCount}
+              } catch {}
+            })
+            ConvertTo-Json -InputObject $itens -Depth 4 -Compress
+            """,12)
+            contadores=json.loads(raw)
+            for d in dados:
+                encontrados=[r for r in contadores if d.get("ObjectId") and r.get("ObjectId")==d["ObjectId"]]
+                if len(encontrados)==1:d.update(encontrados[0])
+        except Exception:pass  # Um controlador lento não apaga os discos identificados.
+    for d in dados:d.pop("ObjectId",None)
+    return dados
 
 
 def disk_cards(discos):
     estados = {0: "Saudável", 1: "Atenção", 2: "Com falha", 5: "Desconhecido"}
-    tipos = {3: "HD", 4: "SSD", 5: "Memória persistente"}
+    tipos = {3: "HDD", 4: "SSD", 5: "Memória persistente", "HDD":"HDD", "SSD":"SSD"}
+    barramentos={1:"SCSI",2:"ATAPI",3:"ATA",7:"USB",8:"RAID",10:"SAS",11:"SATA",12:"SD",13:"MMC",14:"Virtual",15:"VHD",17:"NVMe",18:"SCM",19:"UFS"}
+    estados.update({"Healthy":"Saudável","Warning":"Atenção","Unhealthy":"Com falha","Unknown":"Desconhecido"})
     campos = {"Temperature": ("Temperatura", " °C"), "TemperatureMax": ("Temperatura máxima", " °C"),
               "Wear": ("Desgaste informado", "%"), "PowerOnHours": ("Horas de uso", " h"),
               "ReadErrorsTotal": ("Erros de leitura", ""), "ReadErrorsUncorrected": ("Erros de leitura não corrigidos", ""),
@@ -581,10 +601,12 @@ def disk_cards(discos):
     cards = []
     for d in discos:
         tipo = tipos.get(d.get("MediaType"), "Não informado")
-        bus = d.get("BusType") or ""
+        bus = barramentos.get(d.get("BusType"),d.get("BusType") or "")
+        if bus=="NVMe":tipo="SSD NVMe"
         status = estados.get(d.get("HealthStatus"), "Não informado")
         info = {"Saúde informada pelo Windows": status, "Tipo": f"{tipo} {bus}".strip(),
-                "Capacidade": f"{(d.get('Size') or 0)/2**30:.1f} GiB"}
+                "Capacidade": f"{d['Size']/2**30:.1f} GiB" if isinstance(d.get("Size"),(int,float)) and d["Size"]>0 else "Não informado",
+                "Fonte":d.get("Fonte") or "Windows", "Estado operacional":str(d.get("OperationalStatus") or "Não informado")}
         for key,(nome,unidade) in campos.items():
             v = d.get(key)
             info[nome] = f"{v}{unidade}" if v is not None and not (key.startswith("Temperature") and v == 0) else "Não informado"

@@ -97,7 +97,7 @@ def row(self, row, refiltrar=True):
         self.ultima_manutencao.setToolTip(row[1]+" • "+row[0])
 
 # Registra o resultado com limite de texto e permite omitir detalhes sensíveis.
-def complete(self, name, result, detalhes=None, registrar_detalhes=True):
+def complete(self, name, result, detalhes=None, registrar_detalhes=True, mostrar_popup=True):
     state, msg = ("Erro", str(result)) if isinstance(result, Exception) else result
     row = [time.strftime("%d/%m/%Y %H:%M:%S"), name, state, (msg + ("\n\n"+str(detalhes) if detalhes and registrar_detalhes else ""))[:4000] or state]
     self.row(row)
@@ -111,7 +111,7 @@ def complete(self, name, result, detalhes=None, registrar_detalhes=True):
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
     except OSError:
         QMessageBox.warning(self,"WinOptimus","Não foi possível salvar o histórico. O resultado permanece nesta sessão.")
-    if state not in ("Solicitado", "Iniciado"):
+    if mostrar_popup and state not in ("Solicitado", "Iniciado"):
         from visual import resultado
         if name == "Esvaziar lixeira" and state == "Executado" and not msg:
             msg = "A lixeira foi esvaziada."
