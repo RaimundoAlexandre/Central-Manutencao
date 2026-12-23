@@ -1,3 +1,9 @@
+## WinOptimus 1.4.4
+
+- Análise rápida: resumo compacto com índice orientativo (OK=1, atenção=0,5, falha=0; consultas informativas ou inconclusivas não entram no cálculo), contagem de verificações e última análise. O índice não é um benchmark nem certifica a saúde do PC.
+- Mais detalhes: cartões com resultados e recomendações, rolagem interna independente e botões fixos; temas claro e escuro. Progresso real por consulta concluída e tempo decorrido.
+- Sete consultas exclusivamente de leitura iniciadas pelo usuário; cache existente, restante do painel e protocolo incremental desde 1.3.13 preservados.
+
 ## WinOptimus 1.4.3
 
 - Gerenciar discos: unidades montadas em cartões compactos, ocupação e capacidade, aba interna de detalhes e exportação; reservas do sistema fora da visão principal.

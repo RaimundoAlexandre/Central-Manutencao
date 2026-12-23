@@ -249,6 +249,36 @@ Inicialização do Windows|Windows startup|Inicio de Windows|Démarrage de Windo
 Proteção do Windows|Windows protection|Protección de Windows|Protection Windows|Windows-Schutz
 Espaço em disco|Disk space|Espacio en disco|Espace disque|Speicherplatz
 Programas desatualizados|Outdated programs|Programas desactualizados|Programmes obsolètes|Veraltete Programme
+Mais detalhes|More details|Más detalles|Plus de détails|Weitere Details
+Voltar ao resumo|Back to summary|Volver al resumen|Retour au résumé|Zur Übersicht
+Índice de diagnóstico|Diagnostic score|Índice de diagnóstico|Indice de diagnostic|Diagnosewert
+de 100|out of 100|de 100|sur 100|von 100
+OK vale 1, atenção 0,5 e falha 0. Informações e consultas inconclusivas não entram na nota.|OK counts as 1, warning as 0.5 and failure as 0. Informational and inconclusive checks are excluded.|OK vale 1, atención 0,5 y fallo 0. Se excluyen información y consultas inconclusas.|OK vaut 1, attention 0,5 et échec 0. Les informations et résultats non concluants sont exclus.|OK zählt 1, Warnung 0,5 und Fehler 0. Informationen und unklare Ergebnisse zählen nicht.
+Inicie para consultar o sistema.|Start to check the system.|Inicie para consultar el sistema.|Lancez pour vérifier le système.|Starten Sie die Systemprüfung.
+Falhas identificadas|Issues found|Fallos identificados|Anomalies détectées|Fehler erkannt
+Requer atenção|Needs attention|Requiere atención|Attention requise|Aufmerksamkeit erforderlich
+Sem alertas confirmados|No confirmed alerts|Sin alertas confirmadas|Aucune alerte confirmée|Keine bestätigten Warnungen
+Sem avaliação suficiente|Not enough results|Resultados insuficientes|Résultats insuffisants|Unzureichende Ergebnisse
+verificação satisfatória|satisfactory check|verificación satisfactoria|vérification satisfaisante|erfolgreiche Prüfung
+verificações satisfatórias|satisfactory checks|verificaciones satisfactorias|vérifications satisfaisantes|erfolgreiche Prüfungen
+recomendação de manutenção|maintenance recommendation|recomendación de mantenimiento|recommandation de maintenance|Wartungsempfehlung
+recomendações de manutenção|maintenance recommendations|recomendaciones de mantenimiento|recommandations de maintenance|Wartungsempfehlungen
+informativa|informational|informativa|informatif|informativ
+informativas|informational|informativas|informatifs|informativ
+inconclusiva|inconclusive|inconclusa|non concluant|unklar
+inconclusivas|inconclusive|inconclusas|non concluants|unklar
+Normal|Normal|Normal|Normal|Normal
+Atenção|Attention|Atención|Attention|Achtung
+Falha|Failure|Fallo|Échec|Fehler
+Informativo|Informational|Informativo|Informatif|Informativ
+Inconclusivo|Inconclusive|Inconcluso|Non concluant|Unklar
+Revise os arquivos na ferramenta Limpeza.|Review files in Cleanup.|Revise los archivos en Limpieza.|Vérifiez les fichiers dans Nettoyage.|Dateien unter Bereinigung prüfen.
+Revise os programas de inicialização, se necessário.|Review startup programs if needed.|Revise los programas de inicio si es necesario.|Vérifiez les programmes de démarrage si nécessaire.|Autostartprogramme bei Bedarf prüfen.
+Confira a proteção na página Diagnóstico.|Check protection in Diagnostics.|Compruebe la protección en Diagnóstico.|Vérifiez la protection dans Diagnostic.|Schutz unter Diagnose prüfen.
+Confira os dispositivos na página Sistema.|Check devices on the System page.|Compruebe los dispositivos en Sistema.|Vérifiez les périphériques dans Système.|Geräte unter System prüfen.
+Consulte Saúde dos discos.|Check Disk health.|Consulte Salud de discos.|Consultez Santé des disques.|Laufwerkszustand prüfen.
+Revise o espaço em Armazenamento.|Review space in Storage.|Revise el espacio en Almacenamiento.|Vérifiez l’espace dans Stockage.|Speicherplatz unter Speicher prüfen.
+Revise as atualizações na página Programas.|Review updates on the Apps page.|Revise las actualizaciones en Programas.|Vérifiez les mises à jour dans Programmes.|Updates unter Programme prüfen.
 Aguardando análise|Waiting for analysis|Esperando análisis|En attente d’analyse|Warte auf Analyse
 Analisar novamente|Analyze again|Analizar de nuevo|Analyser à nouveau|Erneut analysieren
 Última análise|Last analysis|Último análisis|Dernière analyse|Letzte Analyse

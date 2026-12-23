@@ -10,7 +10,7 @@ from componentes import Curve,IconeLabel,box,label,button,DescricaoCartao,Rotulo
 from catalogo_acoes import NOMES,ICONES
 from idioma import tr
 from sistema import DATA,gpu
-from tema import estado_visual
+from painel_analise import montar_analise
 import analise_rapida
 
 # A descrição de cada categoria informa o que o painel existente contém.
@@ -97,18 +97,7 @@ def dashboard(self,l):
         self.metrics.append((f,a,d,c))
     self.central_painel=QBoxLayout(QBoxLayout.LeftToRight);self.central_painel.setSpacing(8);l.addLayout(self.central_painel)
     analise=box(self.central_painel,weight=1);analise.setSpacing(4)
-    header=QHBoxLayout();header.addWidget(IconeLabel("activity",22));titulo=label("Análise rápida do sistema","section");titulo.setWordWrap(True);header.addWidget(titulo,1);analise.addLayout(header)
-    self.analise_linhas={}
-    for chave,titulo in analise_rapida.ITENS:
-        row=QHBoxLayout();row.setSpacing(5)
-        n=RotuloElidido(titulo)
-        row.addWidget(n,1)
-        valor=RotuloElidido("—","sub");valor.setAlignment(Qt.AlignRight|Qt.AlignVCenter)
-        row.addWidget(valor,1);analise.addLayout(row)
-        self.analise_linhas[chave]=valor
-    bottom=QBoxLayout(QBoxLayout.LeftToRight);self.analise_bottom=bottom;self.analise_resumo=label("Aguardando análise","sub");self.analise_resumo.setWordWrap(True);bottom.addWidget(self.analise_resumo,1)
-    self.analisar_btn=button("Iniciar análise",lambda:iniciar_analise(self),"search","blue")
-    bottom.addWidget(self.analisar_btn);analise.addLayout(bottom)
+    montar_analise(self,analise)
     rapido=box(self.central_painel,weight=1);rapido.setSpacing(6)
     rapido.addWidget(label("Ações rápidas","section"))
     self.atalhos_grid=QGridLayout();self.atalhos_grid.setSpacing(5);rapido.addLayout(self.atalhos_grid)
@@ -126,9 +115,6 @@ def dashboard(self,l):
     foot.addWidget(self.up,1);foot.addWidget(self.ultima_manutencao,1)
     from tela_atualizacao import verificar_atualizacoes
     foot.addWidget(button("Verificar atualizações",lambda:verificar_atualizacoes(self),"refresh"))
-    self.analise_data=label("Última análise: —","sub");self.analise_data.setWordWrap(True)
-    analise.insertWidget(1,self.analise_data)
-    mostrar_analise(self,self.analise_resultado)
 
 
 def _grade(grid,widgets,colunas):
@@ -144,7 +130,9 @@ def reflow_painel(self,largura):
     if not hasattr(self,"central_painel"):return
     horizontal=largura>=800 and sum(self.central_painel.itemAt(i).minimumSize().width() for i in range(self.central_painel.count()))+8<=largura
     self.central_painel.setDirection(QBoxLayout.LeftToRight if horizontal else QBoxLayout.TopToBottom)
-    self.analise_bottom.setDirection(QBoxLayout.LeftToRight if largura>=680 else QBoxLayout.TopToBottom)
+    largura_analise=(largura-8)//2-32 if horizontal else largura-32
+    botoes=self.analise_detalhes.sizeHint().width()+self.analisar_btn.sizeHint().width()+8
+    self.analise_bottom.setDirection(QBoxLayout.LeftToRight if largura_analise>=botoes else QBoxLayout.TopToBottom)
     # No rodapé compacto, evita que um botão longo concorra com as duas
     # informações de status. Em 16:9 conserva o rodapé horizontal.
     self.rodape_painel.setDirection(QBoxLayout.LeftToRight if largura>=680 else QBoxLayout.TopToBottom)
@@ -154,36 +142,6 @@ def reflow_painel(self,largura):
         b.setFixedHeight(max(62,8+3+b.icone_atalho.height()+2*fm.lineSpacing()))
     _grade(self.atalhos_grid,self.atalhos_cards,cols)
     _grade(self.categorias_grid,self.categorias_cards,4 if largura>=830 else 2 if largura>=380 else 1)
-
-
-def mostrar_analise(self,dados):
-    """Resultados desconhecidos continuam explicitamente desconhecidos."""
-    dados=analise_rapida.validar(dados)
-    if not dados:return
-    self.analise_resultado=dados
-    for chave,(estado,valor) in dados["resultados"].items():
-        w=self.analise_linhas[chave];w.setText(analise_rapida.apresentar(valor,tr));estado_visual(w,estado)
-    confirmados=sum(estado!="neutro" for estado,_ in dados["resultados"].values())
-    self.analise_resumo.setText(f"{confirmados}/{len(analise_rapida.ITENS)} "+tr("consultas com resultado"))
-    self.analise_data.setText(tr("Última análise")+": "+datetime.datetime.fromtimestamp(dados["data"]).strftime("%d/%m/%Y %H:%M"))
-    self.analisar_btn.setText(tr("Analisar novamente"))
-
-
-def iniciar_analise(self):
-    """Um clique explícito inicia uma única tarefa de leitura em segundo plano."""
-    if self.analise_ativa:return
-    if self.busy:
-        self.analise_resumo.setText(tr("Aguarde a manutenção atual."));return
-    self.analise_ativa=True;self.analisar_btn.setEnabled(False)
-    self.analise_resumo.setText(tr("Analisando…"))
-    def receber(dados):
-        self.analise_ativa=False;self.analisar_btn.setEnabled(True)
-        if isinstance(dados,Exception) or analise_rapida.validar(dados) is None:
-            self.analise_resumo.setText(tr("Análise indisponível"));return
-        mostrar_analise(self,dados)
-        try:analise_rapida.salvar_cache(self.analise_cache,dados)
-        except (OSError,ValueError):self.analise_data.setToolTip(tr("Resultado disponível nesta sessão."))
-    self.worker(analise_rapida.analisar,receber)
 
 
 def got_hw(self,r):

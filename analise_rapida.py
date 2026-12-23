@@ -106,16 +106,17 @@ CONSULTAS = dict(zip((k for k,_ in ITENS),
                      (_limpeza,_inicio,_seguranca,_dispositivos,_discos,_espaco,_programas)))
 
 
-def analisar():
+def analisar(progresso=None):
     """Executa só por solicitação; cada falha é isolada e exibida como desconhecida."""
     resultados={}
-    for chave,_ in ITENS:
+    for indice,(chave,_) in enumerate(ITENS,1):
         try:
             estado,valor=CONSULTAS[chave]()
             if estado not in ESTADOS or not isinstance(valor,str):raise ValueError("Resultado inválido.")
             resultados[chave]=[estado,valor[:180]]
         except Exception:
             resultados[chave]=["neutro","Indisponível"]
+        if progresso is not None:progresso(indice)
     return {"schema":1,"data":time.time(),"resultados":resultados}
 
 
@@ -131,6 +132,30 @@ def validar(dados):
     for v in linhas.values():
         if not isinstance(v,list) or len(v)!=2 or not isinstance(v[0],str) or v[0] not in ESTADOS or not isinstance(v[1],str) or len(v[1])>180:return None
     return dados
+
+
+def resumir(dados):
+    """Índice orientativo: OK=1, atenção=0,5, falha=0; informação e N/D sem peso.
+
+    Preserva o esquema de cache anterior. Limpeza parcial e dispositivos sem
+    estado conhecido não são evidências de falha. Espaço acima do limite
+    de atenção já era registrado como informativo nas versões anteriores.
+    """
+    dados=validar(dados)
+    if dados is None:return None
+    estados={}
+    for chave,(estado,valor) in dados["resultados"].items():
+        if chave=="limpeza" and estado=="aviso" and valor.endswith(" • parcial"):
+            estado="neutro"
+        if chave=="dispositivos" and estado=="aviso" and valor.endswith(" sem estado informado"):
+            estado="neutro"
+        if chave=="espaco" and estado=="info":
+            estado="sucesso"
+        estados[chave]=estado
+    contagem={estado:list(estados.values()).count(estado) for estado in ESTADOS}
+    avaliados=sum(contagem[k] for k in ("sucesso","aviso","erro"))
+    nota=round(100*(contagem["sucesso"]+.5*contagem["aviso"])/avaliados) if avaliados else None
+    return {"nota":nota,"avaliados":avaliados,"contagem":contagem,"estados":estados}
 
 
 def ler_cache(path):

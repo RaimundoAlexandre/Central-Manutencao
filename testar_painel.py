@@ -34,8 +34,19 @@ for filhao,pai in INTERNAS.items():
 simulado={k:(lambda:("sucesso","Resultado de teste")) for k,_ in ar.ITENS}
 def falhar():raise RuntimeError("Consulta indisponível")
 simulado["seguranca"]=falhar
+etapas=[]
 with patch.dict(ar.CONSULTAS,simulado):
-    dados=ar.analisar()
+    dados=ar.analisar(etapas.append)
+assert etapas==list(range(1,8))
+assert ar.resumir(dados)["nota"]==100 and ar.resumir(dados)["avaliados"]==6
+from copy import deepcopy
+parcial=deepcopy(dados)
+parcial["resultados"]["discos"]=["aviso","Atenção"]
+parcial["resultados"]["limpeza"]=["aviso","1 MiB • parcial"]
+assert ar.resumir(parcial)["nota"]==90 and ar.resumir(parcial)["contagem"]["neutro"]==2
+sem_dados=deepcopy(dados)
+sem_dados["resultados"]={k:["neutro","Indisponível"] for k,_ in ar.ITENS}
+assert ar.resumir(sem_dados)["nota"] is None
 assert dados["resultados"]["seguranca"]==["neutro","Indisponível"]
 assert ar.validar(dados) is dados
 assert ar.validar({"schema":1,"data":float("nan"),"resultados":dados["resultados"]}) is None
@@ -76,11 +87,24 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
         w.analisar_btn.click();assert w.analise_ativa and not w.analisar_btn.isEnabled()
         w.analisar_btn.click();worker.assert_called_once()
         fn,callback=worker.call_args.args
-        assert fn is consulta
+        consulta.return_value=dados
+        assert fn()==dados
+        consulta.assert_called_once()
+        w.analise_sinal.etapa.emit(3);app.processEvents()
+        assert w.analise_progresso.value()==3
         callback(dados)
+        consulta.reset_mock()
     assert not w.analise_ativa and w.analisar_btn.isEnabled()
     assert ar.ler_cache(cache)==dados
     assert "6/7" in w.analise_resumo.text()
+    assert w.analise_nota.nota==100 and not w.analise_progresso.isVisible()
+    w.analise_detalhes.click();app.processEvents()
+    assert w.analise_stack.currentIndex()==1
+    assert w.analise_scroll.verticalScrollBar().maximum()>0
+    w.analise_scroll.verticalScrollBar().setValue(w.analise_scroll.verticalScrollBar().maximum())
+    assert w.analisar_btn.isVisible() and w.analise_detalhes.isVisible()
+    w.analise_detalhes.click();assert w.analise_stack.currentIndex()==0
+    consulta.assert_not_called()
     with patch.object(w,"worker") as worker:
         w.busy=True;w.analisar_btn.click();worker.assert_not_called();w.busy=False
     # Favorito interno antigo continua resolvendo para o painel-pai.
@@ -97,6 +121,16 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
         w.counter=1;w.reading=False;w.tick()
     assert "2 un." in w.metrics[3][2].text()
     assert "C:" in w.metrics[3][2].toolTip() and "D:" in w.metrics[3][2].toolTip()
+    # Capturas representativas: misturam resultados reais possíveis, com avisos
+    # e dados inconclusivos, sem alterar o cache persistido pelo teste.
+    from painel_analise import mostrar_analise
+    visual_dados=deepcopy(dados)
+    visual_dados["resultados"]={
+        "limpeza":["info","416,4 KiB • elegível"],"inicio":["info","15 entradas registradas"],
+        "seguranca":["sucesso","Defender ativo"],"dispositivos":["sucesso","161 com estado OK"],
+        "discos":["neutro","Saúde não confirmada"],"espaco":["info","2 un. • 104,4 GiB livres"],
+        "programas":["aviso","16 atualizações identificadas"]}
+    mostrar_analise(w,visual_dados)
     # Registra a matriz completa, não interrompe na primeira página.
     def limites(pagina):
         """Diagnóstico das larguras reais: evita adivinhar a causa em outra máquina."""
@@ -125,10 +159,20 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
                     if pagina.horizontalScrollBar().maximum():
                         falhas_layout.append((tema,chave,tamanho,"rolagem horizontal",pagina.horizontalScrollBar().maximum(),pagina.viewport().width(),pagina.widget().minimumSizeHint().width(),limites(pagina)))
             w.go("inicio");app.processEvents()
+            altura=w.analise_stack.height();w.analise_detalhes.click();app.processEvents()
+            assert w.analise_stack.height()==altura and w.analise_scroll.verticalScrollBar().maximum()>0
+            assert w.analise_scroll.widget().width()<=w.analise_scroll.viewport().width()
+            w.analise_detalhes.click();app.processEvents()
             if tamanho==(1280,720):
                 if w.stack.currentWidget().verticalScrollBar().maximum() or w.nav_scroll.verticalScrollBar().maximum():
                     falhas_layout.append((tema,tamanho,"rolagem vertical inicial",w.stack.currentWidget().verticalScrollBar().maximum(),w.nav_scroll.verticalScrollBar().maximum(),w.central_painel.direction(),w.stats.columnCount()))
                 assert w.grab().save(str(destino/f"inicio-{tema}.png"))
+                altura=w.analise_stack.height();w.analise_detalhes.click();app.processEvents()
+                assert w.analise_stack.height()==altura and w.analise_scroll.verticalScrollBar().maximum()>0
+                assert w.analise_scroll.horizontalScrollBar().maximum()==0
+                w.analise_scroll.verticalScrollBar().setValue(0)
+                assert w.grab().save(str(destino/f"analise-detalhes-{tema}.png"))
+                w.analise_detalhes.click();app.processEvents()
                 w.go("sistema");app.processEvents();assert w.grab().save(str(destino/f"sistema-{tema}.png"))
             if tamanho==(850,600):
                 w.go("sobre");app.processEvents();assert w.grab().save(str(destino/f"sobre-compacto-{tema}.png"))
