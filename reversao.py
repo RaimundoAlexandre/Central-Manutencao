@@ -113,12 +113,23 @@ class PainelReversao(QWidget):
         self.notice=label("Consulte as alterações registradas para restaurar os valores anteriores.","sub");self.notice.setWordWrap(True);l.addWidget(self.notice)
         self.progresso=barra_progresso(12,True,False);self.progresso.hide();l.addWidget(self.progresso)
         self.grid=QGridLayout();self.grid.setContentsMargins(0,0,0,0);l.addLayout(self.grid)
-        self.cards={}
+        self.cards={};self.colunas=2
         for i,(fonte,(titulo,desc,icone)) in enumerate(FONTES.items()):
             c=cartao_grade(self.grid,i,titulo,icone);d=label(desc,"sub");d.setWordWrap(True);c.addWidget(d)
             b=QVBoxLayout();c.addLayout(b);self.cards[fonte]=b
         nota=label("Somente alterações registradas são reversíveis aqui. Limpeza, formatação e exclusão de arquivos não são desfeitas.","warning");nota.setWordWrap(True);l.addWidget(nota)
         self.render()
+
+    def reflow(self,largura):
+        """Preserva duas colunas no painel amplo e empilha cartões em telas estreitas."""
+        colunas=2 if largura>=800 else 1
+        if self.colunas==colunas:return
+        self.colunas=colunas
+        # O layout interno pertence ao cartão registrado por cartao_grade.
+        frames=[c.parentWidget() for c in self.cards.values()]
+        for frame in frames:self.grid.removeWidget(frame)
+        for i,frame in enumerate(frames):self.grid.addWidget(frame,i//colunas,i%colunas)
+        for i in range(2):self.grid.setColumnStretch(i,int(i<colunas))
 
     def carregar(self):
         """Consulta explícita; nenhum ajuste é executado ao navegar."""

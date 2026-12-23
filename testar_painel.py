@@ -109,6 +109,8 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
                 w.go(chave);app.processEvents()
                 assert w.stack.currentIndex()==INDICES[chave]
                 assert (w.width(),w.height())==tamanho,(tema,chave,w.size(),w.minimumSize(),w.minimumSizeHint())
+                if chave=="reversao":
+                    assert w.painel_reversao.colunas==(2 if tamanho[0]==1280 else 1)
                 if chave!="historico":
                     assert w.stack.currentWidget().horizontalScrollBar().maximum()==0,(tema,chave,tamanho)
             w.go("inicio");app.processEvents()

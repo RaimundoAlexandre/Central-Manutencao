@@ -330,6 +330,7 @@ def cartao_grade(grid, i, titulo, icone=None):
     header=QHBoxLayout()
     if icone:
         simb=IconeLabel(icone,22);header.addWidget(simb)
-    header.addWidget(label(titulo,"section"),1);v.addLayout(header)
+    # O título pode ocupar duas linhas nas colunas compactas, sem ampliar o diálogo.
+    nome=label(titulo,"section");nome.setWordWrap(True);header.addWidget(nome,1);v.addLayout(header)
     grid.addWidget(frame,i//2,i%2)
     return v

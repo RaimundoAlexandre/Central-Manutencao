@@ -289,6 +289,7 @@ def reflow(self):
         self.stats.addWidget(frame, j // k, j % k)
     from dashboard import reflow_painel
     reflow_painel(self, largura)
+    if hasattr(self,"painel_reversao"):self.painel_reversao.reflow(largura)
 
 # Abre o seletor de ferramentas e favoritos.
 def buscar(self):
