@@ -164,7 +164,7 @@ class TelaPoliticas(QDialog):
         painel(layout,"Políticas do Windows","Controle local das atualizações e reinicializações.","shield")
         layout.addWidget(texto("Configuração local • Nenhum ajuste é aplicado sem confirmação. Outras políticas podem prevalecer; algumas alterações exigem reiniciar o PC.","sub"))
         scroll=QScrollArea(); scroll.setWidgetResizable(True); layout.addWidget(scroll)
-        body=QWidget(); self.cards=QGridLayout(body);self.card_count=0; scroll.setWidget(body)
+        body=QWidget();body.setObjectName("scrollBody"); self.cards=QGridLayout(body);self.card_count=0; scroll.setWidget(body)
         self.controls=[]
         update=self.card("Windows Update","Controla apenas as atualizações automáticas. A verificação manual e os serviços permanecem disponíveis.")
         self.upstate=texto("Consultando…","sub"); update.addWidget(self.upstate)

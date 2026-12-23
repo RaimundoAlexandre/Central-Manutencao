@@ -39,6 +39,8 @@ QListWidget#appGrid{background:transparent}
 QListWidget#appGrid::item{background:#191c22;border:1px solid #2c3037;border-radius:8px;padding:8px}
 QListWidget#appGrid::item:hover{border-color:#527aa3}
 QListWidget#appGrid::item:selected{background:#253b59;border-color:#527aa3}
+QListWidget#appGrid::indicator{width:15px;height:15px;border:1px solid #527aa3;border-radius:3px;background:#232c38}
+QListWidget#appGrid::indicator:checked{background:#2563cd;border:2px solid #86bbff}
 QPushButton#filter:checked{background:#253b59;color:#91c2ff;border-color:#527aa3}
 QSlider::groove:horizontal{background:#354150;height:6px;border-radius:3px}
 QSlider::handle:horizontal{background:#86bbff;width:16px;margin:-5px 0;border-radius:8px}
@@ -46,7 +48,7 @@ QCheckBox{spacing:8px}
 QCheckBox::indicator{width:15px;height:15px}
 QTableWidget,QPlainTextEdit,QAbstractItemView{background:#191f27;alternate-background-color:#202731;border:none;selection-background-color:#275088}
 QHeaderView::section{background:#263342;color:#e5e7eb;border:none;padding:8px}
-QScrollArea{border:none;background:transparent}
+QScrollArea,QScrollArea > QWidget,QWidget#scrollBody{border:none;background:#121417}
 QScrollBar:vertical{width:9px;background:#171c22}
 QScrollBar::handle:vertical{background:#425470;border-radius:4px;min-height:24px}
 QToolTip{background:#28374c;color:white}

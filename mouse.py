@@ -138,7 +138,7 @@ class TelaMouse(QDialog):
         if self.job or self.atual is None:return
         a=self.atual
         novo=dict(speed=self.slider.value(),accel=(*a["accel"][:2],(a["accel"][2] or 1) if self.precision.isChecked() else 0),
-            swap=bool(self.primary.currentIndex()),click=self.click.value(),scroll=0xffffffff if self.page.isChecked() else a["scroll"] if a["scroll"]!=0xffffffff and a["scroll"]>100 and self.scroll.value()==100 else self.scroll.value(),
+            swap=bool(self.primary.currentIndex()),click=a["click"] if a["click"]<100 and self.click.value()==100 else self.click.value(),scroll=0xffffffff if self.page.isChecked() else a["scroll"] if a["scroll"]!=0xffffffff and a["scroll"]>100 and self.scroll.value()==100 else self.scroll.value(),
             route=a["route"] if self.inactive.isChecked()==(a["route"]==2) else 2 if self.inactive.isChecked() else 0,
             trails=a["trails"] if self.trails.value()==min(7,a["trails"]) else self.trails.value())
         if novo!=a and confirmar(self,"Aplicar as configurações selecionadas do mouse?","Aplicar"):

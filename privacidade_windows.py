@@ -116,7 +116,7 @@ class TelaPrivacidade(QDialog):
         layout=QVBoxLayout(self);painel(layout,"Privacidade do Windows e Office","Gerencie as políticas de privacidade da conta e do sistema.","shield")
         layout.addWidget(texto("Políticas locais • Aplicação manual e reversível. Não desativa serviços de segurança nem garante anonimato.","sub"))
         scroll=QScrollArea();scroll.setWidgetResizable(True);layout.addWidget(scroll,1)
-        body=QWidget();cards=QGridLayout(body);scroll.setWidget(body)
+        body=QWidget();body.setObjectName("scrollBody");cards=QGridLayout(body);scroll.setWidget(body)
         for i,(key,(title,description)) in enumerate(DESCRIPTIONS.items()):
             card=cartao_grade(cards,i,title,"shield");desc=texto(description,"sub");desc.setWordWrap(True);desc.setToolTip(description);card.addWidget(desc)
             status=texto("Consultando…","sub");card.addWidget(status)

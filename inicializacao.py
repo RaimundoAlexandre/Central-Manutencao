@@ -68,7 +68,7 @@ class TelaInicializacao(QDialog):
         l=QVBoxLayout(self);l.setContentsMargins(18,16,18,16);l.setSpacing(10)
         painel(l,"Gerenciar inicialização","Controle os programas registrados para iniciar com sua conta.","power")
         self.busca=QLineEdit();self.busca.setPlaceholderText("Buscar aplicativos…");l.addWidget(self.busca)
-        scroll=QScrollArea();scroll.setWidgetResizable(True);self.content=QWidget();self.cards=QVBoxLayout(self.content)
+        scroll=QScrollArea();scroll.setWidgetResizable(True);self.content=QWidget();self.content.setObjectName("scrollBody");self.cards=QVBoxLayout(self.content)
         self.cards.setContentsMargins(0,0,0,0);scroll.setWidget(self.content);l.addWidget(scroll,1)
         self.notice=label("Consultando…","sub");self.notice.setWordWrap(True);l.addWidget(self.notice)
         row=QHBoxLayout();l.addLayout(row);self.native=button("Gerenciar demais entradas no Windows",self.avancado);row.addWidget(self.native)

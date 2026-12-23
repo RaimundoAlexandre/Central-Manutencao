@@ -47,6 +47,7 @@ assert dlg.lista.count()==16
 rect1=dlg.lista.visualItemRect(dlg.lista.item(0))
 rect2=dlg.lista.visualItemRect(dlg.lista.item(1))
 assert rect1.y()==rect2.y() and rect1.x()!=rect2.x(),(rect1,rect2)
+assert rect1.width()>=dlg.lista.gridSize().width()-16,(rect1,dlg.lista.gridSize())
 dlg.lista.item(0).setCheckState(Qt.Checked);assert dlg.remove.isEnabled()
 fechar(dlg)
 

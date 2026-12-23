@@ -1,7 +1,7 @@
 """Componentes reutilizáveis da interface e execução em segundo plano."""
-from PySide6.QtCore import Qt, QThread, Signal, QPointF, QRectF
+from PySide6.QtCore import Qt, QThread, Signal, QPointF, QRectF, QSize, QEvent, QObject
 from PySide6.QtGui import QIcon, QPainter, QColor, QPen, QPolygonF
-from PySide6.QtWidgets import QLabel, QFrame, QHBoxLayout, QVBoxLayout, QPushButton, QWidget
+from PySide6.QtWidgets import QLabel, QFrame, QHBoxLayout, QVBoxLayout, QPushButton, QWidget, QStyledItemDelegate
 from sistema import ASSETS
 from idioma import tr
 
@@ -107,9 +107,26 @@ def painel(layout, titulo, subtitulo="", icone=None):
         sub=label(subtitulo,"sub");sub.setWordWrap(True);col.addWidget(sub)
     row.addLayout(col,1);layout.addLayout(row)
 
+class _CartoesDelegate(QStyledItemDelegate):
+    """Ocupa a célula inteira, inclusive quando o texto da aplicação é curto."""
+    def sizeHint(self, option, index):
+        tamanho=self.parent().gridSize()
+        return QSize(max(1,tamanho.width()-8),max(1,tamanho.height()-8))
+
+class _GradeResponsiva(QObject):
+    """Ajusta a largura das duas colunas ao viewport, sem refazer a lista."""
+    def __init__(self,lista,altura):
+        super().__init__(lista);self.lista=lista;self.altura=altura
+        lista.viewport().installEventFilter(self)
+    def eventFilter(self,obj,event):
+        if event.type()==QEvent.Resize:
+            w=event.size().width()
+            novo=QSize(max(1,(w-8)//2 if w>=480 else w-8),self.altura)
+            if self.lista.gridSize()!=novo:self.lista.setGridSize(novo)
+        return super().eventFilter(obj,event)
+
 def configurar_grade(lista, largura=380, altura=64):
     """Grade de cartões com fluxo horizontal e rolagem vertical."""
-    from PySide6.QtCore import QSize
     from PySide6.QtWidgets import QListView
     lista.setViewMode(QListView.ListMode)
     lista.setFlow(QListView.LeftToRight)
@@ -121,6 +138,8 @@ def configurar_grade(lista, largura=380, altura=64):
     lista.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
     lista.setWordWrap(True)
     lista.setObjectName("appGrid")
+    lista.setItemDelegate(_CartoesDelegate(lista))
+    lista._grade_responsiva=_GradeResponsiva(lista,altura)
 
 def cartao_grade(grid, i, titulo, icone=None):
     """Mesmo cartão e geometria para controles de configuração em duas colunas."""

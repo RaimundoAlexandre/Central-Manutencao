@@ -148,6 +148,9 @@ class Seletor(QDialog):
         self.consulta = ""
         self.escolha = None
         layout = QVBoxLayout(self)
+        if pacotes and remoto:
+            from componentes import painel
+            painel(layout,titulo,"Selecione aplicativos e revise antes de instalar.","package")
         filtros = QHBoxLayout()
         layout.addLayout(filtros)
         self.busca = QLineEdit()

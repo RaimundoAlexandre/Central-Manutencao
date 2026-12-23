@@ -171,13 +171,6 @@ class TelaAppsNativos(QDialog):
         super().showEvent(event)
         if self.first:self.first=False;self.executar(inventario_visual)
 
-    def resizeEvent(self,event):
-        super().resizeEvent(event)
-        # Duas colunas nas dimensões usuais, sem cortar o conteúdo em janelas menores.
-        if hasattr(self,"lista"):
-            w=self.lista.viewport().width()
-            self.lista.setGridSize(QSize(max(230,(w-12)//2) if w>=480 else max(180,w-12),68))
-
     def selecionados(self):
         return [self.lista.item(i).data(Qt.UserRole) for i in range(self.lista.count()) if self.lista.item(i).checkState()==Qt.Checked]
 
