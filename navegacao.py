@@ -147,11 +147,9 @@ def montar_interface(self, live):
                 l.addWidget(label(titulo, "section"))
                 self.grid(l, nomes, icone)
             if chave == "reversao":
-                card=box(l)
-                desc=label("Restaure ajustes nos painéis que já oferecem reversão. Limpeza e exclusões não podem ser desfeitas aqui.","sub")
-                desc.setWordWrap(True);card.addWidget(desc)
-                self.grid(card,("Políticas de grupo","Privacidade do Windows e Office","Inicialização"),"history")
-                card.addWidget(button("Consultar histórico",lambda:self.go("historico"),"history"))
+                from reversao import PainelReversao
+                self.painel_reversao=PainelReversao(self);l.addWidget(self.painel_reversao)
+                self.grid(l,("Políticas de grupo","Privacidade do Windows e Office","Inicialização"),"history")
             if chave == "configuracoes":
                 configs=QHBoxLayout();l.addLayout(configs)
                 card=box(configs,weight=1)
@@ -216,7 +214,7 @@ def go(self, i):
     for j, b in enumerate(self.nav):
         b.setChecked(i == j)
     self.nav_scroll.ensureWidgetVisible(self.nav[i])
-    if self.pagina_atual=="otimizacao" and self.live and not self.painel_otimizacoes.iniciado:
+    if self.pagina_atual=="otimizacao" and self.live and not self.painel_otimizacoes.iniciado and not self.busy:
         self.painel_otimizacoes.carregar()
 
 # Vincula o identificador da ação ao despachante e à dica técnica.

@@ -138,7 +138,7 @@ def start(self, name):
         return
     # Abrir um cartão nunca inicia uma alteração. Consultas e ferramentas locais
     # que já têm sua própria interface também ficam acessíveis durante manutenção.
-    independentes = {"qr", "buscar_arquivos", "info", "arquivos_bloqueados"}
+    independentes = {"qr", "buscar_arquivos", "info", "arquivos_bloqueados", "discos"}
     if self.busy and (cmd not in independentes or (cmd == "info" and not self.hw)):
         # A fila guarda intenções, não autorizações: cada ação é revista quando chegar sua vez.
         if self.confirm("Há uma manutenção em andamento. Adicionar "+name+" à fila? A ação ainda exigirá sua confirmação.","Adicionar à fila"):
@@ -296,13 +296,12 @@ def start(self, name):
         if not ok or not pasta:return
         cancelar = Event()
         self.dispatch(name, "pastas", lambda: analisar_pasta(
-            pasta, limite * 1048576, duplicados, cancelar))
+            pasta, limite * 1048576, duplicados, cancelar, estruturado=True))
         self.progress.layout().addWidget(button("Cancelar análise", cancelar.set))
         return
     if cmd == "discos":
-        exe = ferramentas_ext.obter(self, "smart", confirmar_execucao=True)
-        # Cancelar a ferramenta opcional preserva o diagnóstico nativo.
-        self.dispatch(name, "discos", lambda: smart.diagnostico(exe))
+        from armazenamento import TelaSaudeDiscos
+        dlg=TelaSaudeDiscos(self);dlg.exec();dlg.deleteLater()
         return
     if cmd == "$Start-MpScan -ScanType QuickScan":
         if self.confirm("Iniciar a verificação rápida do Microsoft Defender?"):
@@ -475,6 +474,13 @@ def _handle(self, r):
     self.progress = None
     self.atividade.hide()
     self.status.setText("Pronto")
+    if mode=="reversao":
+        # Invalida a consulta dos ajustes: a próxima abertura lê os valores efetivos.
+        p=self.painel_otimizacoes;p.iniciado=False;p.estado={};p.repor()
+        if self.pagina_atual=="otimizacao":p.carregar()
+        self.painel_reversao.carregar()
+        self.complete(name,r,registrar_detalhes=False)
+        return
     if mode in ("wifi-list", "wifi-secret"):
         if isinstance(r, Exception):
             self.showtext(name, "Não foi possível consultar os perfis nesta conta.")
@@ -571,7 +577,10 @@ def _handle(self, r):
             self.dispatch(name, "residuos", residuos.analisar_detalhado)
         return
     if mode == "pastas":
-        self.showtext(name, r, export=True)
+        if isinstance(r,dict):
+            from armazenamento import TelaResultadoArmazenamento
+            dlg=TelaResultadoArmazenamento(self,r);dlg.exec();dlg.deleteLater()
+        else:self.showtext(name, r, export=True)
         return
     if mode == "info":
         self.got_hw(r)

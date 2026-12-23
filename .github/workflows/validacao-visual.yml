@@ -40,6 +40,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Falha na gestão de programas' }
           python -u testar_consultas_visuais.py
           if ($LASTEXITCODE -ne 0) { throw 'Falha nas consultas integradas' }
+          python -u testar_armazenamento_reversao.py
+          if ($LASTEXITCODE -ne 0) { throw 'Falha no armazenamento e reversão' }
           python -u testar_visual.py
           if ($LASTEXITCODE -ne 0) { throw 'Falha na validação visual' }
       - uses: actions/upload-artifact@v4
@@ -53,6 +55,7 @@ jobs:
             capturas-otimizacoes/*.png
             capturas-programas/*.png
             capturas-consultas/*.png
+            capturas-armazenamento/*.png
           if-no-files-found: warn
           retention-days: 3
       - name: Regressões pontuais

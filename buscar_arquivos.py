@@ -7,6 +7,7 @@ import indice_arquivos as index
 import ntfs_indice as ntfs
 from desempenho import Tarefa
 from visual import texto
+from componentes import painel,barra_progresso
 from idioma import tr
 from PySide6.QtCore import Qt,QTimer,QMimeData,QUrl,Signal,QFileInfo
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QPushButton,QComboBox,QLineEdit,
@@ -28,7 +29,8 @@ class TelaBusca(QDialog):
         self.preview_stop=Event();self.preview_key=None;self.preview_rows=[];self.preview_more=False;self.preview_used=False
         self.icons={};self.provider=QFileIconProvider()
         self.retry_after={}
-        layout=QVBoxLayout(self);layout.addWidget(texto("Buscar arquivos","heading"))
+        layout=QVBoxLayout(self);layout.setContentsMargins(18,16,18,16);layout.setSpacing(10)
+        painel(layout,"Buscar arquivos","Pesquise por nome, unidade e filtros; índice local.","search")
         row=QHBoxLayout();layout.addLayout(row)
         self.scope=QComboBox();row.addWidget(self.scope)
         self.query=QLineEdit();self.query.setPlaceholderText("Nome completo ou parcial do arquivo…");row.addWidget(self.query,1)
@@ -48,13 +50,14 @@ class TelaBusca(QDialog):
         self.table.horizontalHeader().setSectionResizeMode(1,QHeaderView.ResizeToContents)
         self.table.horizontalHeader().setSectionResizeMode(2,QHeaderView.ResizeToContents)
         self.table.horizontalHeader().setSectionResizeMode(3,QHeaderView.Stretch);self.table.verticalHeader().hide()
+        self.table.setShowGrid(False);self.table.setAlternatingRowColors(True)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers);self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.ExtendedSelection);self.table.setContextMenuPolicy(Qt.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self.menu);self.table.cellDoubleClicked.connect(lambda *_:self.acao("open"))
         self.table.itemSelectionChanged.connect(self.estado);layout.addWidget(self.table,1)
-        self.notice=texto("Consultando unidades…","sub");layout.addWidget(self.notice)
+        self.notice=texto("Consultando unidades…","sub");self.notice.setWordWrap(True);layout.addWidget(self.notice)
         self.index_notice=texto("A indexação começa automaticamente e permanece em segundo plano enquanto esta janela estiver aberta.","sub")
-        layout.addWidget(self.index_notice);self.progresso.connect(self.index_notice.setText);self.unidade_pronta.connect(self.atualizar_resultados)
+        self.index_notice.setWordWrap(True);layout.addWidget(self.index_notice);self.barra_indice=barra_progresso(12,True,False);self.barra_indice.hide();layout.addWidget(self.barra_indice);self.progresso.connect(self.index_notice.setText);self.unidade_pronta.connect(self.atualizar_resultados)
         row=QHBoxLayout();layout.addLayout(row)
         self.buttons={}
         for key,label in (("open","Abrir"),("folder","Mostrar na pasta"),("copy","Copiar arquivo(s)"),("path","Copiar caminho")):
@@ -84,7 +87,7 @@ class TelaBusca(QDialog):
         for k,b in getattr(self,"buttons",{}).items():b.setEnabled(not self.job and not self.closing and selected>0 and (k=="copy" or selected==1))
         self.scope.setEnabled(self.ready and not self.closing)
         self.refresh.setEnabled(self.ready and not self.update_job and not self.closing)
-        self.cancel.setVisible(bool(self.update_job))
+        self.cancel.setVisible(bool(self.update_job));self.barra_indice.setVisible(bool(self.update_job))
     def mudou(self,*_):
         if self.closing:return
         self.preview_stop.set();self.preview_key=None;self.preview_rows=[];self.preview_more=False;self.preview_used=False

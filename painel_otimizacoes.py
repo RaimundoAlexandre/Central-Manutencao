@@ -65,7 +65,7 @@ class PainelOtimizacoes(QWidget):
 
     def carregar(self):
         """Consulta sob demanda, sem gravação; preserva escolhas até descarte explícito."""
-        if self.ocupado:return
+        if self.ocupado or (self.janela.busy and getattr(self.janela,"pending",("",""))[1]=="reversao"):return
         if self.pendentes():
             self.notice.setText("Descarte ou aplique as escolhas antes de atualizar.");return
         self.iniciado=True;self.executar(motor.consultar)

@@ -6,6 +6,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QLineEdit, QComboBox, QCheckBox, QPlainTextEdit, QFileDialog, QMessageBox)
 from sistema import ROOT, SYS
+from componentes import painel,barra_progresso,label
 import ferramentas as ferramentas_ext
 import os
 
@@ -23,10 +24,11 @@ def youtube_valido(url):
 def midia(parent):
     dlg = QDialog(parent)
     dlg.setWindowTitle("Baixar vídeos e áudios")
-    dlg.resize(660, 480)
+    dlg.resize(850, 540)
     l = QVBoxLayout(dlg)
-    aviso = QLabel("Use apenas conteúdos que você tem autorização para baixar. "
-                   "As ferramentas portáteis ficam na pasta Ferramentas.")
+    painel(l,"Vídeos e áudios","Conversão local e downloads autorizados.","file")
+    aviso = label("Use apenas conteúdos que você tem autorização para baixar. "
+                   "As ferramentas portáteis ficam na pasta Ferramentas.","sub")
     aviso.setWordWrap(True)
     l.addWidget(aviso)
     entrada = QLineEdit()
@@ -35,13 +37,13 @@ def midia(parent):
     modo = QComboBox(); modo.addItems(["MP4 • YouTube", "MP3 • YouTube", "MP3 • arquivo local"])
     l.addWidget(modo)
     qualidade = QComboBox()
-    l.addWidget(qualidade)
+    formatos=QHBoxLayout();l.removeWidget(modo);formatos.addWidget(label("Formato","sub"));formatos.addWidget(modo,1);formatos.addWidget(label("Qualidade","sub"));formatos.addWidget(qualidade,1);l.addLayout(formatos)
     playlist = QCheckBox("Baixar playlist inteira")
     capa = QCheckBox("Incluir metadados e capa quando disponíveis")
     l.addWidget(playlist); l.addWidget(capa)
     estado = QLabel(); estado.setWordWrap(True); l.addWidget(estado)
     baixar = QPushButton("Download oficial"); localizar = QPushButton("Localizar executável")
-    l.addWidget(baixar); l.addWidget(localizar)
+    opcoes=QHBoxLayout();opcoes.addWidget(baixar);opcoes.addWidget(localizar);opcoes.addStretch();l.addLayout(opcoes)
     def requeridas():
         return ("ff",) if modo.currentIndex() == 2 else ("yt", "ff", "probe", "deno")
     def faltam():
@@ -71,12 +73,14 @@ def midia(parent):
     modo.currentIndexChanged.connect(mudar)
     texto = QPlainTextEdit(); texto.setReadOnly(True); texto.setMaximumBlockCount(300)
     l.addWidget(texto)
+    progresso=barra_progresso(12,True,False);progresso.hide();l.addWidget(progresso)
     processo = QProcess(dlg)
+    processo.stateChanged.connect(lambda state:progresso.setVisible(state!=QProcess.NotRunning))
     processo.setProcessChannelMode(QProcess.MergedChannels)
     processo.readyReadStandardOutput.connect(lambda: texto.appendPlainText(bytes(processo.readAllStandardOutput()).decode("utf8", errors="replace").strip()))
     iniciar = QPushButton("Executar")
     parar = QPushButton("Cancelar"); parar.setEnabled(False)
-    l.addWidget(iniciar); l.addWidget(parar)
+    iniciar.setObjectName("blue");rodape=QHBoxLayout();rodape.addStretch();rodape.addWidget(parar);rodape.addWidget(iniciar);l.addLayout(rodape)
     mudar()
     def finalizado(codigo, estado):
         texto.appendPlainText("Concluído." if codigo == 0 and estado == QProcess.NormalExit else "Interrompido ou falhou. Confira a saída.")

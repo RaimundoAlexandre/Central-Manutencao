@@ -21,6 +21,7 @@ def proteger(dado):
     for k in ("DiskNumber","PartitionNumber","Offset","Size"):
         if type(dado.get(k)) is not int or dado[k]<0:
             raise ValueError("Identidade numérica inválida.")
+    if dado["Size"]<=0 or dado["PartitionNumber"]<=0:raise ValueError("Partição vazia ou inválida.")
     letra=dado.get("DriveLetter")
     guid=dado.get("Guid")
     if not isinstance(letra,str) or not re.fullmatch("[A-Z]",letra) or not isinstance(guid,str) or not GUID.fullmatch(guid):

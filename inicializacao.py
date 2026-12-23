@@ -77,11 +77,12 @@ def inventario():
     outras=consultar("Inicialização")
     return run,backup,outras,aprovacoes()
 
-def mover(nome,identidade,habilitar):
+def mover(nome,identidade,habilitar,sid_esperado=None):
     """Copia e verifica o valor antes de apagar a origem; nunca sobrescreve outro."""
     if not nome or not isinstance(nome,str) or len(nome)>16383 or "\0" in nome:
         raise ValueError("Identidade inválida.")
-    conta()
+    sid=conta()
+    if sid_esperado is not None and sid!=sid_esperado:raise ValueError("A conta mudou; consulte novamente.")
     if aprovacoes().get(nome.casefold(),True) is not True:
         raise RuntimeError("O Windows controla ou não informou o estado desta entrada.")
     origem,destino=(BACKUP,RUN) if habilitar else (RUN,BACKUP)

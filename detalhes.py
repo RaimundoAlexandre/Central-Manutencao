@@ -77,12 +77,15 @@ def mostrar_cartoes(self,nome,cartoes):
         header.addStretch()
         header.addWidget(button("Ver detalhes completos",lambda: self.hardware_detalhes("Processador"),style="blue"))
         layout.addLayout(header)
-    cards=QGridLayout(content) if hardware else QVBoxLayout(content)
+    discos=nome=="Saúde dos discos"
+    if discos:painel(layout,nome,"Informações reportadas pelo controlador; não garantem ausência de falha futura.","disk")
+    cards=QGridLayout(content) if hardware or discos else QVBoxLayout(content)
     texto=[]
     for idx,(titulo, campos) in enumerate(cartoes):
         if hardware:
             icones={"Processador":"cpu","Placa de vídeo":"monitor","Memória RAM":"cpu","Sistema operacional":"monitor","Discos":"disk","Rede":"network"}
             card=cartao_grade(cards,idx,titulo,icones.get(titulo,"settings"))
+        elif discos:card=cartao_grade(cards,idx,titulo,"disk")
         else:
             card=box(cards)
             h=label(titulo,"heading");h.setWordWrap(True);card.addWidget(h)
@@ -94,7 +97,7 @@ def mostrar_cartoes(self,nome,cartoes):
             linha.addWidget(a,1); linha.addWidget(b,2)
             card.addLayout(linha)
             texto.append(f"{k}: {v}")
-    if hardware:
+    if hardware or discos:
         cards.setRowStretch((len(cartoes)+1)//2,1)
     else:
         cards.addStretch()
@@ -111,7 +114,7 @@ def mostrar_cartoes(self,nome,cartoes):
     rodape.addStretch()
     rodape.addWidget(button("Fechar",dlg.accept,style="blue"))
     layout.addLayout(rodape)
-    dlg.resize(min(1050 if hardware else 760,self.width()-40),min(590,self.height()-40))
+    dlg.resize(min(1050 if hardware or discos else 760,self.width()-40),min(590,self.height()-40))
     dlg.exec()
     dlg.deleteLater()
 

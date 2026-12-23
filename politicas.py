@@ -96,9 +96,12 @@ def salvar(data):
     tmp.write_text(json.dumps(data,ensure_ascii=False),encoding="utf-8")
     tmp.replace(dest)
 
-def transacao(changes, restaurar=False):
+def transacao(changes, restaurar=False, esperado=None):
+    """Revalida o diário revisado pela central antes de restaurar o conjunto."""
     verificar_pc()
     previous=diario()
+    if esperado is not None and (not restaurar or previous!=esperado):
+        raise ValueError("Registro de reversão mudou; consulte novamente.")
     pending=dict(previous)
     if restaurar:
         changes={k:v["original"] for k,v in previous.items()}

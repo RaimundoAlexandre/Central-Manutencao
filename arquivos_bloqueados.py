@@ -4,6 +4,7 @@ from ctypes import wintypes as w
 from pathlib import Path
 from desempenho import Tarefa
 from visual import texto
+from componentes import painel,barra_progresso
 from idioma import tr
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QPushButton,QLineEdit,
     QFileDialog,QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView)
@@ -52,10 +53,10 @@ def identificar(path):
 
 class TelaBloqueios(QDialog):
     def __init__(self,parent):
-        super().__init__(parent);self.setWindowTitle(tr("Identificar arquivos bloqueados"));self.resize(660,380)
+        super().__init__(parent);self.setWindowTitle(tr("Identificar arquivos bloqueados"));self.resize(850,455)
         self.job=None
-        layout=QVBoxLayout(self);layout.addWidget(texto("Identificar arquivos bloqueados","heading"))
-        layout.addWidget(texto("Selecione um arquivo para descobrir quais aplicativos ou serviços o Windows identifica utilizando-o. Nenhum processo será encerrado.","sub"))
+        layout=QVBoxLayout(self);layout.setContentsMargins(18,16,18,16);layout.setSpacing(10)
+        painel(layout,"Identificar arquivos bloqueados","Consulte aplicativos e serviços que utilizam o arquivo. Nenhum processo será encerrado.","file")
         row=QHBoxLayout();layout.addLayout(row)
         self.path=QLineEdit();self.path.setPlaceholderText("Caminho do arquivo");row.addWidget(self.path,1)
         self.choose=QPushButton(tr("Selecionar arquivo"));self.choose.clicked.connect(self.selecionar);row.addWidget(self.choose)
@@ -63,16 +64,17 @@ class TelaBloqueios(QDialog):
         self.table=QTableWidget(0,3);self.table.setHorizontalHeaderLabels(["Aplicativo","PID","Serviço"])
         self.table.horizontalHeader().setSectionResizeMode(0,QHeaderView.Stretch)
         self.table.horizontalHeader().setSectionResizeMode(1,QHeaderView.ResizeToContents)
-        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers);self.table.verticalHeader().hide();layout.addWidget(self.table,1)
-        self.notice=texto("Selecione o arquivo e clique em Consultar.","sub");layout.addWidget(self.notice)
-        self.close_button=QPushButton(tr("Fechar"));self.close_button.clicked.connect(self.reject);layout.addWidget(self.close_button,0)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers);self.table.verticalHeader().hide();self.table.setShowGrid(False);self.table.setAlternatingRowColors(True);self.table.setSelectionBehavior(QAbstractItemView.SelectRows);layout.addWidget(self.table,1)
+        self.notice=texto("Selecione o arquivo e clique em Consultar.","sub");self.notice.setWordWrap(True);layout.addWidget(self.notice)
+        self.barra=barra_progresso(12,True,False);self.barra.hide();layout.addWidget(self.barra)
+        self.close_button=QPushButton(tr("Fechar"));self.close_button.clicked.connect(self.reject);rodape=QHBoxLayout();rodape.addStretch();rodape.addWidget(self.close_button);layout.addLayout(rodape)
     def selecionar(self):
         path,_=QFileDialog.getOpenFileName(self,"Selecionar arquivo")
         if path:self.path.setText(path)
     def consultar(self):
         if self.job:return
         path=self.path.text().strip()
-        self.table.setRowCount(0);self.notice.setText("Consultando…")
+        self.table.setRowCount(0);self.notice.setText("Consultando…");self.barra.show()
         self.job=Tarefa(lambda:identificar(path),self)
         for control in (self.go,self.choose,self.path,self.close_button):control.setEnabled(False)
         self.job.resultado.connect(self.resultado);self.job.finished.connect(self.fim);self.job.start()
@@ -83,7 +85,7 @@ class TelaBloqueios(QDialog):
             for j,value in enumerate(row):self.table.setItem(i,j,QTableWidgetItem(str(value)))
         self.notice.setText((f"{len(rows)} processo(s) identificado(s)." if rows else "Nenhum processo identificado. Isso não garante que o arquivo esteja desbloqueado.")+(" O Windows sinalizou uma condição que pode exigir reinício." if reason else ""))
     def fim(self):
-        self.job.deleteLater();self.job=None
+        self.job.deleteLater();self.job=None;self.barra.hide()
         for control in (self.go,self.choose,self.path,self.close_button):control.setEnabled(True)
     def reject(self):
         if not self.job:super().reject()

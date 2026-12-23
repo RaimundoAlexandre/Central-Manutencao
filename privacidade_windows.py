@@ -75,9 +75,12 @@ def salvar(path,data):
     path.parent.mkdir(parents=True,exist_ok=True)
     tmp=path.with_suffix(".tmp");tmp.write_text(json.dumps(data),encoding="utf-8");tmp.replace(path)
 
-def alterar(field,value,restore=False):
+def alterar(field,value,restore=False,esperado=None):
+    """Restaura somente a identidade e o valor previamente revisados pela central."""
     ctx=contexto()
     prev=anterior(field,ctx);before=ler(field);path=journal(field,ctx)
+    if esperado is not None and (not restore or esperado!=(ctx[0],prev)):
+        raise ValueError("Registro de reversão mudou; consulte novamente.")
     if prev and before!=prev["aplicado"]:
         raise RuntimeError("A política foi modificada externamente. Nenhuma alteração realizada.")
     if restore:

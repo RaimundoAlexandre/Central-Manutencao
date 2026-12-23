@@ -120,6 +120,7 @@ def obter(parent, key, confirmar_execucao=False):
     from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QFrame,
                                    QPushButton, QLineEdit)
     from visual import texto
+    from componentes import painel
     from tema import estado_visual
     from idioma import tr
     found = localizar(key)
@@ -131,11 +132,10 @@ def obter(parent, key, confirmar_execucao=False):
     l = QVBoxLayout(dlg)
     l.setContentsMargins(20, 18, 20, 18)
     l.setSpacing(12)
-    l.addWidget(texto(nome, "heading"))
     descricao = {"chip": "Identifique os componentes do computador e os drivers disponíveis.",
                  "directx": "Instale as bibliotecas adicionais do DirectX quando necessário.",
                  "smart": "Consulte informações de saúde dos discos com o Smartmontools."}
-    l.addWidget(texto(descricao.get(key, "Ferramenta opcional do WinOptimus."), "sub"))
+    painel(l,nome,descricao.get(key, "Ferramenta opcional do WinOptimus."),"package")
     card = QFrame(); card.setObjectName("card"); l.addWidget(card)
     c = QVBoxLayout(card); c.setContentsMargins(14, 12, 14, 12); c.setSpacing(8)
     estado = texto(""); c.addWidget(estado)

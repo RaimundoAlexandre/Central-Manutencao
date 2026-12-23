@@ -109,13 +109,17 @@ class TelaIntegrada(QDialog):
             row.addWidget(button("Abrir no Windows",self.avancado))
         if nome=="Gerenciar discos":
             self.busca.hide()
-            body.insertWidget(0,label("Discos e partições","section"))
-            body.insertWidget(1,label("Azul: dados • Roxo: sistema • Cinza: intervalo não listado","sub"))
+            filtros=QHBoxLayout();filtros.addWidget(label("Disco","sub"))
+            self.disco_filtro=QComboBox();self.disco_filtro.addItem("Todos os discos",None);filtros.addWidget(self.disco_filtro,1)
+            self.disco_filtro.currentIndexChanged.connect(self.filtrar_particoes)
+            legenda=label("Azul: dados • Roxo: sistema • Cinza: intervalo","sub");legenda.setWordWrap(True);filtros.addWidget(legenda)
+            body.insertLayout(0,filtros)
             scroll=QScrollArea();scroll.setWidgetResizable(True)
-            self.map_widget=QWidget();self.map_widget.setObjectName("scrollBody");self.map_layout=QVBoxLayout(self.map_widget)
+            self.map_widget=QWidget();self.map_widget.setObjectName("scrollBody");self.map_layout=QGridLayout(self.map_widget)
             self.map_layout.setContentsMargins(0,0,0,0)
-            scroll.setWidget(self.map_widget);body.insertWidget(2,scroll,2)
-            self.table.setMaximumHeight(190)
+            scroll.setWidget(self.map_widget);scroll.setMinimumHeight(125);body.insertWidget(1,scroll,2)
+            self.table.setMinimumHeight(105);self.table.setMaximumHeight(190)
+            self.particao_nota=label("Selecione uma partição para revisar o alvo.","sub");self.particao_nota.setWordWrap(True);body.addWidget(self.particao_nota)
             body.addWidget(label("Alterações de partição habilitadas somente em discos virtuais VHD/VHDX de teste.","warning"))
             partrow=QHBoxLayout();body.addLayout(partrow)
             for titulo,acao in (("Formatar","formatar"),("Excluir partição","excluir"),("Redimensionar","redimensionar")):
@@ -317,6 +321,22 @@ class TelaIntegrada(QDialog):
         except ValueError:return None
         return dict(dado)
 
+    @staticmethod
+    def alvo_texto(dado):
+        """Identificação legível apenas da partição selecionada."""
+        letra=dado.get("DriveLetter")
+        return f"Disco {dado.get('DiskNumber','?')} • Partição {dado.get('PartitionNumber','?')} • {str(letra)+':' if letra else 'Sem letra'} • {formatar('Size',dado.get('Size'))} • {formatar('Type',dado.get('Type'))}"
+
+    def filtrar_particoes(self,*_):
+        """Filtra a visão sem reordenar a lista usada para validar a identidade."""
+        if not hasattr(self,"disco_filtro"):return
+        numero=self.disco_filtro.currentData()
+        self.table.clearSelection()
+        for n,widget in getattr(self,"map_cards",[]):widget.setVisible(numero is None or numero==n)
+        for i,d in enumerate(self.dados):
+            self.table.setRowHidden(i,numero is not None and d.get("DiskNumber")!=numero)
+        self.estado()
+
     def particao(self,acao):
         from disco_operacoes import executar,limites
         dado=self.particao_selecionada()
@@ -326,7 +346,7 @@ class TelaIntegrada(QDialog):
             self.executar(lambda:limites(dado),"limites_particao")
             return
         nome="Formatar" if acao=="formatar" else "Excluir partição"
-        alvo=f"Disco {dado['DiskNumber']} • Partição {dado['PartitionNumber']} • {dado['DriveLetter']}: • {formatar('Size',dado['Size'])}"
+        alvo=self.alvo_texto(dado)+" • NTFS (revalidado antes de executar)"
         if confirmar(self,f"{alvo}\nTodos os dados da partição selecionada serão perdidos. Confirme que este é um VHD de teste.",nome):
             self.executar(lambda:executar(dado,acao),"particao_alterada")
 
@@ -337,6 +357,12 @@ class TelaIntegrada(QDialog):
             self.cards_widget.setEnabled(not self.job)
             if not self.job:
                 n=len(self.unidades_selecionadas());self.acoes[0].setText(f"Analisar seleção ({n})");self.acoes[1].setText(f"Otimizar seleção ({n})")
+        if self.nome=="Gerenciar discos":
+            i=self.table.currentRow()
+            if not 0<=i<len(self.dados) or self.table.isRowHidden(i) or not self.table.selectedItems():
+                self.particao_nota.setText("Selecione uma partição para revisar o alvo.")
+            else:
+                self.particao_nota.setText(self.alvo_texto(self.dados[i])+(" • Alterações disponíveis apenas em VHD de teste." if self.particao_selecionada() else " • Somente leitura (partição protegida ou fora do escopo)."))
         for b in self.acoes:
             valido=(self.unidade_selecionada() is not None if self.nome=="Otimizar discos"
                     else self.particao_selecionada() is not None if self.nome=="Gerenciar discos" else True)
@@ -374,6 +400,8 @@ class TelaIntegrada(QDialog):
                 if hasattr(self,"cards_layout"):self.render_cartoes()
                 for vals in self.resumos.values():mostrar_resumo(vals)
                 self.detalhar_linha()
+            elif modo in ("discos_completo","mapa","particao_alterada","limites_particao"):
+                self.dados=[];self.table.setRowCount(0);self.preencher_mapa([])
             elif modo in ("historico","updates","Firewall","Ameaças","trace"):
                 tabela=self.table if modo=="historico" else self.update_table if modo=="updates" else self.traces if modo=="trace" else self.seguranca_tables[modo]
                 tabela.setRowCount(0)
@@ -394,7 +422,7 @@ class TelaIntegrada(QDialog):
             self.dados,discos=r
             self.preencher(self.table,[[formatar(k,d.get(k)) for k in CONSULTAS[self.nome][1]] for d in self.dados])
             self.preencher_mapa(discos)
-            self.status.setText(f"{len(discos)} disco(s) • {len(self.dados)} partição(ões)")
+            self.status.setText(f"{len(discos)} disco(s) • {len(self.dados)} partição(ões)");self.estado()
         elif self.modo=="historico":
             estados={0:"Não iniciado",1:"Em andamento",2:"Concluído",3:"Concluído com erros",4:"Falhou",5:"Cancelado"}
             self.preencher(self.table,[[d.get("Title",""),d.get("Date",""),estados.get(d.get("Result"),"Desconhecido"),"Instalação" if d.get("Operation")==1 else "Desinstalação" if d.get("Operation")==2 else "Desconhecida"] for d in r])
@@ -431,23 +459,28 @@ class TelaIntegrada(QDialog):
             item=self.map_layout.takeAt(0)
             if item.widget():
                 item.widget().hide();item.widget().deleteLater()
-        for d in discos:
-            card=box(self.map_layout)
-            titulo=label(f"Disco {d.get('Number','?')} • {d.get('Name') or 'Sem nome'} • {formatar('Size',d.get('Size'))}","section")
-            titulo.setWordWrap(True);card.addWidget(titulo)
+        self.map_cards=[]
+        self.disco_filtro.blockSignals(True);self.disco_filtro.clear();self.disco_filtro.addItem("Todos os discos",None)
+        for i,d in enumerate(discos):
+            self.disco_filtro.addItem(f"Disco {d.get('Number','?')} — {d.get('Name') or 'Sem nome'}",d.get("Number"))
+            card=cartao_grade(self.map_layout,i,f"Disco {d.get('Number','?')} • {d.get('Name') or 'Sem nome'}","disk");self.map_cards.append((d.get("Number"),card.parentWidget()))
+            card.setContentsMargins(8,5,8,5);card.setSpacing(3)
+            card.addWidget(label(formatar("Size",d.get("Size")),"sub"))
             try:segmentos=segmentos_disco(d)
             except ValueError:
                 card.addWidget(label("Geometria indisponível; consulte a tabela de partições.","warning"))
                 continue
-            card.addWidget(BarraDisco(d["Size"],segmentos))
+            barra=BarraDisco(d["Size"],segmentos);barra.setFixedHeight(20);card.addWidget(barra)
+            linhas=[]
             for _,tamanho,p in segmentos:
                 if p is None:nome="Intervalo sem partição listada"
                 else:
                     letra=p.get("DriveLetter")
                     nome=f"Partição {p.get('PartitionNumber','?')}"+(f" • {letra}:" if letra else "")+f" • {formatar('Type',p.get('Type'))}"
-                linha=label(f"{nome} — {formatar('Size',tamanho)}","sub")
-                linha.setWordWrap(True);card.addWidget(linha)
-        self.map_layout.addStretch()
+                linhas.append(f"{nome} — {formatar('Size',tamanho)}")
+            barra.setToolTip("\n".join(linhas))
+            linha=label(f"{len(d.get('Partitions',[]))} partição(ões) • detalhes na lista abaixo","sub");linha.setWordWrap(True);card.addWidget(linha)
+        self.disco_filtro.blockSignals(False);self.filtrar_particoes()
     def fim(self):
         self.job.deleteLater();self.job=None;self.barra_consulta.hide();self.estado()
         if self.nome=="Otimizar discos":self.barra_operacao.hide()
@@ -462,7 +495,7 @@ class TelaIntegrada(QDialog):
         if not isinstance(r,dict) or any(type(r.get(k)) is not int for k in ("SizeMin","SizeMax")):return
         minimo=(r["SizeMin"]+1048575)//1048576;maximo=min(2147483647,r["SizeMax"]//1048576)
         if maximo<minimo:return
-        alvo=f"Disco {dado['DiskNumber']} • Partição {dado['PartitionNumber']} • {dado['DriveLetter']}:"
+        alvo=self.alvo_texto(dado)
         val,ok=QInputDialog.getInt(self,"Redimensionar partição",alvo+" — tamanho final em MiB",max(minimo,min(maximo,dado["Size"]//1048576)),minimo,maximo)
         if ok and confirmar(self,f"{alvo}\nNovo tamanho: {val} MiB. Faça backup antes de redimensionar.","Redimensionar"):
             self.executar(lambda:executar(dado,"redimensionar",val*1048576),"particao_alterada")

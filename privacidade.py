@@ -2,6 +2,7 @@
 from pathlib import Path
 from PySide6.QtWidgets import QDialog,QVBoxLayout,QLabel,QPushButton,QFileDialog,QMessageBox
 from sistema import ROOT,DATA,ps
+from componentes import painel,label
 import os
 import base64
 from PySide6.QtCore import QUrl
@@ -12,7 +13,8 @@ def abrir_tor(parent):
     dlg=QDialog(parent)
     dlg.setWindowTitle("Navegação com Tor Browser")
     layout=QVBoxLayout(dlg)
-    aviso=QLabel("O Tor Browser protege apenas a navegação feita nele. Não é VPN. O navegador é iniciado pelo desktop do usuário, sem elevação.")
+    painel(layout,"Tor Browser","Navegador opcional, separado do tráfego geral do Windows.","shield")
+    aviso=label("O Tor Browser protege apenas a navegação feita nele. Não é VPN. O navegador é iniciado pelo desktop do usuário, sem elevação.","sub")
     aviso.setWordWrap(True); layout.addWidget(aviso)
     cfg=DATA/"tor.txt"
     candidatos=[ROOT/"Ferramentas"/"Tor Browser"/"Browser"/"firefox.exe",
@@ -23,8 +25,8 @@ def abrir_tor(parent):
         if os.environ.get(var):
             candidatos.append(Path(os.environ[var])/"Tor Browser"/"Browser"/"firefox.exe")
     caminho=next((p for p in candidatos if p.is_file() and (p.parent/"TorBrowser").is_dir()),None)
-    status=QLabel(); status.setWordWrap(True); layout.addWidget(status)
-    abrir=QPushButton("Abrir Tor Browser"); layout.addWidget(abrir)
+    status=label(""); status.setWordWrap(True); layout.addWidget(status)
+    abrir=QPushButton("Abrir Tor Browser"); abrir.setObjectName("blue"); layout.addWidget(abrir)
     escolher=QPushButton("Localizar Tor Browser instalado"); layout.addWidget(escolher)
     baixar=QPushButton("Download oficial"); layout.addWidget(baixar)
     baixar.clicked.connect(lambda: QDesktopServices.openUrl(QUrl("https://www.torproject.org/download/")))
@@ -56,4 +58,4 @@ def abrir_tor(parent):
         except Exception:
             QMessageBox.warning(dlg,"Tor Browser","Não foi possível iniciar pelo desktop. Abra o navegador diretamente pelo Explorador de Arquivos, sem executar como administrador.")
     escolher.clicked.connect(selecionar); abrir.clicked.connect(iniciar)
-    atualizar(); dlg.resize(480,230); dlg.exec(); dlg.deleteLater()
+    atualizar(); dlg.resize(700,330); dlg.exec(); dlg.deleteLater()

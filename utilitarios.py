@@ -39,62 +39,55 @@ def imagem_qr(texto, tamanho):
     return imagem
 
 
+class TelaQR(QDialog):
+    """Gera localmente e só oferece copiar/salvar após uma imagem válida."""
+    def __init__(self,parent):
+        super().__init__(parent)
+        from componentes import painel,box,label,button
+        self.setWindowTitle("Gerar QR Code • offline");self.resize(850,480)
+        layout=QVBoxLayout(self);layout.setContentsMargins(18,16,18,16);layout.setSpacing(10)
+        painel(layout,"Gerar QR Code","Crie códigos offline; o conteúdo não é enviado nem registrado.","qr")
+        row=QHBoxLayout();layout.addLayout(row,1)
+        entrada=box(row,weight=1);entrada.addWidget(label("Conteúdo","section"))
+        self.entrada=QPlainTextEdit();self.entrada.setPlaceholderText("Digite um texto ou cole um endereço…");entrada.addWidget(self.entrada,1)
+        entrada.addWidget(label("Resolução da imagem","sub"))
+        self.tamanho=QComboBox()
+        for px in (128,256,512,1024,2048):self.tamanho.addItem(f"{px} × {px} px",px)
+        self.tamanho.setCurrentIndex(self.tamanho.findData(512));entrada.addWidget(self.tamanho)
+        entrada.addWidget(button("Gerar QR Code",self.atualizar,style="blue"))
+        card=box(row,weight=1);card.addWidget(label("Prévia","section"))
+        self.previa=QLabel();self.previa.setAlignment(Qt.AlignCenter);self.previa.setMinimumSize(260,250);self.previa.setWordWrap(True);card.addWidget(self.previa,1)
+        self.status=label("","sub");self.status.setWordWrap(True);card.addWidget(self.status)
+        rodape=QHBoxLayout();layout.addLayout(rodape)
+        self.copiar=button("Copiar imagem",lambda:QApplication.clipboard().setImage(self.imagem) if self.imagem is not None else None)
+        self.salvar=button("Salvar PNG",self.exportar,style="blue")
+        rodape.addWidget(self.copiar);rodape.addWidget(self.salvar);rodape.addStretch();rodape.addWidget(button("Fechar",self.reject))
+        self.entrada.textChanged.connect(self.limpar);self.tamanho.currentIndexChanged.connect(self.limpar);self.limpar()
+
+    def limpar(self):
+        """Invalida a prévia ao mudar conteúdo ou resolução."""
+        self.imagem=None;self.previa.setText("A prévia aparecerá aqui");self.status.clear()
+        self.copiar.setEnabled(False);self.salvar.setEnabled(False)
+
+    def atualizar(self):
+        """Gera sem alterar arquivos e bloqueia cópia de resultados antigos."""
+        self.limpar()
+        try:self.imagem=imagem_qr(self.entrada.toPlainText(),self.tamanho.currentData())
+        except ValueError as e:self.status.setText(str(e));return
+        self.previa.setPixmap(QPixmap.fromImage(self.imagem).scaled(244,244,Qt.KeepAspectRatio,Qt.FastTransformation))
+        self.status.setText(f"{self.imagem.width()} × {self.imagem.height()} px • Pronto")
+        self.copiar.setEnabled(True);self.salvar.setEnabled(True)
+
+    def exportar(self):
+        """Salva apenas a imagem atual, com caminho escolhido explicitamente."""
+        if self.imagem is None:return
+        arquivo,_=QFileDialog.getSaveFileName(self,"Salvar QR Code","qr.png","PNG (*.png)")
+        if arquivo and not self.imagem.save(arquivo,"PNG"):QMessageBox.warning(self,"QR Code","Falha ao salvar a imagem.")
+
+
 def gerar_qr(parent):
-    janela = QDialog(parent)
-    janela.setWindowTitle("Gerar QR Code • offline")
-    coluna = QVBoxLayout(janela)
-    entrada = QPlainTextEdit()
-    entrada.setPlaceholderText("Digite um texto ou cole um endereço…")
-    entrada.setMaximumHeight(90)
-    coluna.addWidget(entrada)
-    # Resoluções fechadas evitam dimensões inválidas; imagem_qr valida a densidade.
-    tamanho = QComboBox()
-    for px in (128, 256, 512, 1024, 2048):
-        tamanho.addItem(f"{px} × {px} px", px)
-    tamanho.setCurrentIndex(tamanho.findData(512))
-    coluna.addWidget(tamanho)
-    previa = QLabel("A prévia aparecerá aqui")
-    previa.setAlignment(Qt.AlignCenter)
-    previa.setMinimumSize(360, 230)
-    coluna.addWidget(previa)
-    botoes = QHBoxLayout()
-    coluna.addLayout(botoes)
-    gerar, copiar, salvar = [QPushButton(n) for n in ("Gerar", "Copiar", "Salvar PNG")]
-    for botao in (gerar, copiar, salvar):
-        botoes.addWidget(botao)
-    imagem = None
-
-    def limpar():
-        nonlocal imagem
-        imagem = None
-        previa.clear()
-        copiar.setEnabled(False)
-        salvar.setEnabled(False)
-
-    def atualizar():
-        nonlocal imagem
-        try:
-            imagem = imagem_qr(entrada.toPlainText(), tamanho.currentData())
-        except ValueError as erro:
-            previa.setText(str(erro))
-            return
-        previa.setPixmap(QPixmap.fromImage(imagem).scaled(224, 224, Qt.KeepAspectRatio))
-        copiar.setEnabled(True)
-        salvar.setEnabled(True)
-
-    def exportar():
-        arquivo, _ = QFileDialog.getSaveFileName(janela, "Salvar QR Code", "qr.png", "PNG (*.png)")
-        if arquivo and not imagem.save(arquivo, "PNG"):
-            QMessageBox.warning(janela, "QR Code", "Falha ao salvar a imagem.")
-
-    entrada.textChanged.connect(limpar)
-    tamanho.currentIndexChanged.connect(limpar)
-    gerar.clicked.connect(atualizar)
-    copiar.clicked.connect(lambda: QApplication.clipboard().setImage(imagem))
-    salvar.clicked.connect(exportar)
-    limpar()
-    janela.exec()
-    janela.deleteLater()
+    """Mantém o contrato da ação já existente."""
+    janela=TelaQR(parent);janela.exec();janela.deleteLater()
 
 
 def ignorar(info):
@@ -104,11 +97,16 @@ def ignorar(info):
             (stat.FILE_ATTRIBUTE_REPARSE_POINT | stat.FILE_ATTRIBUTE_OFFLINE))
 
 
-def analisar_pasta(raiz, minimo, duplicados, cancelar):
+def analisar_pasta(raiz, minimo, duplicados, cancelar, estruturado=False):
+    """Análise somente leitura; mantém relatório textual e oferece dados para a UI."""
     raiz = Path(raiz)
     if not raiz.is_absolute() or (os.name=="nt" and raiz.drive.startswith("\\")) or any(
             ignorar(p.lstat()) for p in (*reversed(raiz.parents),raiz)):
         raise ValueError("Escolha uma pasta local sem redirecionamento.")
+    if os.name=="nt":
+        import ctypes
+        if ctypes.windll.kernel32.GetDriveTypeW(raiz.anchor) not in (2,3):
+            raise ValueError("Escolha uma unidade local acessível.")
     pilha = [raiz]
     grupos = defaultdict(list)
     grandes, vazias, repetidos = [], [], []
@@ -192,4 +190,9 @@ def analisar_pasta(raiz, minimo, duplicados, cancelar):
     linhas += [f"Arquivos grandes: {total_grandes}"]
     linhas.extend(f"{n/1048576:.1f} MiB • {p}" for n,p in sorted(grandes, reverse=True)[:500])
     linhas += [f"Pastas vazias: {total_vazias}", *vazias, "Exibidos até 500 resultados por categoria."]
-    return "\n\n".join(linhas)
+    texto="\n\n".join(linhas)
+    if estruturado:
+        return {"raiz":str(raiz),"grandes":sorted(grandes,reverse=True)[:500],"vazias":vazias,"repetidos":repetidos,
+                "total_grandes":total_grandes,"total_vazias":total_vazias,"total_repetidos":total_repetidos if duplicados else None,
+                "economia":economia if duplicados else None,"ignorados":ignorados,"texto":texto}
+    return texto
