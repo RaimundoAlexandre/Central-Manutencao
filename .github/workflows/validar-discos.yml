@@ -1,7 +1,7 @@
 name: Validar discos WinOptimus
 on:
   push:
-    branches: [fix/discos-142]
+    branches: [fix/discos-142, fix/discos-143]
 permissions:
   contents: read
 jobs:

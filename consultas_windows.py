@@ -110,9 +110,9 @@ def mapa_discos():
     $discos=@(Get-Disk -ErrorAction Stop | Sort-Object Number | ForEach-Object {
         $d=$_
         [ordered]@{Number=$d.Number;Name=$d.FriendlyName;Size=$d.Size;UniqueId=$d.UniqueId;BusType=$d.BusType.ToString();
-            PartitionStyle=$d.PartitionStyle.ToString();IsBoot=$d.IsBoot;IsSystem=$d.IsSystem;IsOffline=$d.IsOffline;IsReadOnly=$d.IsReadOnly;LargestFreeExtent=$d.LargestFreeExtent;
+            PartitionStyle=$d.PartitionStyle.ToString();BootFromDisk=$d.BootFromDisk;IsClustered=$d.IsClustered;HealthStatus=$d.HealthStatus.ToString();IsBoot=$d.IsBoot;IsSystem=$d.IsSystem;IsOffline=$d.IsOffline;IsReadOnly=$d.IsReadOnly;LargestFreeExtent=$d.LargestFreeExtent;
             Partitions=@($particoes | Where-Object DiskNumber -eq $d.Number |
-            Sort-Object Offset | ForEach-Object {$p=$_;$v=Get-Volume -Partition $p -ErrorAction SilentlyContinue;$p | Select-Object DiskNumber,PartitionNumber,DriveLetter,Type,Offset,Size,IsSystem,IsBoot,IsHidden,IsReadOnly,IsOffline,Guid,UniqueId,GptType,@{n='DiskUniqueId';e={$d.UniqueId}},@{n='BusType';e={$d.BusType.ToString()}},@{n='FileSystem';e={$v.FileSystem}},@{n='FileSystemLabel';e={$v.FileSystemLabel}},@{n='VolumePath';e={$v.Path}},@{n='VolumeSize';e={$v.Size}},@{n='SizeRemaining';e={$v.SizeRemaining}}})}
+            Sort-Object Offset | ForEach-Object {$p=$_;$v=Get-Volume -Partition $p -ErrorAction SilentlyContinue;$p | Select-Object DiskNumber,PartitionNumber,DriveLetter,Type,Offset,Size,IsSystem,IsBoot,IsHidden,IsReadOnly,IsOffline,Guid,UniqueId,GptType,@{n='MbrType';e={if($d.PartitionStyle -eq 'MBR'){[int]$p.MbrType}else{$null}}},@{n='DiskUniqueId';e={$d.UniqueId}},@{n='BusType';e={$d.BusType.ToString()}},@{n='FileSystem';e={$v.FileSystem}},@{n='FileSystemLabel';e={$v.FileSystemLabel}},@{n='VolumePath';e={$v.Path}},@{n='VolumeSize';e={$v.Size}},@{n='SizeRemaining';e={$v.SizeRemaining}}})}
     })
     ConvertTo-Json -InputObject $discos -Depth 5 -Compress
     """)

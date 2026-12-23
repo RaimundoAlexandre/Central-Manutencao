@@ -13,6 +13,7 @@ from tela_saude_discos import TelaSaudeDiscos
 from capacidade_disco import candidatos,testar_blocos,BLOCO,RESERVA
 from disco_operacoes import proteger,criar_particao,executar,limites,editar_volume
 from consultas_windows import mapa_discos
+from particionamento import dividir,unir,receptor,acao_volume,limites_volume,limpar_disco,criar,redimensionavel
 from sistema import ps,read_json
 
 def recusa(fn):
@@ -40,7 +41,7 @@ e=Event();e.set();assert testar_blocos("teste",RESERVA+BLOCO,e,lambda *_:None,Ar
 
 def disco(n,bus="NVMe",critico=False):
     p=dict(DiskNumber=n,PartitionNumber=1,Offset=2**20,Size=2**30,DriveLetter=chr(67+n),Type="Basic",GptType="{EBD0A0A2-B9E5-4433-87C0-68B6B72699C7}",Guid="{12345678-1234-1234-1234-123456789abc}",UniqueId="p"+str(n),DiskUniqueId="d"+str(n),BusType=bus,VolumePath=r"\\?\Volume{12345678-1234-1234-1234-123456789abc}"+"\\",FileSystem="NTFS",FileSystemLabel="Dados",VolumeSize=2**30,SizeRemaining=900*2**20,IsBoot=critico,IsSystem=False,IsOffline=False,IsReadOnly=False,IsHidden=False)
-    return dict(Number=n,Size=2**31,Name="Disco exemplo "+str(n),BusType=bus,UniqueId="d"+str(n),PartitionStyle="GPT",LargestFreeExtent=512*2**20,IsBoot=critico,IsSystem=False,IsOffline=False,IsReadOnly=False,Partitions=[p])
+    return dict(Number=n,Size=2**31,Name="Disco exemplo "+str(n),BusType=bus,UniqueId="d"+str(n),PartitionStyle="GPT",BootFromDisk=False,IsClustered=False,HealthStatus="Healthy",LargestFreeExtent=512*2**20,IsBoot=critico,IsSystem=False,IsOffline=False,IsReadOnly=False,Partitions=[p])
 d0,d1,d2=disco(0,critico=True),disco(1),disco(2,"USB")
 assert not disco_dados(d0) and disco_dados(d1)
 assert len(candidatos([d0,d1,d2]))==1,candidatos([d0,d1,d2])
@@ -53,9 +54,10 @@ with patch("disco_operacoes.ps") as runner:
     assert "Remove-Partition -InputObject" in runner.call_args.args[0]
     recusa(lambda:executar(dict(p,VolumePath=None),"formatar",somente_virtual=False))
 app=QApplication([]);app.setStyle("Fusion");w=Window(False)
-dlg=TelaDiscos(w);dlg.first=False;dlg.render([d0,d1,d2]);dlg.selecionar(d0,d0["Partitions"][0]);assert not any(b.isEnabled() for b in dlg.botoes.values())
+dlg=TelaDiscos(w);dlg.first=False;dlg.render([d0,d1,d2]);dlg.selecionar(d0,d0["Partitions"][0]);assert dlg.botoes["redimensionar"].isEnabled() and not dlg.botoes["formatar"].isEnabled() and not dlg.botoes["excluir"].isEnabled() and not dlg.disco_btn.isEnabled()
+dlg.detalhes();assert dlg.tabs.currentIndex()==1;dlg.tabs.setCurrentIndex(0)
 dlg.selecionar(d1,p);assert dlg.botoes["formatar"].isEnabled()
-with patch("tela_discos.confirmar",return_value=False) as c,patch.object(dlg,"iniciar") as i:
+with patch("tela_discos.QInputDialog.getItem",return_value=("NTFS",True)),patch("tela_discos.confirmar",return_value=False) as c,patch.object(dlg,"iniciar") as i:
     dlg.alterar("formatar");c.assert_called_once();i.assert_not_called();assert "D:" in c.call_args.args[1]
 dlg.selecionar(d2,None);assert dlg.botoes["criar"].isEnabled() and not dlg.botoes["excluir"].isEnabled()
 saude=TelaSaudeDiscos(w);saude.first=False;saude.carregado=True
@@ -97,5 +99,21 @@ if os.name=="nt" and os.getenv("WINOPTIMUS_TEST_VHD_142")=="1":
             lim=limites(p,False);n=160*2**20;assert lim["SizeMin"]<=n<=lim["SizeMax"];executar(p,"redimensionar",n,False)
             p=volume();assert p["Size"]==n;executar(p,"formatar",somente_virtual=False)
             executar(volume(),"excluir",somente_virtual=False);assert not any(p.get("DriveLetter") for p in consultar()["Partitions"])
-            print("VHD descartável: criação, rótulo, E/S direta, redimensionamento, formatação e exclusão aprovados.")
+            d=consultar();criar(d,192*2**20);p=volume()
+            amostra=Path(p["DriveLetter"]+":/winoptimus-teste.txt");amostra.write_text("preservar dados")
+            dividir(consultar(),p,64*2**20)
+            d=consultar();volumes=sorted([p for p in d["Partitions"] if p.get("DriveLetter")],key=lambda p:p["Offset"])
+            assert len(volumes)==2 and volumes[0]["Size"]==128*2**20 and volumes[1]["Size"]==64*2**20
+            assert amostra.read_text()=="preservar dados" and receptor(d,volumes[1])==volumes[0]
+            unir(d,volumes[1],volumes[0]);assert volume()["Size"]==192*2**20 and amostra.read_text()=="preservar dados"
+            d=consultar();acao_volume(d,volume(),"formatar","NTFS");assert not amostra.exists()
+            limpar_disco(consultar());d=consultar();assert d["PartitionStyle"]=="RAW" and not d["Partitions"]
+            criar(d,128*2**20);assert volume()["Size"]==128*2**20
+            limpar_disco(consultar(),True);assert volume()["Size"]>128*2**20
+            # Windows real: apenas leitura de limites, nunca mutação do disco de boot da CI.
+            for real in mapa_discos():
+                for parte in real["Partitions"]:
+                    if parte.get("IsBoot") and redimensionavel(real,parte):
+                        l=limites_volume(real,parte,False);assert l["SizeMin"]>0 and l["SizeMax"]>=parte["Size"]
+            print("VHD: dividir, preservar arquivo, reincorporar, formatar, limpar e recriar confirmados.")
         finally:ps(f"Dismount-DiskImage -ImagePath {literal(str(vhd))}",60)
