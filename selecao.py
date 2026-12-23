@@ -14,7 +14,7 @@ import re
 from pathlib import Path
 from PySide6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-    QListWidgetItem, QPushButton, QComboBox, QCheckBox, QFileIconProvider,
+    QListWidgetItem, QListView, QPushButton, QComboBox, QCheckBox, QFileIconProvider,
 )
 
 CATALOGO = {
@@ -140,7 +140,7 @@ class Seletor(QDialog):
     def __init__(self, parent, titulo, registros, pacotes=False, favoritos=None, remoto=True, mais=None, app_icons=False):
         super().__init__(parent)
         self.setWindowTitle(tr(titulo))
-        self.resize(620, 470)
+        self.resize(880 if pacotes and remoto else 620, 510 if pacotes and remoto else 470)
         self.pacotes = pacotes
         self.remoto = remoto
         self.favoritos = favoritos
@@ -172,6 +172,9 @@ class Seletor(QDialog):
         self.ico_falhas = set()
         self.icon_provider = QFileIconProvider()
         self.lista.setIconSize(QSize(32, 32))
+        if pacotes and remoto:
+            from componentes import configurar_grade
+            configurar_grade(self.lista, 375, 62)
         layout.addWidget(self.lista)
         self.detalhe = QLabel()
         self.detalhe.setTextFormat(Qt.PlainText)
@@ -264,6 +267,20 @@ class Seletor(QDialog):
                 reply.deleteLater()
         reply.finished.connect(done)
 
+    def marcar_instalados(self, rows):
+        """Atualiza somente a indicação do inventário; nunca altera a seleção."""
+        if isinstance(rows,Exception):
+            self.detalhe.setToolTip("Inventário indisponível; a lista do catálogo continua utilizável.")
+            return
+        ids={r[1].casefold() for r in rows if len(r)>1}
+        def marcar(r):
+            g,n,k,d=r
+            return (g,n+("  •  Instalado" if k.casefold() in ids and not n.endswith("  •  Instalado") else ""),k,d)
+        for item in self.itens():
+            item.setData(Qt.UserRole,marcar(item.data(Qt.UserRole)))
+        self.mais=[marcar(r) for r in self.mais]
+        self.filtrar()
+
     def adicionar_mais(self):
         lote,self.mais=self.mais[:25],self.mais[25:]
         self.adicionar(lote)
@@ -304,7 +321,7 @@ class Seletor(QDialog):
         self.detalhe.setToolTip(dados[2] if dados else "")
         if self.pacotes:
             n = len(self.selecionados())
-            self.abrir.setText(f"Revisar seleção ({n})")
+            self.abrir.setText(f"{'Instalar selecionados' if self.remoto else 'Revisar seleção'} ({n})")
             self.abrir.setEnabled(n > 0)
             self.limpar.setEnabled(bool(n))
             self.extra.setVisible(self.remoto)

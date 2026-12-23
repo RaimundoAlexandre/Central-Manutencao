@@ -135,7 +135,8 @@ def montar_interface(self, live):
                     l.addWidget(label("Outras ferramentas", "section"))
                 self.grid(l, restantes, icone)
             if i == 8:
-                card=box(l)
+                configs=QHBoxLayout();l.addLayout(configs)
+                card=box(configs,weight=1)
                 card.addWidget(label("Idioma","heading"))
                 combo=QComboBox()
                 for codigo, nome in IDIOMAS.items(): combo.addItem(nome,codigo)
@@ -150,14 +151,14 @@ def montar_interface(self, live):
                 salvar=button("Salvar idioma", mudar_idioma);salvar.setMaximumWidth(180);card.addWidget(salvar)
                 from tema import ler_tema, aplicar_tema, salvar_tema
                 from PySide6.QtWidgets import QApplication
-                card=box(l);card.addWidget(label("Aparência","heading"))
+                card=box(configs,weight=1);card.addWidget(label("Aparência","heading"))
                 tema=QComboBox();tema.addItem("Escuro","escuro");tema.addItem("Claro","claro")
                 tema.setCurrentIndex(tema.findData(ler_tema()));tema.setMaximumWidth(260);card.addWidget(tema)
                 def mudar_tema(c=tema):
                     try:
                         salvar_tema(c.currentData());aplicar_tema(QApplication.instance(),c.currentData())
                     except OSError as e:QMessageBox.warning(self,"WinOptimus",str(e))
-                card.addWidget(button("Aplicar tema",mudar_tema,style="blue"))
+                aplicar=button("Aplicar tema",mudar_tema,style="blue");aplicar.setMaximumWidth(180);card.addWidget(aplicar)
         l.addStretch()
     self.status = label("Pronto", "sub")
     self.status.setWordWrap(True)

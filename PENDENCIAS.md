@@ -60,3 +60,8 @@ significa código escrito, não homologação visual ou execução real no Windo
 - Nesta revisão, executados com sucesso: 9 testes de consultas/segurança, 7 de atualização incremental, 6 de NTFS (1 nativo não executado), manutenção unificada, teste de protocolo original 1.3.4 e sintaxe Python. Os testes de interface Qt e as operações no Windows ainda precisam ser executados. Nenhum comando administrativo real foi executado.
 - As operações avançadas de serviços, dispositivos, configuração gráfica e atualização do Windows não substituem integralmente os painéis do sistema; mantêm acesso nativo quando não há implementação segura. Não desabilitar o orquestrador do Windows Update ou aplicar registros não documentados.
 - O candidato não está publicado e não deve ser tratado como atualização disponível antes da geração e validação dos binários.
+
+## Revisão visual pós-1.3.10
+- Correções incrementais nos fluxos de confirmação, catálogo, gerenciador e aplicativos nativos, inicialização, discos, informações de sistema, Windows Update, políticas/privacidade, mouse, DirectX e configurações. QR Code e paletas aprovadas preservados.
+- Inicialização: gerenciamento reversível restrito ao Run da conta interativa; outras origens usam o Windows. Mouse: API oficial, esquemas de ponteiro no painel nativo; sem alteração automática. DirectX: instalador oficial mantém os próprios termos. Discos físicos continuam protegidos.
+- A validação visual é feita com capturas dos widgets reais do Qt usando dados de teste; nenhuma alteração real do sistema durante a captura. Publicação condicionada à inspeção e à validação funcional.

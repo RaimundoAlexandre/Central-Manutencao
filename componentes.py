@@ -94,3 +94,41 @@ class Gauge(QWidget):
             p.setPen(QPen(QColor("#83c9ed"),5,Qt.SolidLine,Qt.RoundCap))
             p.drawArc(rect,90*16,-round(max(0,min(100,self.value))*360*16/100))
         p.end()
+
+def painel(layout, titulo, subtitulo="", icone=None):
+    """Cabeçalho compacto usado pelas ferramentas, respeitando a paleta global."""
+    row=QHBoxLayout();row.setSpacing(12)
+    if icone:
+        marca=label("","actionIcon");marca.setFixedSize(46,46)
+        marca.setPixmap(QIcon(str(ASSETS/f"icones/{icone}.svg")).pixmap(30,30))
+        marca.setAlignment(Qt.AlignCenter);row.addWidget(marca)
+    col=QVBoxLayout();col.setSpacing(3);col.addWidget(label(titulo,"heading"))
+    if subtitulo:
+        sub=label(subtitulo,"sub");sub.setWordWrap(True);col.addWidget(sub)
+    row.addLayout(col,1);layout.addLayout(row)
+
+def configurar_grade(lista, largura=380, altura=64):
+    """Grade de cartões com fluxo horizontal e rolagem vertical."""
+    from PySide6.QtCore import QSize
+    from PySide6.QtWidgets import QListView
+    lista.setViewMode(QListView.ListMode)
+    lista.setFlow(QListView.LeftToRight)
+    lista.setWrapping(True)
+    lista.setResizeMode(QListView.Adjust)
+    lista.setMovement(QListView.Static)
+    lista.setGridSize(QSize(largura,altura))
+    lista.setSpacing(4)
+    lista.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+    lista.setWordWrap(True)
+    lista.setObjectName("appGrid")
+
+def cartao_grade(grid, i, titulo, icone=None):
+    """Mesmo cartão e geometria para controles de configuração em duas colunas."""
+    frame=QFrame();frame.setObjectName("card")
+    v=QVBoxLayout(frame);v.setContentsMargins(13,11,13,11);v.setSpacing(9)
+    header=QHBoxLayout()
+    if icone:
+        simb=label("");simb.setPixmap(QIcon(str(ASSETS/f"icones/{icone}.svg")).pixmap(22,22));header.addWidget(simb)
+    header.addWidget(label(titulo,"section"),1);v.addLayout(header)
+    grid.addWidget(frame,i//2,i%2)
+    return v

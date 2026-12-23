@@ -5,10 +5,11 @@ import winreg as reg
 from sistema import DATA, SYS, run, ps, launch
 from desempenho import Tarefa
 from visual import texto, confirmar
+from componentes import cartao_grade,painel
 from idioma import tr
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QFrame, QPushButton,
-    QComboBox, QSpinBox, QScrollArea, QWidget, QGridLayout, QCheckBox)
+    QComboBox, QSpinBox, QSlider, QScrollArea, QWidget, QGridLayout, QCheckBox)
 
 WU = r"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate"
 DO = r"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization"
@@ -160,7 +161,7 @@ class TelaPoliticas(QDialog):
         self.resize(930,520)
         self.job=None; self.state={}; self.first=True
         layout=QVBoxLayout(self)
-        layout.addWidget(texto("Políticas do Windows","heading"))
+        painel(layout,"Políticas do Windows","Controle local das atualizações e reinicializações.","shield")
         layout.addWidget(texto("Configuração local • Nenhum ajuste é aplicado sem confirmação. Outras políticas podem prevalecer; algumas alterações exigem reiniciar o PC.","sub"))
         scroll=QScrollArea(); scroll.setWidgetResizable(True); layout.addWidget(scroll)
         body=QWidget(); self.cards=QGridLayout(body);self.card_count=0; scroll.setWidget(body)
@@ -169,16 +170,18 @@ class TelaPoliticas(QDialog):
         self.upstate=texto("Consultando…","sub"); update.addWidget(self.upstate)
         self.auto=QComboBox()
         for titulo,valor_ in (("Manter atual",None),("Ativar",0),("Desativar",1)):self.auto.addItem(titulo,valor_)
-        self.controls.append(self.auto);update.addWidget(self.auto)
+        self.controls.append(self.auto);self.auto.setMaximumWidth(220);update.addWidget(self.auto)
         peer=self.card("Compartilhamento de atualizações","Impedir o envio a outros dispositivos evita consumo de upload. Os servidores da Microsoft continuam disponíveis.")
         self.peerstate=texto("Consultando…","sub");peer.addWidget(self.peerstate)
         row=QHBoxLayout();self.peer=QComboBox()
         for name,val in (("Somente servidores Microsoft (sem compartilhamento)",0),("Somente rede local (sem internet)",1),("Rede local e internet",3)): self.peer.addItem(tr(name),val)
-        self.controls.append(self.peer);row.addWidget(self.peer,1);peer.addLayout(row)
+        self.controls.append(self.peer);self.peer.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon);self.peer.setMinimumContentsLength(18);row.addWidget(self.peer,1);peer.addLayout(row)
         band=self.card("Limite de downloads em segundo plano","Restringe a banda usada pela Otimização de Entrega. 0% deixa o controle automático do Windows.")
         self.bandstate=texto("Consultando…","sub");band.addWidget(self.bandstate)
         row=QHBoxLayout();self.band=QSpinBox();self.band.setRange(0,100);self.band.setSuffix("%");self.controls.append(self.band)
-        row.addWidget(self.band);row.addStretch();band.addLayout(row)
+        slider=QSlider(Qt.Horizontal);slider.setRange(0,100)
+        slider.valueChanged.connect(self.band.setValue);self.band.valueChanged.connect(slider.setValue)
+        self.controls.append(slider);row.addWidget(slider,1);row.addWidget(self.band);band.addLayout(row)
         hours=self.card("Evitar reinicializações automáticas","Impede reinicializações automáticas de rotina para instalar atualizações durante o horário definido. Atualizações obrigatórias ainda podem exigir reinício.")
         self.hourstate=texto("Consultando…","sub");hours.addWidget(self.hourstate)
         row=QHBoxLayout();self.begin=QSpinBox();self.end=QSpinBox()
@@ -197,8 +200,8 @@ class TelaPoliticas(QDialog):
         self.enable(False)
 
     def card(self,title,description):
-        frame=QFrame();frame.setObjectName("card");layout=QVBoxLayout(frame)
-        layout.addWidget(texto(title,"section"));layout.addWidget(texto(description,"sub"));self.cards.addWidget(frame,self.card_count//2,self.card_count%2);self.card_count+=1;return layout
+        layout=cartao_grade(self.cards,self.card_count,title,("repair","network","power","history")[self.card_count%4]);self.card_count+=1
+        desc=texto(description,"sub");desc.setWordWrap(True);desc.setToolTip(description);layout.addWidget(desc);return layout
 
     def btn(self,name,fn):
         button=QPushButton(tr(name));button.clicked.connect(lambda _:fn());self.controls.append(button);return button

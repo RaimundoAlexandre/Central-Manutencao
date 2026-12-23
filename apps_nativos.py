@@ -1,13 +1,16 @@
 """Aplicativos opcionais do Windows: somente o perfil da sessão, sem remoção em massa."""
 import json
 import re
+from pathlib import Path
+from xml.etree import ElementTree
 from sistema import ps
 from visual import texto, confirmar
 from desempenho import Tarefa
 from idioma import tr
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt,QSize
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QPushButton,
-    QListWidget, QListWidgetItem, QLineEdit, QComboBox,QFileIconProvider)
+    QListWidget, QListWidgetItem, QLineEdit, QComboBox,QFileIconProvider,QButtonGroup)
 
 # Lista deliberadamente restrita: não inclui Store, App Installer, dependências,
 # segurança, shell, componentes de login ou pacotes de infraestrutura.
@@ -80,6 +83,35 @@ ConvertTo-Json -InputObject $apps -Compress
 """,timeout=45)
     return elegiveis(json.loads(raw))
 
+def inventario_visual():
+    """Obtém ícones dos manifestos locais, sem baixar imagens ou alterar pacotes."""
+    raw=ps(SESSION+"""
+$apps=@(Get-AppxPackage -PackageTypeFilter Main |
+    Select-Object Name,PackageFullName,NonRemovable,IsFramework,IsResourcePackage,InstallLocation)
+ConvertTo-Json -InputObject $apps -Compress
+""",timeout=45)
+    rows=json.loads(raw);validos=elegiveis(rows);icones={}
+    for row in rows:
+        pacote=row.get("PackageFullName")
+        if pacote not in validos or not row.get("InstallLocation"):continue
+        try:
+            raiz=Path(row["InstallLocation"]).resolve()
+            manifest=raiz/"AppxManifest.xml"
+            if manifest.stat().st_size>2*1024*1024:continue
+            xml=ElementTree.parse(manifest)
+            logos=[e.attrib.get("Square44x44Logo") for e in xml.iter()
+                   if e.tag.rsplit("}",1)[-1]=="VisualElements"]
+            for logo in filter(None,logos):
+                alvo=(raiz/logo.replace(chr(92),"/")).resolve()
+                if not alvo.is_relative_to(raiz) or alvo.suffix.lower()!=".png":continue
+                variantes=[alvo,*sorted(alvo.parent.glob(alvo.stem+".*.png"))]
+                for arquivo in variantes:
+                    if arquivo.is_file() and arquivo.resolve().is_relative_to(raiz) and arquivo.stat().st_size<4*1024*1024:
+                        icones[pacote]=str(arquivo);break
+                if pacote in icones:break
+        except (OSError,ValueError,ElementTree.ParseError):continue
+    return validos,icones
+
 def remover(selecionados):
     atuais=listar()
     if not selecionados or any(p not in atuais for p in selecionados):
@@ -108,40 +140,43 @@ if(Get-AppxPackage -PackageTypeFilter Main | Where-Object {{$_.PackageFullName -
 class TelaAppsNativos(QDialog):
     def __init__(self,parent):
         super().__init__(parent)
-        self.setWindowTitle(tr("Aplicativos nativos"));self.resize(850,480)
-        self.job=None;self.first=True
-        layout=QVBoxLayout(self)
-        layout.addWidget(texto("Aplicativos nativos","heading"))
-        layout.addWidget(texto("Selecione aplicativos opcionais da sua conta. A remoção pode excluir dados locais do aplicativo. Componentes essenciais não são exibidos.","sub"))
-        self.search=QLineEdit();self.search.setPlaceholderText(tr("Buscar aplicativo"));layout.addWidget(self.search)
-        self.filtro=QComboBox();self.filtro.addItems(["Todos","Bloatware (opcional)","Utilitários"]);layout.addWidget(self.filtro)
-        from componentes import box
-        area=QHBoxLayout();layout.addLayout(area,1)
-        self.lista=QListWidget();area.addWidget(self.lista,3)
-        card=box(area,weight=2);card.addWidget(texto("Aplicativo selecionado","section"))
-        self.detalhe=texto("Selecione um aplicativo para ver seus detalhes.","sub");card.addWidget(self.detalhe);card.addStretch()
-        self.lista.currentItemChanged.connect(self.detalhar)
-        self.provider=QFileIconProvider()
-        self.filtro.currentIndexChanged.connect(lambda:self.filtrar(self.search.text()))
-        self.lista.setSpacing(4)
-        self.lista.setAlternatingRowColors(True)
+        self.setWindowTitle(tr("Aplicativos nativos"));self.resize(900,510)
+        self.job=None;self.first=True;self.ico={}
+        from componentes import painel,configurar_grade,button
+        layout=QVBoxLayout(self);layout.setContentsMargins(18,16,18,16);layout.setSpacing(10)
+        painel(layout,"Aplicativos nativos","Gerencie os aplicativos opcionais do Windows.","package")
+        self.search=QLineEdit();self.search.setPlaceholderText("Pesquisar aplicativos…");self.search.setClearButtonEnabled(True);layout.addWidget(self.search)
+        filtros=QHBoxLayout();layout.addLayout(filtros)
+        self.filtro=QButtonGroup(self);self.filtro.setExclusive(True)
+        for i,n in enumerate(("Todos","Bloatware","Utilitários")):
+            b=QPushButton(n);b.setObjectName("filter");b.setCheckable(True);self.filtro.addButton(b,i)
+            b.setChecked(i==0);filtros.addWidget(b)
+        filtros.addStretch()
+        self.lista=QListWidget();self.lista.setIconSize(QSize(34,34));configurar_grade(self.lista,410,68)
+        layout.addWidget(self.lista,1);self.provider=QFileIconProvider()
+        self.filtro.idClicked.connect(lambda _:self.filtrar(self.search.text()))
         self.search.textChanged.connect(self.filtrar);self.lista.itemChanged.connect(self.estado)
-        self.notice=texto("Consultando…","sub");layout.addWidget(self.notice)
         row=QHBoxLayout();layout.addLayout(row)
-        self.refresh=QPushButton(tr("Atualizar lista"));self.refresh.clicked.connect(lambda:self.executar(listar));row.addWidget(self.refresh)
-        self.remove=QPushButton(tr("Desinstalar selecionados"));self.remove.clicked.connect(self.confirmar);row.addWidget(self.remove)
-        self.selecionar=QPushButton("Selecionar bloatware visível");self.selecionar.clicked.connect(self.marcar);row.addWidget(self.selecionar)
-        self.limpar=QPushButton("Limpar seleção");self.limpar.clicked.connect(self.desmarcar);row.addWidget(self.limpar)
-        row.addStretch();self.close_button=QPushButton(tr("Fechar"));self.close_button.clicked.connect(self.reject);row.addWidget(self.close_button)
+        self.notice=texto("Consultando…","sub");row.addWidget(self.notice,1)
+        self.limpar=button("Limpar seleção",self.desmarcar);row.addWidget(self.limpar)
+        row=QHBoxLayout();layout.addLayout(row)
+        self.refresh=button("Atualizar lista",lambda:self.executar(inventario_visual));row.addWidget(self.refresh)
+        self.selecionar=button("Selecionar bloatware",self.marcar);row.addWidget(self.selecionar)
+        row.addStretch()
+        self.remove=button("Desinstalar (0)",self.confirmar,style="danger");row.addWidget(self.remove)
+        self.close_button=button("Fechar",self.reject);row.addWidget(self.close_button)
         self.estado()
 
     def showEvent(self,event):
         super().showEvent(event)
-        if self.first:self.first=False;self.executar(listar)
+        if self.first:self.first=False;self.executar(inventario_visual)
 
-    def detalhar(self,item,*_):
-        """Distingue a recomendação de remoção da identidade real do pacote."""
-        self.detalhe.setText((item.text()+"\n\n"+item.toolTip()+"\n\n"+("Opcional: revise se utiliza este aplicativo." if item.data(Qt.UserRole+1) else "Utilitário: mantenha se utilizar.")) if item else "Selecione um aplicativo.")
+    def resizeEvent(self,event):
+        super().resizeEvent(event)
+        # Duas colunas nas dimensões usuais, sem cortar o conteúdo em janelas menores.
+        if hasattr(self,"lista"):
+            w=self.lista.viewport().width()
+            self.lista.setGridSize(QSize(max(230,(w-12)//2) if w>=480 else max(180,w-12),68))
 
     def selecionados(self):
         return [self.lista.item(i).data(Qt.UserRole) for i in range(self.lista.count()) if self.lista.item(i).checkState()==Qt.Checked]
@@ -150,7 +185,7 @@ class TelaAppsNativos(QDialog):
         for i in range(self.lista.count()):
             item=self.lista.item(i)
             bloat=bool(item.data(Qt.UserRole+1))
-            filtro=self.filtro.currentIndex()
+            filtro=self.filtro.checkedId()
             item.setHidden(s.casefold() not in item.text().casefold() or (filtro==1 and not bloat) or (filtro==2 and bloat))
 
     def marcar(self):
@@ -165,10 +200,10 @@ class TelaAppsNativos(QDialog):
 
     def estado(self,*_):
         self.remove.setEnabled(not self.job and bool(self.selecionados()))
-        self.remove.setText(f"Desinstalar selecionados ({len(self.selecionados())})")
+        self.remove.setText(f"Desinstalar ({len(self.selecionados())})")
         self.refresh.setEnabled(not self.job);self.lista.setEnabled(not self.job)
         self.close_button.setEnabled(not self.job)
-        self.selecionar.setEnabled(not self.job);self.limpar.setEnabled(not self.job)
+        self.selecionar.setEnabled(not self.job);self.limpar.setEnabled(not self.job and bool(self.selecionados()))
 
     def executar(self,fn):
         if self.job:return
@@ -179,15 +214,21 @@ class TelaAppsNativos(QDialog):
         if isinstance(result,Exception):
             self.lista.clear();self.notice.setText(str(result)[:500]);return
         messages=[]
-        if isinstance(result,tuple):messages,result=result
+        if isinstance(result,tuple):
+            if isinstance(result[0],dict):result,self.ico=result
+            else:messages,result=result
         self.lista.clear()
         for package,(name,ident) in sorted(result.items(),key=lambda kv:kv[1][0].casefold()):
             bloat=ident.casefold() in BLOAT
             descricao=DESCRICOES.get(ident.casefold(),"Aplicativo opcional")
-            item=QListWidgetItem(name+"  •  "+descricao+("  •  Remoção opcional" if bloat else ""))
+            item=QListWidgetItem(name+"\n"+descricao)
             from selecao import icone_pacote
-            item.setIcon(icone_pacote(name,ident,{},self.provider))
-            item.setData(Qt.UserRole,package);item.setData(Qt.UserRole+1,bloat);item.setToolTip(ident)
+            icon=QIcon(self.ico.get(package,""))
+            if icon.isNull():
+                from sistema import ASSETS
+                icon=QIcon(str(ASSETS/"icones/package.svg"))
+            item.setIcon(icon)
+            item.setData(Qt.UserRole,package);item.setData(Qt.UserRole+1,bloat);item.setToolTip(name+"\n"+ident+("\nRemoção opcional" if bloat else ""))
             item.setFlags(item.flags()|Qt.ItemIsUserCheckable);item.setCheckState(Qt.Unchecked);self.lista.addItem(item)
         self.filtrar(self.search.text())
         self.notice.setText(f"{len(result)} aplicativos opcionais encontrados." + (f" {sum(': removido' in s for s in messages)} removido(s); {sum(': falha' in s for s in messages)} falha(s)." if messages else ""))

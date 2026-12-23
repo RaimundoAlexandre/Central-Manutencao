@@ -35,6 +35,13 @@ QProgressBar::chunk{background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #3468a
 QTabWidget::pane{border:1px solid #303640;border-radius:8px;background:#191c22}
 QTabBar::tab{background:#1d2632;border-radius:6px;padding:9px 15px;margin-right:4px}
 QTabBar::tab:selected{background:#253b59;color:#91c2ff}
+QListWidget#appGrid{background:transparent}
+QListWidget#appGrid::item{background:#191c22;border:1px solid #2c3037;border-radius:8px;padding:8px}
+QListWidget#appGrid::item:hover{border-color:#527aa3}
+QListWidget#appGrid::item:selected{background:#253b59;border-color:#527aa3}
+QPushButton#filter:checked{background:#253b59;color:#91c2ff;border-color:#527aa3}
+QSlider::groove:horizontal{background:#354150;height:6px;border-radius:3px}
+QSlider::handle:horizontal{background:#86bbff;width:16px;margin:-5px 0;border-radius:8px}
 QCheckBox{spacing:8px}
 QCheckBox::indicator{width:15px;height:15px}
 QTableWidget,QPlainTextEdit,QAbstractItemView{background:#191f27;alternate-background-color:#202731;border:none;selection-background-color:#275088}

@@ -28,7 +28,7 @@ from sistema import (ACTIONS, DRIVE, SYS, VERIFICACOES, activate, advanced,
 
 # Apresenta pacotes para seleção, sem iniciar instalação automaticamente.
 def catalogo(self, name, rows):
-    instalados = {r[1].casefold() for r in rows}
+    instalados = {r[1].casefold() for r in (rows or [])}
     registros = []
     for grupo, apps in CATALOGO.items():
         for titulo, ident in apps.items():
@@ -37,8 +37,9 @@ def catalogo(self, name, rows):
     extras=[(grupo,titulo+("  •  Instalado" if ident.casefold() in instalados else ""),ident,ident)
             for grupo,apps in CATALOGO_EXTRA.items() for titulo,ident in apps.items()]
     dlg = Seletor(self, "Instalar aplicativos", registros, pacotes=True, mais=extras)
-    if not rows:
-        dlg.setWindowTitle("Instalar aplicativos • inventário indisponível")
+    if rows is None:
+        # O catálogo local aparece imediatamente; o inventário é complementar.
+        self.worker(lambda:package_rows("list"), dlg.marcar_instalados)
     if dlg.exec():
         term = dlg.consulta
         ids = dlg.selecionados()
@@ -108,6 +109,13 @@ def selecionar_operacoes(self, name, modo, registros):
 def start(self, name):
     cmd = ACTIONS[name]
     from integradas import CONSULTAS, TelaIntegrada
+    if name=="Inicialização":
+        if self.busy:
+            self.status.setText("Aguarde a manutenção para alterar a inicialização.")
+            return
+        from inicializacao import TelaInicializacao
+        dlg=TelaInicializacao(self);dlg.exec();dlg.deleteLater()
+        return
     if name in CONSULTAS:
         # Consultas são independentes; o painel bloqueia suas alterações enquanto
         # uma manutenção principal está ativa (inclusive os atalhos avançados).
@@ -144,8 +152,23 @@ def start(self, name):
                 self.dispatch(name,"energia_config",consultar)
             else:self.start(escolhido[0])
         return
-    if cmd not in independentes | {"politicas", "privacidade_windows", "apps_nativos", "winsat", "fila", "registro", "programas", "limpeza_completa", "main.cpl"}:
-        if not self.confirm(DICAS.get(name, name) + "\n\nA operação só começa após sua confirmação.", "Iniciar"):
+    # Apenas ações sem revisão própria precisam de autorização aqui. Abrir
+    # interfaces, consultar dados e selecionar alvos não altera o Windows.
+    revisao_propria = {"politicas","privacidade_windows","apps_nativos","winsat",
+        "fila","registro","programas","limpeza_completa","main.cpl","install",
+        "search","upgrade","list","uninstall","residuos","wifi","midia","tor",
+        "winfr","limpeza_seletiva","armazenamento","discos","componentes",
+        "power","advanced","hibernate","shutdown","directx","chip","cache_store",
+        "explorer","mdsched.exe","reparar_windows","reparar_disco","recuperacao_windows",
+        "$Start-MpScan -ScanType QuickScan","ping","tracert","backup","restore",
+        "!ipconfig.exe /flushdns","!shutdown.exe /a","$Clear-RecycleBin -Force"}
+    abertura = (cmd.startswith(("ms-settings:","windowsdefender:"))
+        or cmd in ("temp","wtemp","prefetch","tools","root","data")
+        or (cmd.lower().endswith((".msc",".cpl",".exe")) and
+            not cmd.startswith(("!","$")) and cmd!="mdsched.exe")
+        or cmd=="perfmon.exe /rel")
+    if cmd not in independentes | revisao_propria and not abertura:
+        if not self.confirm(DICAS.get(name,name), "Iniciar"):
             return
     if cmd == "main.cpl":
         from mouse import TelaMouse
@@ -340,7 +363,7 @@ def start(self, name):
             return
         term = ""
         if cmd in ("install", "search"):
-            self.dispatch(name, "catalogo", lambda: package_rows("list"))
+            self.catalogo(name, None)
             return
         query = "upgrade" if cmd == "upgrade" else "search"
         self.dispatch(name, "packages:" + ("upgrade" if cmd == "upgrade" else "install"), lambda: package_rows(query, term.strip()))
@@ -371,9 +394,8 @@ def start(self, name):
             return
         cmd = f"!shutdown.exe /s /t {n*60}"
     if cmd == "directx":
-        from directx import instalar
-        if self.confirm("Baixar o instalador oficial da Microsoft e validar sua assinatura antes da execução? Bibliotecas legadas não alteram a versão do DirectX do Windows.","Baixar e instalar"):
-            self.dispatch(name,"directx",lambda:instalar(self.andamento.emit))
+        from tela_directx import TelaDirectX
+        dlg=TelaDirectX(self);dlg.exec();dlg.deleteLater()
         return
     if cmd == "chip":
         file = ferramentas_ext.obter(self, cmd, confirmar_execucao=True)

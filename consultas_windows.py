@@ -4,9 +4,9 @@ from sistema import read_json, ps, run, SYS
 
 # Cada consulta usa campos explícitos, evitando texto de Format-List e interpretação de comandos do usuário.
 CONSULTAS = {
-    "Informações do sistema": ("""Get-CimInstance Win32_ComputerSystem | Select-Object Manufacturer,Model,SystemType,Name,TotalPhysicalMemory,NumberOfLogicalProcessors,Domain""",
-        ("Manufacturer","Model","SystemType","Name","TotalPhysicalMemory","NumberOfLogicalProcessors","Domain"),
-        ("Fabricante","Modelo","Arquitetura","Computador","Memória física","Processadores lógicos","Domínio")),
+    "Informações do sistema": ("""Get-CimInstance Win32_ComputerSystem | Select-Object Manufacturer,Model,SystemType,Name,TotalPhysicalMemory,NumberOfLogicalProcessors,Domain,@{n='Windows';e={(Get-CimInstance Win32_OperatingSystem).Caption}},@{n='Build';e={(Get-CimInstance Win32_OperatingSystem).BuildNumber}},@{n='CPU';e={((Get-CimInstance Win32_Processor).Name -join ' / ')}},@{n='BIOS';e={(Get-CimInstance Win32_BIOS).SMBIOSBIOSVersion}}""",
+        ("Manufacturer","Model","SystemType","Name","TotalPhysicalMemory","NumberOfLogicalProcessors","Domain","Windows","Build","CPU","BIOS"),
+        ("Fabricante","Modelo","Arquitetura","Computador","Memória física","Processadores lógicos","Domínio","Windows","Compilação","Processador","BIOS")),
     "Versão do Windows": ("""Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,BuildNumber,OSArchitecture,InstallDate,LastBootUpTime""",
         ("Caption","Version","BuildNumber","OSArchitecture","InstallDate","LastBootUpTime"),
         ("Edição","Versão","Compilação","Arquitetura","Instalação","Última inicialização")),
@@ -47,7 +47,7 @@ CONSULTAS = {
         ("ThreatID","Date","ActionSuccess","Resources"),("Identificador","Detectada em","Ação bem-sucedida","Recursos")),
     "Gerenciar discos": ("""Get-Partition | ForEach-Object {$p=$_;$d=Get-Disk -Number $p.DiskNumber; $p | Select-Object DiskNumber,PartitionNumber,DriveLetter,Type,Size,IsBoot,IsSystem,Offset,Guid,UniqueId,@{n='DiskUniqueId';e={$d.UniqueId}},@{n='BusType';e={$d.BusType.ToString()}}}""",
         ("DiskNumber","PartitionNumber","DriveLetter","Type","Size","IsBoot","IsSystem"),("Disco","Partição","Letra","Tipo","Capacidade","Inicialização","Sistema")),
-    "Otimizar discos": ("Get-Volume | Where-Object {$_.DriveLetter -and $_.DriveType -eq 'Fixed'} | Select-Object DriveLetter,FileSystemLabel,FileSystem,Size,SizeRemaining,HealthStatus,UniqueId",
+    "Otimizar discos": ("Get-Volume | Where-Object {$_.DriveLetter -and $_.DriveType -eq 'Fixed'} | ForEach-Object {$v=$_;$media='';try{$d=Get-Partition -DriveLetter $v.DriveLetter -ErrorAction Stop | Get-Disk -ErrorAction Stop;$m=@(Get-PhysicalDisk | Where-Object {$_.UniqueId -and $_.UniqueId -eq $d.UniqueId});if($m.Count -eq 1){$media=$m[0].MediaType.ToString()}}catch{};$v | Select-Object DriveLetter,FileSystemLabel,FileSystem,Size,SizeRemaining,HealthStatus,UniqueId,@{n='MediaType';e={$media}}}",
         ("DriveLetter","FileSystemLabel","FileSystem","Size","SizeRemaining","HealthStatus"),("Unidade","Nome","Formato","Capacidade","Livre","Saúde")),
 }
 
@@ -111,6 +111,7 @@ def segmentos_disco(disco):
 def formatar(chave, valor):
     if valor is None or valor == "": return "Não informado"
     if isinstance(valor, bool): return "Sim" if valor else "Não"
+    if chave=="Type":return {"Basic":"Dados","System":"Sistema EFI","Reserved":"Reservada","Recovery":"Recuperação","Unknown":"Desconhecida"}.get(str(valor),str(valor))
     if chave=="AddressFamily":return {2:"IPv4",23:"IPv6","IPv4":"IPv4","IPv6":"IPv6"}.get(valor,str(valor))
     if chave=="NextHop" and valor in ("0.0.0.0","::"):return "Direto"
     if chave in ("State","Status","HealthStatus","StartMode"):
@@ -172,3 +173,18 @@ def atualizacoes_disponiveis():
     dados=json.loads(raw)
     if not isinstance(dados,list) or any(not isinstance(d,dict) for d in dados):raise RuntimeError("Resposta WUA inválida.")
     return dados
+
+def historico_atualizacoes():
+    """Histórico da WUA, incluindo sucesso, falha e cancelamento (somente leitura)."""
+    rows=read_json("""
+    $s=(New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher()
+    $count=[Math]::Min(150,$s.GetTotalHistoryCount())
+    $rows=@()
+    if($count -gt 0){$rows=@($s.QueryHistory(0,$count) | ForEach-Object {
+        [ordered]@{Title=$_.Title;Date=$_.Date.ToLocalTime().ToString('yyyy-MM-dd HH:mm');Result=[int]$_.ResultCode;Operation=[int]$_.Operation}
+    })}
+    ConvertTo-Json -InputObject $rows -Depth 3 -Compress
+    """)
+    if not isinstance(rows,list) or any(not isinstance(r,dict) for r in rows):
+        raise RuntimeError("Histórico de atualizações indisponível.")
+    return rows

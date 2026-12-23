@@ -4,13 +4,13 @@ from PySide6.QtCore import Qt, QRectF
 from PySide6.QtGui import QPainter, QColor
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QTableWidget,
     QTableWidgetItem, QAbstractItemView, QHeaderView, QLineEdit, QLabel,
-    QTabWidget, QWidget, QComboBox, QFileDialog, QMessageBox, QScrollArea, QInputDialog)
-from componentes import button, label, box
+    QTabWidget, QWidget, QComboBox, QFileDialog, QMessageBox, QScrollArea, QInputDialog,QProgressBar,QRadioButton,QButtonGroup,QGridLayout)
+from componentes import button, label, box, painel, cartao_grade
 from desempenho import Tarefa
 from sistema import ps, launch
 from visual import confirmar, resultado
 
-from consultas_windows import CONSULTAS, FALLBACK, consultar, formatar, otimizar, rastrear, mapa_discos, segmentos_disco, atualizacoes_disponiveis
+from consultas_windows import CONSULTAS, FALLBACK, consultar, formatar, otimizar, rastrear, mapa_discos, segmentos_disco, atualizacoes_disponiveis,historico_atualizacoes
 
 class BarraDisco(QWidget):
     """Desenha a geometria real em escala; a legenda mantém partições pequenas legíveis."""
@@ -39,44 +39,64 @@ class TelaIntegrada(QDialog):
     """Painel pesquisável; operações administrativas ainda não validadas ficam no atalho avançado."""
     def __init__(self,parent,nome):
         super().__init__(parent)
-        self.nome=nome;self.job=None;self.dados=[]
+        self.nome=nome;self.job=None;self.dados=[];self.first=True
         self.setWindowTitle(nome);self.resize(920,530)
         layout=QVBoxLayout(self)
-        layout.addWidget(label(nome,"heading"))
+        layout.setContentsMargins(18,16,18,16);layout.setSpacing(10)
+        icone="disk" if nome in ("Gerenciar discos","Otimizar discos") else "monitor" if nome in ("Informações do sistema","Versão do Windows") else "repair"
+        painel(layout,nome,"",icone)
         self.tabs=QTabWidget();layout.addWidget(self.tabs,1)
         page=QWidget();body=QVBoxLayout(page);self.tabs.addTab(page,"Consulta")
         self.busca=QLineEdit();self.busca.setPlaceholderText("Filtrar resultados…");body.addWidget(self.busca)
         self.table=self.tabela(CONSULTAS[nome][2]);body.addWidget(self.table,1)
         self.busca.textChanged.connect(self.filtrar)
+        if nome in ("Informações do sistema","Versão do Windows","Otimizar discos","Inicialização"):
+            self.busca.setVisible(nome=="Inicialização")
+            self.table.hide()
+            scroll=QScrollArea();scroll.setWidgetResizable(True)
+            self.cards_widget=QWidget();self.cards_layout=QVBoxLayout(self.cards_widget)
+            self.cards_layout.setContentsMargins(0,0,0,0);scroll.setWidget(self.cards_widget)
+            body.insertWidget(1,scroll,1)
+            self.escolha=QButtonGroup(self);self.escolha.setExclusive(True)
+            self.escolha.idClicked.connect(lambda i:self.table.selectRow(i))
+        if nome not in ("Windows Update","Rotas de rede","Segurança"):
+            self.tabs.tabBar().hide()
         row=QHBoxLayout();body.addLayout(row)
-        self.consulta=button("Consultar",lambda:self.executar(lambda:consultar(nome), "consulta"),style="blue")
-        row.addWidget(self.consulta);row.addWidget(button("Exportar CSV",self.exportar));row.addWidget(button("Ver detalhes",lambda:self.detalhes_registro(self.table,self.table.currentRow())));row.addStretch()
+        self.consulta=button("Atualizar lista",self.recarregar,style="blue")
+        row.addWidget(self.consulta);row.addWidget(button("Exportar CSV",self.exportar))
+        if nome not in ("Informações do sistema","Versão do Windows","Otimizar discos","Inicialização"):
+            row.addWidget(button("Ver detalhes",lambda:self.detalhes_registro(self.table,self.table.currentRow())))
+        row.addStretch()
         self.acoes=[]
         if nome=="Otimizar discos":
             for title, modo in (("Analisar unidade",True),("Otimizar unidade",False)):
                 b=button(title,lambda a=modo:self.otimizar(a));row.addWidget(b);self.acoes.append(b)
         if nome in FALLBACK:
-            row.addWidget(button("Ferramenta avançada do Windows",self.avancado))
+            row.addWidget(button("Abrir no Windows",self.avancado))
         if nome=="Gerenciar discos":
-            pg=QWidget();col=QVBoxLayout(pg);self.tabs.addTab(pg,"Mapa dos discos")
-            col.addWidget(label("Azul: partição • Roxo: sistema/inicialização • Cinza: intervalo sem partição listada","sub"))
-            aviso=label("O mapa não indica espaço livre dentro das partições nem garante que os intervalos possam ser utilizados.","sub")
-            aviso.setWordWrap(True);col.addWidget(aviso)
+            self.busca.hide()
+            body.insertWidget(0,label("Discos e partições","section"))
+            body.insertWidget(1,label("Azul: dados • Roxo: sistema • Cinza: intervalo não listado","sub"))
             scroll=QScrollArea();scroll.setWidgetResizable(True)
             self.map_widget=QWidget();self.map_layout=QVBoxLayout(self.map_widget)
-            scroll.setWidget(self.map_widget);col.addWidget(scroll,1)
-            self.map_button=button("Consultar mapa",lambda:self.executar(mapa_discos,"mapa"),style="blue")
-            col.addWidget(self.map_button)
+            self.map_layout.setContentsMargins(0,0,0,0)
+            scroll.setWidget(self.map_widget);body.insertWidget(2,scroll,2)
+            self.table.setMaximumHeight(190)
             body.addWidget(label("Alterações de partição habilitadas somente em discos virtuais VHD/VHDX de teste.","warning"))
             partrow=QHBoxLayout();body.addLayout(partrow)
             for titulo,acao in (("Formatar","formatar"),("Excluir partição","excluir"),("Redimensionar","redimensionar")):
                 b=button(titulo,lambda a=acao:self.particao(a),style="danger" if acao!="redimensionar" else "")
                 partrow.addWidget(b);self.acoes.append(b)
         if nome=="Windows Update":
-            body.addWidget(label("Lista de correções registradas pelo Windows; não representa todo o histórico de atualizações.","sub"))
+            self.tabs.setTabText(0,"Histórico de atualizações")
+            self.busca.hide()
+            self.table.setColumnCount(4);self.table.setHorizontalHeaderLabels(("Atualização","Data","Resultado","Operação"))
+            self.table.horizontalHeader().setSectionResizeMode(0,QHeaderView.Stretch)
+            self.update_summary=label("Verifique as atualizações disponíveis para obter seu estado atual.","sub")
+            body.insertWidget(0,self.update_summary)
             pg=QWidget();col=QVBoxLayout(pg);self.tabs.addTab(pg,"Atualizações disponíveis")
             self.update_table=self.tabela(("Atualização","KB","Baixada","Tamanho máximo","Reinício"));col.addWidget(self.update_table,1)
-            self.update_button=button("Verificar disponibilidade",lambda:self.executar(atualizacoes_disponiveis,"updates"),style="blue")
+            self.update_button=button("Verificar atualizações",lambda:self.executar(atualizacoes_disponiveis,"updates"),style="blue")
             col.addWidget(self.update_button)
             col.addWidget(label("A instalação permanece no Windows Update para não interferir no orquestrador do sistema.","sub"))
         if nome=="Rotas de rede":
@@ -97,10 +117,68 @@ class TelaIntegrada(QDialog):
                 col.addWidget(b)
             for titulo,script in (("Verificação rápida","Start-MpScan -ScanType QuickScan"),("Verificação completa","Start-MpScan -ScanType FullScan"),("Atualizar definições","Update-MpSignature")):
                 b=button(titulo,lambda t=titulo,s=script:self.defender(t,s));row.addWidget(b);self.acoes.append(b)
-        self.status=label("Clique em Consultar para obter dados atuais.","sub");layout.addWidget(self.status)
+        self.status=label("Carregando dados atuais…","sub");layout.addWidget(self.status)
         rodape=QHBoxLayout();rodape.addStretch();self.fechar=button("Fechar",self.reject);rodape.addWidget(self.fechar);layout.addLayout(rodape)
         self.table.itemSelectionChanged.connect(self.estado)
         self.estado()
+
+    def showEvent(self,event):
+        super().showEvent(event)
+        if self.first:
+            self.first=False;self.recarregar()
+
+    def recarregar(self):
+        """Leitura automática; a seleção e a consulta nunca iniciam reparos."""
+        if self.nome=="Gerenciar discos":
+            self.executar(lambda:(consultar(self.nome),mapa_discos()),"discos_completo")
+        elif self.nome=="Windows Update":
+            self.executar(historico_atualizacoes,"historico")
+        else:self.executar(lambda:consultar(self.nome),"consulta")
+
+    def render_cartoes(self):
+        """Apresentações específicas para dados curtos, armazenamento e inicialização."""
+        while self.cards_layout.count():
+            item=self.cards_layout.takeAt(0)
+            if item.widget():item.widget().deleteLater()
+        for b in self.escolha.buttons():self.escolha.removeButton(b)
+        if self.nome in ("Informações do sistema","Versão do Windows"):
+            grid=QGridLayout();wrap=QWidget();wrap.setLayout(grid)
+            self.cards_layout.addWidget(wrap)
+            campos=dict(zip(CONSULTAS[self.nome][1],CONSULTAS[self.nome][2]))
+            grupos=(("Computador","monitor",("Name","Manufacturer","Model","Domain")),
+                    ("Sistema operacional","repair",("Windows","Build","SystemType")),
+                    ("Processador e memória","cpu",("CPU","NumberOfLogicalProcessors","TotalPhysicalMemory")),
+                    ("Firmware","monitor",("BIOS",))) if self.nome=="Informações do sistema" else (
+                    ("Sistema operacional","monitor",("Caption","Version","BuildNumber","OSArchitecture")),
+                    ("Datas","history",("InstallDate","LastBootUpTime")))
+            for i,(titulo,icone,chaves) in enumerate(grupos):
+                card=cartao_grade(grid,i,titulo,icone)
+                for k in chaves:
+                    linha=QHBoxLayout();chave=label(campos[k],"sub");chave.setWordWrap(True);linha.addWidget(chave,1)
+                    texto=label(formatar(k,self.dados[0].get(k) if self.dados else None))
+                    texto.setWordWrap(True);texto.setTextInteractionFlags(Qt.TextSelectableByMouse);linha.addWidget(texto,2);card.addLayout(linha)
+                card.addStretch()
+        else:
+            q=self.busca.text().casefold()
+            for i,d in enumerate(self.dados):
+                if q and not any(q in str(v).casefold() for v in d.values()):continue
+                card=box(self.cards_layout)
+                if self.nome=="Otimizar discos":
+                    row=QHBoxLayout();card.addLayout(row)
+                    radio=QRadioButton(f"{d.get('DriveLetter','?')}:  {d.get('FileSystemLabel') or 'Unidade local'}")
+                    self.escolha.addButton(radio,i);row.addWidget(radio,1)
+                    row.addWidget(label(f"{d.get('MediaType') or 'Mídia não identificada'} • {d.get('FileSystem') or 'Formato desconhecido'}","sub"))
+                    total=d.get("Size");livre=d.get("SizeRemaining")
+                    if isinstance(total,(int,float)) and isinstance(livre,(int,float)) and 0<=livre<=total and total>0:
+                        barra=QProgressBar();barra.setRange(0,100);barra.setValue(round(100*(total-livre)/total));barra.setFixedHeight(16);card.addWidget(barra)
+                        card.addWidget(label(f"{formatar('Size',total-livre)} utilizados • {formatar('Size',livre)} livres","sub"))
+                    card.addWidget(label("Saúde: "+formatar("HealthStatus",d.get("HealthStatus"))+" • Última otimização: não consultada","sub"))
+                else:
+                    row=QHBoxLayout();card.addLayout(row)
+                    row.addWidget(label(str(d.get("Name") or "Aplicativo"),"section"),1)
+                    row.addWidget(button("Detalhes",lambda j=i:self.detalhes_registro(self.table,j)))
+                    origem=label(str(d.get("User") or "Conta não informada"),"sub");origem.setWordWrap(True);card.addWidget(origem)
+        self.cards_layout.addStretch()
 
     def tabela(self,headers):
         t=QTableWidget(0,len(headers));t.setHorizontalHeaderLabels(headers)
@@ -127,6 +205,7 @@ class TelaIntegrada(QDialog):
         q=self.busca.text().casefold()
         for i in range(self.table.rowCount()):
             self.table.setRowHidden(i,not any(q in self.table.item(i,j).text().casefold() if self.table.item(i,j) else False for j in range(self.table.columnCount())))
+        if self.nome=="Inicialização" and hasattr(self,"cards_layout"):self.render_cartoes()
         self.estado()
 
     def unidade_selecionada(self):
@@ -186,21 +265,32 @@ class TelaIntegrada(QDialog):
         for j in range(table.columnCount()):table.setColumnWidth(j,min(360,max(85,table.columnWidth(j))))
     def concluido(self,r):
         if isinstance(r,Exception):
-            self.status.setText("Consulta ou operação não concluída. Consulte os detalhes.")
-            resultado(self,self.nome,"Erro","Não foi possível concluir a operação.",str(r));return
+            self.status.setWordWrap(True);self.status.setText("Não concluído: "+str(r)[:400]);return
         if self.modo=="consulta":
             self.dados=r;self.preencher(self.table,[[formatar(k,d.get(k)) for k in CONSULTAS[self.nome][1]] for d in r]);self.filtrar()
+            if hasattr(self,"cards_layout") and self.nome!="Inicialização":self.render_cartoes()
             self.status.setText(f"{len(r)} registro(s) encontrados.")
+        elif self.modo=="discos_completo":
+            self.dados,discos=r
+            self.preencher(self.table,[[formatar(k,d.get(k)) for k in CONSULTAS[self.nome][1]] for d in self.dados])
+            self.preencher_mapa(discos)
+            self.status.setText(f"{len(discos)} disco(s) • {len(self.dados)} partição(ões)")
+        elif self.modo=="historico":
+            estados={0:"Não iniciado",1:"Em andamento",2:"Concluído",3:"Concluído com erros",4:"Falhou",5:"Cancelado"}
+            self.preencher(self.table,[[d.get("Title",""),d.get("Date",""),estados.get(d.get("Result"),"Desconhecido"),"Instalação" if d.get("Operation")==1 else "Desinstalação" if d.get("Operation")==2 else "Desconhecida"] for d in r])
+            self.status.setText(f"{len(r)} eventos recentes do Windows Update.")
         elif self.modo in ("Firewall","Ameaças"):
             self.preencher(self.seguranca_tables[self.modo],[[formatar(k,d.get(k)) for k in CONSULTAS[self.modo][1]] for d in r])
             self.status.setText(f"{len(r)} registro(s) encontrados.")
         elif self.modo=="updates":
             self.preencher(self.update_table,[[formatar(k,d.get(k)) for k in ("Title","KB","Downloaded","Size","Reboot")] for d in r])
             self.status.setText(f"{len(r)} atualização(ões) de software encontradas.")
+            from datetime import datetime
+            self.update_summary.setText(f"Última verificação nesta sessão: {datetime.now():%d/%m/%Y %H:%M} • {len(r)} disponíveis")
         elif self.modo=="limites_particao":
             self.limites_resultado=r
         elif self.modo=="particao_alterada":
-            self.dados=[];self.table.setRowCount(0)
+            self.dados=[];self.table.setRowCount(0);self.preencher_mapa([])
             self.status.setText("Operação retornou sem erro. Consulte novamente o disco.")
             resultado(self,self.nome,"Executado","Consulte novamente a geometria do disco.",str(r))
         elif self.modo=="mapa":
@@ -229,7 +319,7 @@ class TelaIntegrada(QDialog):
                 if p is None:nome="Intervalo sem partição listada"
                 else:
                     letra=p.get("DriveLetter")
-                    nome=f"Partição {p.get('PartitionNumber','?')}"+(f" • {letra}:" if letra else "")+f" • {p.get('Type') or 'Tipo não informado'}"
+                    nome=f"Partição {p.get('PartitionNumber','?')}"+(f" • {letra}:" if letra else "")+f" • {formatar('Type',p.get('Type'))}"
                 linha=label(f"{nome} — {formatar('Size',tamanho)}","sub")
                 linha.setWordWrap(True);card.addWidget(linha)
         self.map_layout.addStretch()
@@ -256,7 +346,7 @@ class TelaIntegrada(QDialog):
             return True
         return False
     def avancado(self):
-        if not self.job and not self.manutencao_ativa() and confirmar(self,"Abrir a ferramenta nativa para operações avançadas não integradas?","Abrir"):
+        if not self.job and not self.manutencao_ativa():
             try:launch(FALLBACK[self.nome])
             except Exception as err:resultado(self,self.nome,"Erro",str(err))
     def otimizar(self,analisar):
@@ -264,14 +354,14 @@ class TelaIntegrada(QDialog):
         if self.job or self.manutencao_ativa() or dado is None:return
         letra=str(dado["DriveLetter"]).upper()
         identidade=dado["UniqueId"]
-        if confirmar(self,("Analisar " if analisar else "Otimizar conforme o tipo da mídia ")+letra+":?","Iniciar"):
+        if analisar or confirmar(self,"Otimizar conforme o tipo da mídia "+letra+":?","Iniciar"):
             self.executar(lambda:otimizar(letra,identidade,analisar),"operacao")
     def defender(self,titulo,script):
         if not self.job and not self.manutencao_ativa() and confirmar(self,titulo+"?","Iniciar"):
             self.executar(lambda:ps(script,3600),"operacao")
     def trace(self):
         host=self.host.currentText().strip()
-        if not self.job and confirmar(self,"Rastrear rota até "+host+"?","Iniciar"):
+        if not self.job:
             self.executar(lambda:rastrear(host),"trace")
     def exportar(self):
         table=self.traces if self.nome=="Rotas de rede" and self.tabs.currentIndex()==1 else self.table

@@ -2,7 +2,7 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QTableWidget,QTableWidgetItem,
     QAbstractItemView,QHeaderView,QTabWidget,QLineEdit,QWidget,QFileIconProvider)
-from componentes import button,label,box
+from componentes import button,label,box,painel
 from selecao import icones_locais,icone_pacote
 from desempenho import Tarefa
 from manutencao import programas
@@ -15,11 +15,11 @@ class TelaProgramas(QDialog):
     def __init__(self,parent):
         super().__init__(parent);self.setWindowTitle("Gerenciar aplicativos");self.resize(940,540)
         self.job=None;self.depois=None;self.locais=None;self.provider=QFileIconProvider();self.primeira=True
-        l=QVBoxLayout(self);l.addWidget(label("Gerenciar aplicativos","heading"))
+        l=QVBoxLayout(self);l.setContentsMargins(18,16,18,16);painel(l,"Gerenciar aplicativos","Consulte, atualize ou desinstale seus programas.","package")
         self.search=QLineEdit();self.search.setPlaceholderText("Pesquisar aplicativos…");l.addWidget(self.search)
         area=QHBoxLayout();l.addLayout(area,1)
         self.tabs=QTabWidget();area.addWidget(self.tabs,3)
-        card=box(area,weight=1);card.addWidget(label("Detalhes do aplicativo","section"))
+        card=box(area,weight=2);card.addWidget(label("Detalhes do aplicativo","section"))
         self.detalhes=label("Selecione um aplicativo para consultar seus dados.","sub")
         self.detalhes.setWordWrap(True);card.addWidget(self.detalhes);card.addStretch()
         self.tables={}
@@ -30,25 +30,40 @@ class TelaProgramas(QDialog):
             p=QWidget();v=QVBoxLayout(p);t=QTableWidget(0,len(cols));t.setHorizontalHeaderLabels(cols)
             t.setEditTriggers(QAbstractItemView.NoEditTriggers);t.setSelectionBehavior(QAbstractItemView.SelectRows)
             t.setSelectionMode(QAbstractItemView.ExtendedSelection);t.setAlternatingRowColors(True);t.verticalHeader().hide()
-            t.horizontalHeader().setStretchLastSection(True);v.addWidget(t);self.tables[mode]=t
+            t.horizontalHeader().setSectionResizeMode(0,QHeaderView.Stretch)
+            t.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            # O painel lateral mantém todos os detalhes, sem colunas enormes.
+            visiveis={"inventario":(0,1),"upgrade":(0,2,3),"list":(0,2)}[mode]
+            for j in range(len(cols)):t.setColumnHidden(j,j not in visiveis)
+            v.addWidget(t);self.tables[mode]=t
             self.tabs.addTab(p,title)
             t.itemSelectionChanged.connect(self.detalhar)
         self.search.textChanged.connect(self.filtrar)
-        self.tabs.currentChanged.connect(self.detalhar)
+        self.tabs.currentChanged.connect(self.aba)
         self.status=label("Consulte o inventário ou o WinGet para começar.","sub");l.addWidget(self.status)
-        row=QHBoxLayout();l.addLayout(row)
-        self.controls=[button("Consultar inventário",lambda:self.load("inventario")),
+        rodape=QHBoxLayout();l.addLayout(rodape)
+        self.controls=[button("Atualizar lista",lambda:self.load("inventario")),
             button("Verificar atualizações",lambda:self.load("upgrade")),
-            button("Listar desinstaláveis",lambda:self.load("list")),
+            button("Atualizar lista",lambda:self.load("list")),
             button("Atualizar selecionados",lambda:self.acao("upgrade"),style="blue"),
             button("Atualizar todos",lambda:self.acao("upgrade",todos=True)),
             button("Desinstalar selecionados",lambda:self.acao("list"),style="danger"),
-            button("Desinstalador clássico",self.classico)]
-        for b in self.controls[:3]:row.addWidget(b)
-        row.addStretch()
-        rodape=QHBoxLayout();
-        for b in self.controls[3:]:rodape.addWidget(b)
-        self.residuo_button=button("Revisar resíduos",lambda:self.executar(analisar_detalhado,"residuos"));rodape.addWidget(self.residuo_button);self.controls.append(self.residuo_button);rodape.addStretch();self.close_button=button("Fechar",self.reject);rodape.addWidget(self.close_button);l.addLayout(rodape)
+            button("Desinstalador clássico",self.classico),
+            button("Revisar resíduos",lambda:self.executar(analisar_detalhado,"residuos"))]
+        for i in (0,1,2,3,4,5,7):rodape.addWidget(self.controls[i])
+        rodape.addStretch();rodape.addWidget(self.controls[6])
+        self.close_button=button("Fechar",self.reject);rodape.addWidget(self.close_button)
+        self.carregadas=set();self.aba()
+
+    def aba(self,*_):
+        """Exibe apenas ações da aba; a consulta inicial ocorre em segundo plano."""
+        mode=list(self.tables)[self.tabs.currentIndex()]
+        visiveis={"inventario":(0,6),"upgrade":(1,3,4,6),"list":(2,5,6,7)}[mode]
+        for i,b in enumerate(self.controls):b.setVisible(i in visiveis)
+        self.detalhar()
+        if not self.primeira and not self.job and mode=="list" and mode not in self.carregadas:
+            self.load(mode)
+
     def showEvent(self,event):
         super().showEvent(event)
         if self.primeira:
@@ -65,7 +80,7 @@ class TelaProgramas(QDialog):
         self.executar(programas if mode=="inventario" else lambda:package_rows(mode),mode)
     def executar(self,fn,mode):
         if self.job:return
-        self.mode=mode;self.job=Tarefa(fn,self);self.status.setText("Em andamento…")
+        self.mode=mode;self.job=Tarefa(fn,self);self.status.setText("Em andamento…");self.tabs.setEnabled(False)
         for b in (*self.controls,self.close_button):b.setEnabled(False)
         self.job.resultado.connect(self.receber);self.job.finished.connect(self.fim);self.job.start()
     def receber(self,r):
@@ -86,6 +101,7 @@ class TelaProgramas(QDialog):
             state,msg=r;self.status.setText(state)
             # As versões e identificadores anteriores podem estar obsoletos.
             for table in self.tables.values():table.setRowCount(0)
+            self.carregadas.clear()
             resultado(self,"Gerenciar aplicativos",state,msg.split("\n\n",1)[0],msg);return
         t=self.tables[self.mode]
         if self.mode=="inventario":
@@ -102,8 +118,9 @@ class TelaProgramas(QDialog):
                 if j==0:item.setIcon(icone_pacote(value,str(values[1]) if len(values)>1 else value,self.locais,self.provider))
                 t.setItem(i,j,item)
         t.resizeColumnsToContents()
-        for j in range(t.columnCount()):t.setColumnWidth(j,min(310,max(85,t.columnWidth(j))))
-        self.status.setText(f"{len(r)} registro(s).");self.filtrar();self.detalhar()
+        for j in range(1,t.columnCount()):
+            if not t.isColumnHidden(j):t.setColumnWidth(j,min(125,max(85,t.columnWidth(j))))
+        self.carregadas.add(self.mode);self.status.setText(f"{len(r)} registro(s).");self.filtrar();self.detalhar()
     def filtrar(self,*_):
         q=self.search.text().casefold()
         for t in self.tables.values():
@@ -124,11 +141,11 @@ class TelaProgramas(QDialog):
             return package_batch("upgrade",ids) if mode=="upgrade" else executar_fila(ids,desinstalar)
         self.executar(executar,"acao")
     def classico(self):
-        if not self.job and confirmar(self,"Abrir desinstalação clássica para aplicativos não reconhecidos pelo WinGet?","Abrir"):
+        if not self.job:
             try:launch("appwiz.cpl")
             except Exception as err:resultado(self,"Gerenciar aplicativos","Erro",str(err))
     def fim(self):
-        self.job.deleteLater();self.job=None
+        self.job.deleteLater();self.job=None;self.tabs.setEnabled(True)
         for b in (*self.controls,self.close_button):b.setEnabled(True)
         if self.depois:
             fn,mode=self.depois;self.depois=None;self.executar(fn,mode)

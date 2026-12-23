@@ -44,3 +44,4 @@ def instalar(progresso=lambda *_:None):
         raw=ps(f"$s=Get-AuthenticodeSignature -LiteralPath '{caminho}';if($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notmatch '(?i)(^|,\\s*)CN=Microsoft Corporation(,|$)'){{throw 'Assinatura alterada.'}};$p=Start-Process -FilePath '{caminho}' -Wait -PassThru -WorkingDirectory '{str(destino.parent).replace(chr(39),chr(39)*2)}';$p.ExitCode",1800)
         if raw.strip()!="0":raise RuntimeError("Instalador não confirmou conclusão: "+raw)
         return "Executado","Instalador legado retornou código 0. A versão moderna do DirectX continua mantida pelo Windows."
+

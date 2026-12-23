@@ -6,6 +6,7 @@ from politicas import verificar_pc, valor, VIEW
 from apps_nativos import conta
 from desempenho import Tarefa
 from visual import texto, confirmar
+from componentes import cartao_grade,painel
 from idioma import tr
 from PySide6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QComboBox, QPushButton, QFrame, QScrollArea, QWidget, QGridLayout
 
@@ -112,15 +113,14 @@ class TelaPrivacidade(QDialog):
     def __init__(self,parent):
         super().__init__(parent);self.setWindowTitle(tr("Privacidade do Windows e Office"));self.resize(920,520)
         self.job=None;self.first=True;self.state={};self.rows={}
-        layout=QVBoxLayout(self);layout.addWidget(texto("Privacidade do Windows e Office","heading"))
+        layout=QVBoxLayout(self);painel(layout,"Privacidade do Windows e Office","Gerencie as políticas de privacidade da conta e do sistema.","shield")
         layout.addWidget(texto("Políticas locais • Aplicação manual e reversível. Não desativa serviços de segurança nem garante anonimato.","sub"))
         scroll=QScrollArea();scroll.setWidgetResizable(True);layout.addWidget(scroll,1)
         body=QWidget();cards=QGridLayout(body);scroll.setWidget(body)
         for i,(key,(title,description)) in enumerate(DESCRIPTIONS.items()):
-            frame=QFrame();frame.setObjectName("card");card=QVBoxLayout(frame);cards.addWidget(frame,i//2,i%2)
-            card.addWidget(texto(title,"section"));card.addWidget(texto(description,"sub"))
+            card=cartao_grade(cards,i,title,"shield");desc=texto(description,"sub");desc.setWordWrap(True);desc.setToolTip(description);card.addWidget(desc)
             status=texto("Consultando…","sub");card.addWidget(status)
-            row=QHBoxLayout();card.addLayout(row);combo=QComboBox();row.addWidget(combo,1)
+            row=QHBoxLayout();card.addLayout(row);combo=QComboBox();combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon);combo.setMinimumContentsLength(14);row.addWidget(combo,1)
             apply=QPushButton(tr("Aplicar"));apply.hide()
             restore=QPushButton(tr("Restaurar"));restore.clicked.connect(lambda _,k=key:self.mudar(k,True));row.addWidget(restore)
             self.rows[key]=(status,combo,apply,restore)
