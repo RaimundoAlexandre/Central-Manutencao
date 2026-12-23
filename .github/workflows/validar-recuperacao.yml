@@ -1,0 +1,30 @@
+name: Validar recuperação integrada
+on:
+  push:
+    branches: [fix/recuperacao-145]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  recuperar:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Motor oficial e interface
+        run: |
+          python -m pip install -r requirements.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Dependências indisponíveis' }
+          python preparar_tsk.py
+          if ($LASTEXITCODE -ne 0) { throw 'Motor indisponível' }
+      - name: Recuperar arquivos excluídos de VHDs descartáveis
+        env:
+          QT_QPA_PLATFORM: offscreen
+          WINOPTIMUS_TEST_RECUPERACAO: '1'
+        run: python -u testar_recuperacao.py

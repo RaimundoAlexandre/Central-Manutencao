@@ -18,7 +18,7 @@ A 1.3.3 migra instalações anteriores pelo instalador existente. A partir dela,
 - Limpeza, reparo, armazenamento, aplicativos, rede, ferramentas e histórico organizados por finalidade. Ctrl+K abre ferramentas e favoritos.
 - Alterações do Windows são revisadas antes de serem aplicadas. A central de reversão reúne os registros reversíveis existentes, sem prometer desfazer operações irreversíveis.
 - Algumas opções avançadas continuam nas ferramentas oficiais do Windows. O gerenciador integrado permite dividir volumes NTFS básicos, inclusive o Windows quando elegível, e reincorporar partições contíguas, além de criar, formatar e excluir volumes de dados elegíveis. Limpeza integral restrita a discos secundários identificados, com proteção de dependências do sistema, confirmação e backup. A verificação de capacidade usa arquivos exclusivos em mídia removível vazia, com aviso de risco e cobertura real; não certifica a marca.
-- Recuperação de arquivos usa a ferramenta opcional existente; a solução proprietária fica para uma etapa separada.
+- Recuperação integrada de arquivos excluídos por metadados NTFS, FAT32 e exFAT, com seleção em lote e destino em disco físico distinto.
 
 **Instalação e desenvolvimento:** consulte [LEIA-ME.txt](LEIA-ME.txt). Os registros abaixo são históricos; não use as instruções antigas de instalação para atualizar o app atual.
 
@@ -105,8 +105,7 @@ compilação e não foi realizada compilação remota.
   detalhes de operações e algumas janelas ainda estão em português.
 - Tor Browser: seleção e abertura pelo desktop sem elevação quando já instalado;
   não acompanha o ZIP, não é VPN e não protege o tráfego geral.
-- WinFR: integração com o aplicativo oficial da Microsoft, que deve estar
-  instalado via Store. Origem/destino distintos; sem garantia de recuperação.
+- Recuperação: interface própria e motor The Sleuth Kit 4.15.0 incluído no pacote, com fonte e licenças originais. Leitura da origem; destino em disco físico distinto. Registros excluídos podem estar comprometidos pelo TRIM ou sobrescrita; não há garantia de integridade nem busca por assinaturas sem metadados.
 
 **Limitações:** ferramentas opcionais não acompanham o pacote; o aplicativo reconhece cópias locais e oferece o download oficial apenas se necessário.
 As dependências Python são instaladas pelo BAT durante a compilação. Binários

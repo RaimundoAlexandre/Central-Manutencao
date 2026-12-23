@@ -1,0 +1,128 @@
+"""Validação do fluxo integrado, proteção do destino e recuperação real em VHDs."""
+import os
+import tempfile
+from pathlib import Path
+from threading import Event
+from unittest.mock import patch
+import hashlib
+import subprocess
+import time
+
+from recuperacao_motor import interpretar, nome_seguro, volumes, listar_destinos, buscar, recuperar_selecao
+from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import Qt
+from recuperacao import TelaRecuperacao
+from tema import aplicar_tema
+
+
+def registro(nome, marca=" (deleted)", inode="123-128-1"):
+    """Gera uma linha representativa do formato oficial, sem acesso a disco."""
+    return interpretar(f"0|/{nome}{marca}|{inode}|r/rrw-r--r--|0|0|12|0|1|0|0\n".encode())
+
+
+def disco(n):
+    """Volume sintético com identificadores distintos para regressões de segurança."""
+    p = dict(UniqueId=f"p{n}", DriveLetter=chr(67+n), Size=2**30, Offset=2**20,
+             VolumePath="\\\\?\\Volume{12345678-1234-1234-1234-123456789ab"+str(n)+"}\\",
+             FileSystem="NTFS", IsHidden=False, IsOffline=False, IsReadOnly=False,
+             IsBoot=n==0, IsSystem=False)
+    return dict(Number=n, UniqueId=f"d{n}", BusType="NVMe", Name="Teste",
+                IsOffline=False, IsReadOnly=False, IsClustered=False, Partitions=[p])
+
+
+r1 = registro("foto.jpg")
+r2 = registro("arquivo.pdf", " (deleted-realloc)")
+assert r1.possivel and not r2.possivel
+assert registro("atual.txt", "") is None
+assert registro("a.txt:ads") is None
+assert nome_seguro("CON.txt").startswith("_")
+assert "/" not in nome_seguro("../teste.txt")
+dados = [disco(0), disco(1)]
+origem, destino = volumes(dados)
+assert listar_destinos(origem, dados) == [destino]
+dados[1]["UniqueId"] = dados[0]["UniqueId"]
+assert not listar_destinos(origem, dados)
+
+app = QApplication([])
+janela = TelaRecuperacao(None, carregar=False)
+janela.preencher([origem, destino])
+janela.modelo.adicionar([r1, r2, registro("texto.txt", inode="124-128-1")])
+assert janela.modelo.setData(janela.modelo.index(0, 0), Qt.Checked, Qt.CheckStateRole)
+assert not janela.modelo.setData(janela.modelo.index(1, 0), Qt.Checked, Qt.CheckStateRole)
+janela.filtro.setText(".jpg")
+assert janela.proxy.rowCount() == 1 and janela.modelo.selecionados == {r1}
+janela.filtro.clear()
+pasta = Path("capturas-recuperacao")
+pasta.mkdir(exist_ok=True)
+for tema in ("escuro", "claro"):
+    aplicar_tema(app, tema)
+    janela.resize(960, 550)
+    janela.show()
+    app.processEvents()
+    assert janela.width() <= 960 and janela.height() <= 580
+    assert janela.grab().save(str(pasta / f"{tema}.png"))
+janela.close()
+print("Interface, filtro, seleção, proteção do destino e parsing aprovados.")
+
+
+def teste_nativo():
+    """Cria e identifica dois VHDs descartáveis; nunca altera disco do host."""
+    from disco_operacoes import literal
+    from sistema import ps, read_json
+    from consultas_windows import mapa_discos
+    with tempfile.TemporaryDirectory(prefix="wo-recuperacao-") as tmp:
+        anexos = []
+        def criar(nome, formato):
+            vhd = Path(tmp) / (nome + ".vhd")
+            script = Path(tmp) / (nome + ".txt")
+            script.write_text(f'create vdisk file="{vhd}" maximum=256 type=fixed\nselect vdisk file="{vhd}"\nattach vdisk\n', encoding="ascii")
+            subprocess.run(["diskpart.exe", "/s", str(script)], check=True, capture_output=True, timeout=120)
+            anexos.append(vhd)
+            alvo = literal(str(vhd))
+            r = read_json(f"""
+                $d=Get-DiskImage -ImagePath {alvo} | Get-Disk
+                if(@($d).Count -ne 1 -or $d.BusType.ToString() -ne 'File Backed Virtual' -or $d.IsBoot -ne $false -or $d.IsSystem -ne $false -or $d.PartitionStyle -ne 'RAW'){{throw 'VHD não confirmado'}}
+                Initialize-Disk -InputObject $d -PartitionStyle GPT
+                $p=New-Partition -DiskNumber $d.Number -UseMaximumSize -AssignDriveLetter
+                Format-Volume -Partition $p -FileSystem {formato} -Confirm:$false -Force | Out-Null
+                ConvertTo-Json -InputObject @($d.Number) -Compress
+            """)
+            assert len(r) == 1
+            for _ in range(10):
+                vs = [v for v in volumes(mapa_discos(), virtual=True) if v.disco == r[0]]
+                if len(vs) == 1:
+                    return vs[0]
+                time.sleep(1)
+            raise AssertionError("VHD sem volume elegível.")
+        try:
+            destino = criar("destino", "NTFS")
+            for fs in ("NTFS", "FAT32", "exFAT"):
+                origem = criar("origem-" + fs, fs)
+                dados = b"WinOptimus recovery test " * 20
+                nome = "recuperar.txt"
+                alvo = Path(origem.letra + ":/") / nome
+                with alvo.open("xb") as f:
+                    f.write(dados)
+                    f.flush()
+                    os.fsync(f.fileno())
+                vivo = alvo.with_name("vivo.txt")
+                vivo.write_bytes(b"nao listar")
+                alvo.unlink()
+                encontrados = []
+                buscar(origem, Event(), encontrados.extend, virtual=True)
+                print(fs, "registros:", encontrados[:20], flush=True)
+                assert not any(r.nome == vivo.name for r in encontrados)
+                excluidos = [r for r in encontrados if r.nome.lower().endswith("ecuperar.txt") and r.possivel]
+                assert len(excluidos) == 1, (fs, encontrados)
+                pasta, resultados = recuperar_selecao(origem, destino, excluidos, Event(), lambda *a: print(a, flush=True), virtual=True)
+                arquivos = list(Path(pasta).iterdir())
+                assert len(arquivos) == 1, resultados
+                assert hashlib.sha256(arquivos[0].read_bytes()).digest() == hashlib.sha256(dados).digest()
+                print(fs, "recuperação real e SHA-256 idêntico.", flush=True)
+        finally:
+            for vhd in reversed(anexos):
+                ps(f"Dismount-DiskImage -ImagePath {literal(str(vhd))}", 60)
+
+
+if os.name == "nt" and os.getenv("WINOPTIMUS_TEST_RECUPERACAO") == "1":
+    teste_nativo()

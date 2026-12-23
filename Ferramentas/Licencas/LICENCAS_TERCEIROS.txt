@@ -17,3 +17,7 @@ As dependências Python/Qt empacotadas pelo PyInstaller são distintas
 das ferramentas opcionais. A geração coleta os avisos e versões em Licencas/DEPENDENCIAS.txt.
 Conferir as licenças, avisos e condições de
 redistribuição das versões efetivamente compiladas antes da publicação.
+
+The Sleuth Kit 4.15.0: fls, icat e istat integrados como processos internos.
+Código-fonte correspondente e avisos originais incluídos em _internal/tsk.
+https://github.com/sleuthkit/sleuthkit/releases/tag/sleuthkit-4.15.0

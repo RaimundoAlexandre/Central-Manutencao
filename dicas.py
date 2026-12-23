@@ -89,7 +89,7 @@ DICAS.update({
     "Revisar resíduos de aplicativos": "Identifica possíveis resíduos por registros de desinstalação; permite enviá-los à Lixeira.",
     "Vídeos e áudios": "Conversão local e download autorizado com yt-dlp, FFmpeg e Deno portáteis.",
     "Navegação privada com Tor": "Abre o Tor Browser localizado no computador pelo desktop; não altera a rede do sistema.",
-    "Recuperar arquivos apagados": "Configure o Windows File Recovery oficial da Microsoft, quando instalado.",
+    "Recuperar arquivos apagados": "Busca registros excluídos e recupera arquivos em outro disco físico.",
 })
 
 DICAS.update({
@@ -119,7 +119,7 @@ DESCRICOES = {
     "Reparar disco":"Corrigir erros do volume", "Recuperação do Windows":"Reiniciar em opções avançadas",
     "Limpeza de componentes":"Componentes antigos do Windows",
     "Gerar QR Code":"Criar códigos offline", "Identificar arquivos bloqueados":"Localizar processos",
-    "Recuperar arquivos apagados":"Windows File Recovery",
+    "Recuperar arquivos apagados":"Buscar e recuperar arquivos",
 }
 def descricao_acao(nome):
     return DESCRICOES.get(nome,"")

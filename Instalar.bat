@@ -24,11 +24,12 @@ if not defined WINOPTIMUS_DEPS_READY (
   "%P%" -m pip install -r requirements.txt || goto erro
 )
 "%P%" -m pip check || goto erro
+"%P%" preparar_tsk.py || goto erro
 echo [3/5] Gerando WinOptimus...
 "%P%" -c "from versao import VERSION; print(VERSION)" > .buildenv\winoptimus-version.txt || goto erro
 set /p APPVER=<.buildenv\winoptimus-version.txt
 if not defined APPVER goto erro
-"%P%" -m PyInstaller --noconfirm --clean --onedir --windowed --name WinOptimus --uac-admin --icon central.ico --add-data "central.ico;." --add-data "icones;icones" central.py || goto erro
+"%P%" -m PyInstaller --noconfirm --clean --onedir --windowed --name WinOptimus --uac-admin --icon central.ico --add-data "central.ico;." --add-data "icones;icones" --add-data ".buildenv\tsk;tsk" central.py || goto erro
 echo [4/5] Incluindo ferramentas...
 if not exist dist\WinOptimus\Ferramentas mkdir dist\WinOptimus\Ferramentas
 copy /Y "Ferramentas\Leia.txt" "dist\WinOptimus\Ferramentas\Leia.txt" >nul || goto erro
