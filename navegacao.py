@@ -120,9 +120,11 @@ def montar_interface(self, live):
             card.addLayout(top)
             card.addWidget(label(f"WinOptimus   •   {VERSION}", "heading"))
             card.addWidget(label("Criador   •   Raimundo Alexandre"))
-            card.addWidget(
-                label("Manutenção, diagnóstico e gerenciamento de programas do Windows.", "sub")
-            )
+            # Descrições podem ocupar mais de uma linha em telas compactas,
+            # mesmo quando a fonte de fallback do Windows é mais larga.
+            descricao = label("Manutenção, diagnóstico e gerenciamento de programas do Windows.", "sub")
+            descricao.setWordWrap(True)
+            card.addWidget(descricao)
             gratis = label("Distribuição oficial gratuita. Não pague por cópias apresentadas como oficiais. Código próprio: MIT.", "sub")
             gratis.setWordWrap(True)
             card.addWidget(gratis)

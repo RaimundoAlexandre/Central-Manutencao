@@ -16,7 +16,7 @@ from central import Window
 from catalogo_acoes import PAGINAS,GRUPO_ACAO,INTERNAS,INDICES,registros_busca
 from sistema import ACTIONS,GROUPS
 from dicas import DICAS
-from tema import aplicar_tema
+from tema import aplicar_tema,folha
 from navegacao import alterar_tema
 from selecao import Seletor,ler_favoritos
 import analise_rapida as ar
@@ -97,6 +97,8 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
         w.counter=1;w.reading=False;w.tick()
     assert "2 un." in w.metrics[3][2].text()
     assert "C:" in w.metrics[3][2].toolTip() and "D:" in w.metrics[3][2].toolTip()
+    # Registra a matriz completa, não interrompe na primeira página.
+    falhas_layout=[]
     for tema in ("escuro","claro"):
         with patch("navegacao.salvar_tema"):
             alterar_tema(w,tema)
@@ -108,17 +110,35 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
             for chave,_,_ in PAGINAS:
                 w.go(chave);app.processEvents()
                 assert w.stack.currentIndex()==INDICES[chave]
-                assert (w.width(),w.height())==tamanho,(tema,chave,w.size(),w.minimumSize(),w.minimumSizeHint())
-                if chave=="reversao":
-                    assert w.painel_reversao.colunas==(2 if tamanho[0]==1280 else 1)
+                if (w.width(),w.height())!=tamanho:
+                    falhas_layout.append((tema,chave,tamanho,"janela",w.size(),w.minimumSizeHint()))
+                if chave=="reversao" and w.painel_reversao.colunas!=(2 if tamanho[0]==1280 else 1):
+                    falhas_layout.append((tema,chave,tamanho,"colunas",w.painel_reversao.colunas))
                 if chave!="historico":
-                    assert w.stack.currentWidget().horizontalScrollBar().maximum()==0,(tema,chave,tamanho)
+                    pagina=w.stack.currentWidget()
+                    if pagina.horizontalScrollBar().maximum():
+                        falhas_layout.append((tema,chave,tamanho,"rolagem horizontal",pagina.horizontalScrollBar().maximum(),pagina.viewport().width(),pagina.widget().minimumSizeHint().width()))
             w.go("inicio");app.processEvents()
             if tamanho==(1280,720):
-                assert w.stack.currentWidget().verticalScrollBar().maximum()==0
-                assert w.nav_scroll.verticalScrollBar().maximum()==0
+                if w.stack.currentWidget().verticalScrollBar().maximum() or w.nav_scroll.verticalScrollBar().maximum():
+                    falhas_layout.append((tema,tamanho,"rolagem vertical inicial"))
                 assert w.grab().save(str(destino/f"inicio-{tema}.png"))
                 w.go("sistema");app.processEvents();assert w.grab().save(str(destino/f"sistema-{tema}.png"))
+            if tamanho==(850,600):
+                w.go("sobre");app.processEvents();assert w.grab().save(str(destino/f"sobre-compacto-{tema}.png"))
+        # Estressa a fonte de fallback sem mudar a paleta ou os estilos de produção.
+        w.setStyleSheet(folha(tema).replace("13px","20px").replace("12px","19px"))
+        for tamanho in ((1280,720),(1024,650),(850,600)):
+            w.resize(*tamanho)
+            for chave,_,_ in PAGINAS:
+                w.go(chave);app.processEvents()
+                pagina=w.stack.currentWidget()
+                if (w.width(),w.height())!=tamanho:
+                    falhas_layout.append((tema,chave,tamanho,"fonte ampliada/janela",w.size()))
+                if chave!="historico" and pagina.horizontalScrollBar().maximum():
+                    falhas_layout.append((tema,chave,tamanho,"fonte ampliada/rolagem",pagina.horizontalScrollBar().maximum()))
+        w.setStyleSheet("")
+    assert not falhas_layout, falhas_layout
     w.close()
     w2=Window(False)
     assert w2.analise_resultado==dados
