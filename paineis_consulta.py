@@ -29,6 +29,11 @@ class TelaConsultaVisual(QDialog):
             linha=QHBoxLayout();linha.addWidget(label("Interface","sub"))
             self.interfaces=QComboBox();linha.addWidget(self.interfaces,1);l.addLayout(linha)
             self.interfaces.currentIndexChanged.connect(self.render)
+        if nome=="Adaptadores de rede":
+            grid=QGridLayout();l.addLayout(grid)
+            self.contadores=[]
+            for i,titulo in enumerate(("Adaptadores disponíveis","Conexões ativas")):
+                c=cartao_grade(grid,i,titulo,"network");v=label("—","metric");c.addWidget(v);self.contadores.append(v)
         self.sumario=label("Consultando…","sub");l.addWidget(self.sumario)
         scroll=QScrollArea();scroll.setWidgetResizable(True);w=QWidget();w.setObjectName("scrollBody")
         self.cards=QVBoxLayout(w);self.cards.setContentsMargins(0,0,0,0);self.cards.setSpacing(8)
@@ -37,7 +42,7 @@ class TelaConsultaVisual(QDialog):
         self.refresh=button("Atualizar",self.recarregar,"repair","blue");row.addWidget(self.refresh)
         self.extras=[]
         if nome=="Informações de rede":
-            for title,fn in (("Copiar",self.copiar),("Exportar TXT",self.exportar)):
+            for title,fn in (("Copiar",self.copiar),("Exportar TXT",self.exportar),("Detalhes avançados",lambda:self.detalhes(self.atual()))):
                 b=button(title,fn);row.addWidget(b);self.extras.append(b)
         else:
             row.addWidget(button("Configurações de som" if nome=="Som" else "Configurações de rede",
@@ -83,27 +88,34 @@ class TelaConsultaVisual(QDialog):
 
     def render(self,*_):
         self.limpar()
-        if not self.dados:self.sumario.setText("Nenhum registro disponível.");return
+        if not self.dados:
+            for v in getattr(self,"contadores",[]):v.setText("—")
+            self.sumario.setText("Nenhum registro disponível.");return
         if self.nome=="Informações de rede":self.render_rede();return
         som=self.nome=="Som";chave="Name";ok="OK" if som else "Up"
         ativos=sum(d.get("Status")==ok for d in self.dados)
         self.sumario.setText(f"{len(self.dados)} dispositivos • {ativos} sem erros reportados" if som
             else f"{len(self.dados)} adaptadores • {ativos} conexões ativas")
+        if not som:
+            self.contadores[0].setText(str(len(self.dados)));self.contadores[1].setText(str(ativos))
+            self.sumario.setText("Estado do link local • não indica acesso à internet.")
         for d in self.dados:
-            c=box(self.cards);row=QHBoxLayout();c.addLayout(row)
+            c=box(self.cards)
+            if som:c.setContentsMargins(12,6,12,6);c.setSpacing(4)
+            row=QHBoxLayout();c.addLayout(row)
             nome=str(d.get("Name") or "").casefold()
             # Ícones são apenas categorias visuais, não uma inferência de saída ativa.
-            icone=("monitor" if any(x in nome for x in ("nvidia","amd high definition","hdmi","displayport")) else
-                "speaker") if som else "network"
+            icone=("audio-virtual" if "virtual" in nome else "headphones" if any(x in nome for x in ("usb","headset","headphone","fone")) else
+                "monitor" if any(x in nome for x in ("nvidia","amd high definition","hdmi","displayport")) else "speaker") if som else "network"
             marca=label("");marca.setPixmap(QIcon(str(ASSETS/f"icones/{icone}.svg")).pixmap(28,28));row.addWidget(marca)
-            col=QVBoxLayout();n=label(texto_valor(d.get(chave)),"section");n.setWordWrap(True);col.addWidget(n)
+            col=QVBoxLayout();col.setSpacing(2);n=label(texto_valor(d.get(chave)),"section");n.setWordWrap(True);col.addWidget(n)
             sub=label(texto_valor(d.get("Manufacturer" if som else "InterfaceDescription")),"sub");sub.setWordWrap(True);col.addWidget(sub);row.addLayout(col,1)
             estado=d.get("Status");row.addWidget(label("Sem erros reportados" if som and estado=="OK" else formatar("Status",estado),"success" if estado==ok else "sub"))
             row.addWidget(button("Detalhes",lambda dado=d:self.detalhes(dado)))
             if not som:
                 r=QHBoxLayout();c.addLayout(r)
                 for titulo,valor in (("Velocidade do link",d.get("LinkSpeed")),("Endereço MAC",d.get("MacAddress")),("Tipo de mídia",d.get("MediaType"))):
-                    v=QVBoxLayout();v.addWidget(label(titulo,"sub"));value=label(texto_valor(valor),"section");value.setWordWrap(True);v.addWidget(value);r.addLayout(v,1)
+                    v=QVBoxLayout();v.addWidget(label(titulo,"sub"));value=label(texto_valor(valor),"metric" if titulo=="Velocidade do link" else "section");value.setWordWrap(True);v.addWidget(value);r.addLayout(v,1)
         self.cards.addStretch()
 
     def atual(self):
@@ -123,7 +135,6 @@ class TelaConsultaVisual(QDialog):
             ("Endereço MAC",d.get("MacAddress"),"network"),("Configuração IPv4",d.get("Dhcp"),"repair"))
         for i,(titulo,valor,icone) in enumerate(campos):
             c=cartao_grade(grid,i,titulo,icone);v=label(texto_valor(valor),"section");v.setWordWrap(True);v.setTextInteractionFlags(Qt.TextSelectableByMouse);c.addWidget(v)
-        self.cards.addWidget(button("Informações avançadas • IPv6 e demais dados",lambda:self.detalhes(d)))
         self.cards.addStretch()
 
     def relatorio(self,d):

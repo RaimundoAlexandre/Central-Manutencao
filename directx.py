@@ -36,7 +36,10 @@ def literal(v):
 def executar_assinado(exe,args,timeout):
     """Valida assinatura antes de executar; retorna o código real do processo."""
     alvo=literal(exe)
-    script=(f"$s=Get-AuthenticodeSignature -LiteralPath {alvo};"
+    # Seleciona o módulo da própria versão do PowerShell: o PSModulePath
+    # herdado do PowerShell 7 pode apontar para uma DLL incompatível com 5.1.
+    script=("Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Security/Microsoft.PowerShell.Security.psd1') -ErrorAction Stop;"
+        f"$s=Get-AuthenticodeSignature -LiteralPath {alvo};"
         "if($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notmatch '(?i)(^|,\\s*)CN=Microsoft Corporation(,|$)'){throw 'Assinatura Microsoft inválida.'};"
         f"$p=Start-Process -FilePath {alvo} -ArgumentList {literal(args)} -Wait -PassThru -WorkingDirectory {literal(exe.parent)} -WindowStyle Hidden; $p.ExitCode")
     raw=ps(script,timeout).strip()
