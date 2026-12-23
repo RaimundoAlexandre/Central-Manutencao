@@ -96,7 +96,7 @@ def montar_interface(self, live):
                 fl.addWidget(label(titulo,"section"));self.grid(fl,tuple(n for n in nomes if n!="Diagnosticar rede"),icone)
             fl.addStretch()
             sc=QScrollArea();sc.setWidgetResizable(True);sc.setWidget(avancadas);tabs.addTab(sc,tr("Ferramentas avançadas"))
-            outer=QScrollArea();outer.setWidgetResizable(True);outer.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Expanding);outer.setWidget(w);outer.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff);outer.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            outer=QScrollArea();outer.setWidgetResizable(True);outer.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Expanding);outer.setWidget(w);self.rede_area=outer;outer.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff);outer.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
             self.stack.addWidget(outer)
             continue
         scroll = QScrollArea()
@@ -286,6 +286,7 @@ def reflow(self):
     reflow_painel(self, largura)
     if hasattr(self,"painel_reversao"):self.painel_reversao.reflow(largura)
     if hasattr(self,"painel_otimizacoes"):self.painel_otimizacoes.reflow(largura-30)
+    if hasattr(self,"painel_rede"):self.painel_rede.reflow(largura+12)
     if hasattr(self,"sobre_top"):
         self.sobre_top.setDirection(QBoxLayout.LeftToRight if largura>=800 else QBoxLayout.TopToBottom)
 
