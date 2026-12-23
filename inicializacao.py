@@ -10,13 +10,13 @@ import ctypes
 from pathlib import Path
 from apps_nativos import conta
 from consultas_windows import consultar
-from componentes import painel,button,label,box
+from componentes import painel,button,label,box,Interruptor,RotuloElidido
 from desempenho import Tarefa
 from visual import confirmar
 from sistema import launch,ASSETS
 from PySide6.QtCore import Qt,QFileInfo
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QDialog,QVBoxLayout,QHBoxLayout,QScrollArea,QWidget,QCheckBox,QLineEdit,QFileIconProvider
+from PySide6.QtWidgets import QDialog,QVBoxLayout,QHBoxLayout,QScrollArea,QWidget,QCheckBox,QLineEdit,QFileIconProvider,QComboBox
 
 RUN=r"Software\Microsoft\Windows\CurrentVersion\Run"
 BACKUP=r"Software\WinOptimus\StartupDisabled"
@@ -106,17 +106,28 @@ def aplicar(mudancas):
 
 class TelaInicializacao(QDialog):
     def __init__(self,parent):
-        super().__init__(parent);self.setWindowTitle("Inicialização");self.resize(860,505)
+        super().__init__(parent);self.setWindowTitle("Inicialização");self.resize(920,540)
         self.job=None;self.first=True;self.rows=[]
         l=QVBoxLayout(self);l.setContentsMargins(18,16,18,16);l.setSpacing(10)
         painel(l,"Gerenciar inicialização","Controle os programas registrados para iniciar com sua conta.","power")
-        self.busca=QLineEdit();self.busca.setPlaceholderText("Buscar aplicativos…");l.addWidget(self.busca)
+        resumo=QHBoxLayout();l.addLayout(resumo);self.resumos={}
+        for estado,titulo in ((True,"Registrados"),(False,"Desativados"),(None,"Não confirmados")):
+            c=box(resumo,weight=1);c.setContentsMargins(10,6,10,6);c.setSpacing(2)
+            n=label("—","metric");c.addWidget(n);c.addWidget(label(titulo,"sub"));self.resumos[estado]=n
+        topo=QHBoxLayout();l.addLayout(topo)
+        self.busca=QLineEdit();self.busca.setPlaceholderText("Buscar aplicativos…");topo.addWidget(self.busca,1)
+        self.filtro=QComboBox()
+        for nome,valor in (("Todos","todos"),("Registrados","ativos"),("Desativados","inativos"),("Não confirmados","externos")):
+            self.filtro.addItem(nome,valor)
+        topo.addWidget(self.filtro);self.filtro.currentIndexChanged.connect(lambda _:self.filtrar(self.busca.text()))
         scroll=QScrollArea();scroll.setWidgetResizable(True);self.content=QWidget();self.content.setObjectName("scrollBody");self.cards=QVBoxLayout(self.content)
         self.cards.setContentsMargins(0,0,0,0);scroll.setWidget(self.content);l.addWidget(scroll,1)
+        l.addWidget(label("Impacto não medido • mantenha os aplicativos de segurança e os serviços de que precisa.","sub"))
         self.notice=label("Consultando…","sub");self.notice.setWordWrap(True);l.addWidget(self.notice)
         row=QHBoxLayout();l.addLayout(row);self.native=button("Gerenciar demais entradas no Windows",self.avancado);row.addWidget(self.native)
         self.refresh=button("Atualizar",lambda:self.executar(inventario));row.addWidget(self.refresh)
-        row.addStretch();self.close_button=button("Fechar",self.reject);row.addWidget(self.close_button)
+        row.addStretch();self.discard=button("Descartar",self.descartar);row.addWidget(self.discard)
+        self.discard.setEnabled(False);self.close_button=button("Fechar",self.reject);row.addWidget(self.close_button)
         self.apply=button("Aplicar alterações",self.confirmar,style="blue");self.apply.setEnabled(False);row.addWidget(self.apply)
         self.busca.textChanged.connect(self.filtrar)
     def showEvent(self,e):
@@ -125,10 +136,14 @@ class TelaInicializacao(QDialog):
     def executar(self,fn):
         if self.job:return
         self.job=Tarefa(fn,self);self.content.setEnabled(False);self.notice.setText("Consultando…")
-        for b in (self.native,self.refresh,self.close_button,self.apply):b.setEnabled(False)
+        for b in (self.native,self.refresh,self.close_button,self.apply,self.discard):b.setEnabled(False)
         self.job.resultado.connect(self.receber);self.job.finished.connect(self.fim);self.job.start()
     def receber(self,r):
-        if isinstance(r,Exception):self.notice.setText(str(r));return
+        if isinstance(r,Exception):
+            self.notice.setText(str(r))
+            self.rows=[(w,n,None,e,None) for w,n,_,e,_ in self.rows]
+            for chk in self.content.findChildren(Interruptor):chk.setEnabled(False)
+            return
         erros=[]
         if len(r)==2:r,erros=r
         run,backup,outras,aprovados=r
@@ -140,12 +155,16 @@ class TelaInicializacao(QDialog):
         contagem={True:0,False:0,None:0}
         def card(nome,desc,ident=None,estado=None,comando=""):
             contagem[estado]+=1
-            l=box(self.cards);row=QHBoxLayout();l.addLayout(row)
+            l=box(self.cards);l.setContentsMargins(12,7,12,7);row=QHBoxLayout();l.addLayout(row)
             ico=label("");ico.setPixmap(icone_inicializacao(nome,comando or (ident[0] if ident else ""),provider).pixmap(34,34));row.addWidget(ico)
-            col=QVBoxLayout();col.addWidget(label(nome,"section"));sub=label(desc,"sub");sub.setWordWrap(True);col.addWidget(sub);row.addLayout(col,1)
+            col=QVBoxLayout();col.setSpacing(3);col.addWidget(RotuloElidido(nome,"section"));sub=label(desc,"sub");sub.setWordWrap(True);col.addWidget(sub)
+            # Não deduz atraso nem consumo pelo nome do aplicativo.
+            cmd=RotuloElidido(comando or (ident[0] if ident else ""),"sub")
+            if cmd.integral:col.addWidget(cmd)
+            row.addLayout(col,1)
             chk=None
             if ident is not None:
-                chk=QCheckBox("Ativado" if estado else "Desativado");chk.setChecked(estado);chk.toggled.connect(lambda v,c=chk:c.setText("Ativado" if v else "Desativado"));chk.toggled.connect(self.estado);row.addWidget(chk)
+                chk=Interruptor("Registrado" if estado else "Suspenso");chk.setAccessibleName(nome);chk.setChecked(estado);chk.toggled.connect(lambda v,c=chk:c.setText("Registrar" if v else "Suspender"));chk.toggled.connect(self.estado);row.addWidget(chk)
                 chk.setToolTip(ident[0])
             self.rows.append((l.parentWidget(),nome,ident,estado,chk))
         nomes={n.casefold() for n in run}|{n.casefold() for n in backup}
@@ -165,19 +184,35 @@ class TelaInicializacao(QDialog):
             nome=str(d.get("Name") or "Aplicativo")
             if nome.casefold() not in nomes:card(nome,"Outra origem • estado não confirmado",comando=str(d.get("Command") or ""))
         self.cards.addStretch();self.filtrar(self.busca.text())
+        for estado,n in self.resumos.items():n.setText(str(contagem[estado]))
         self.notice.setText("\n".join(erros) if erros else f"{contagem[True]} registrados sem bloqueio conhecido  •  {contagem[False]} desativados  •  {contagem[None]} não confirmados")
         self.estado()
     def filtrar(self,t):
-        for widget,nome,*_ in self.rows:widget.setVisible(t.casefold() in nome.casefold())
+        """Filtra o estado consultado sem modificar os interruptores pendentes."""
+        filtro=self.filtro.currentData()
+        for widget,nome,_,estado,_ in self.rows:
+            widget.setVisible(t.casefold() in nome.casefold() and (filtro=="todos" or filtro=={True:"ativos",False:"inativos",None:"externos"}[estado]))
+
+    def descartar(self):
+        """Retorna às escolhas consultadas, sem gravar na inicialização."""
+        for _,_,_,estado,c in self.rows:
+            if c is not None:
+                c.setChecked(estado);c.setText("Registrado" if estado else "Suspenso")
+        self.estado()
+
     def estado(self,*_):
-        self.apply.setEnabled(not self.job and any(c is not None and c.isChecked()!=estado for _,_,_,estado,c in self.rows))
+        """Contabiliza escolhas reais e impede atualizar a lista perdendo alterações."""
+        n=sum(c is not None and c.isChecked()!=estado for _,_,_,estado,c in self.rows)
+        self.apply.setEnabled(not self.job and bool(n));self.discard.setEnabled(not self.job and bool(n))
+        self.refresh.setEnabled(not self.job and not n);self.native.setEnabled(not self.job and not n)
+        self.apply.setText(f"Aplicar ({n})" if n else "Aplicar alterações")
     def fim(self):
         self.job.deleteLater();self.job=None;self.content.setEnabled(True)
         for b in (self.native,self.refresh,self.close_button):b.setEnabled(True)
         self.estado()
     def confirmar(self):
         mudancas=[(nome,ident,c.isChecked()) for _,nome,ident,estado,c in self.rows if c is not None and estado!=c.isChecked()]
-        if mudancas and confirmar(self,"Alterar os registros de inicialização selecionados da sua conta?\n\n"+"\n".join(n for n,_,_ in mudancas),"Aplicar alterações"):
+        if mudancas and confirmar(self,"Alterar os registros de inicialização selecionados da sua conta?\n\n"+"\n".join(n+": "+("registrar" if v else "suspender") for n,_,v in mudancas),"Aplicar alterações"):
             self.executar(lambda:aplicar(mudancas))
     def avancado(self):
         if not self.job:

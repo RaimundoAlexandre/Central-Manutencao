@@ -99,6 +99,10 @@ QCheckBox::indicator,QAbstractItemView::indicator,QRadioButton::indicator{width:
 QCheckBox::indicator,QAbstractItemView::indicator{border-radius:4px}
 QCheckBox::indicator:checked,QAbstractItemView::indicator:checked{background:@primario@;border-color:@primario@;image:url(@check@)}
 QCheckBox::indicator:indeterminate,QAbstractItemView::indicator:indeterminate{background:@primario@;border-color:@primario@;image:url(@mixed@)}
+QCheckBox#interruptor::indicator{width:38px;height:20px;border:0;background:transparent;image:url(@switch_off@)}
+QCheckBox#interruptor::indicator:checked{background:transparent;image:url(@switch_on@)}
+QCheckBox#interruptor::indicator:indeterminate{background:transparent;image:url(@switch_unknown@)}
+QCheckBox#interruptor::indicator:disabled{background:transparent}
 QRadioButton::indicator{border-radius:9px}
 QRadioButton::indicator:checked{background:@acento@;border:4px solid @primario@;width:10px;height:10px}
 QCheckBox::indicator:disabled,QRadioButton::indicator:disabled,QAbstractItemView::indicator:disabled{border-color:@borda@;background:@trilho@}
@@ -117,7 +121,8 @@ def folha(valor):
         raise ValueError("Tema inválido.")
     icones = Path(__file__).resolve().parent / "icones"
     tokens = dict(PALETAS[valor], check='"'+(icones/"check.svg").as_posix()+'"',
-                  mixed='"'+(icones/"mixed.svg").as_posix()+'"')
+                  mixed='"'+(icones/"mixed.svg").as_posix()+'"',
+                  **{k:'"'+(icones/(k+".svg")).as_posix()+'"' for k in ("switch_off","switch_on","switch_unknown")})
     return re.sub(r"@([a-z_]+)@", lambda m: tokens[m.group(1)], _MODELO)
 
 

@@ -113,6 +113,10 @@ def selecionar_operacoes(self, name, modo, registros):
 # Encaminha cada ação pela regra correspondente e mantém as confirmações de segurança.
 def start(self, name):
     cmd = ACTIONS[name]
+    # Uma gravação curta de preferências não pode concorrer com outro ajuste do Windows.
+    if getattr(getattr(self,"painel_otimizacoes",None),"escrita",False) and cmd not in ("qr","buscar_arquivos","info","arquivos_bloqueados"):
+        self.status.setText("Aguarde a aplicação dos ajustes do Windows.");self.status.show()
+        return
     from integradas import CONSULTAS, TelaIntegrada
     if name=="Inicialização":
         if self.busy:
@@ -144,7 +148,7 @@ def start(self, name):
     if cmd in ("energia_painel","jogos_painel","interface_painel"):
         # Abrir o grupo apenas apresenta opções; cada ação conserva a própria confirmação.
         dlg=QDialog(self);dlg.setWindowTitle(name);dlg.resize(520,300)
-        l=QVBoxLayout(dlg);l.addWidget(label(name,"heading"))
+        l=QVBoxLayout(dlg);painel(l,name,"Escolha uma opção para consultar ou ajustar.","game" if cmd=="jogos_painel" else "power" if cmd=="energia_painel" else "repair")
         opcoes={"energia_painel":("Planos, tela e suspensão","Hibernação","Diagnóstico energético"),
                 "jogos_painel":("Modo de Jogo","Xbox Game Bar","Gráficos e HAGS"),
                 "interface_painel":("Reparar barra de tarefas","Atualizar ícones")}[cmd]

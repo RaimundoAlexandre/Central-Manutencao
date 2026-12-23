@@ -4,7 +4,7 @@ from functools import partial
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QIcon, QKeySequence, QDesktopServices
 from PySide6.QtWidgets import (QComboBox, QGridLayout, QHBoxLayout, QLabel, QMessageBox,
-    QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget, QApplication)
+    QScrollArea, QSizePolicy, QStackedWidget, QTabWidget, QVBoxLayout, QWidget, QApplication)
 from componentes import label, box, button, IconeLabel, DescricaoCartao
 from dicas import DICAS, descricao_acao, icone_acao
 from idioma import tr, IDIOMAS, ESCOLHA, salvar as salvar_idioma
@@ -83,6 +83,7 @@ def montar_interface(self, live):
     self.stack = QStackedWidget()
     self.stack.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
     area.addWidget(self.stack, 1)
+    self.live = live
     self.grids = []
     self.metrics = []
     self.gauges = []
@@ -131,6 +132,16 @@ def montar_interface(self, live):
                 0,
                 Qt.AlignLeft,
             )
+        elif chave == "otimizacao":
+            # Ajustes em primeiro plano; as ações conhecidas continuam acessíveis na segunda aba.
+            from painel_otimizacoes import PainelOtimizacoes
+            tabs=QTabWidget();l.addWidget(tabs)
+            self.painel_otimizacoes=PainelOtimizacoes(self)
+            tabs.addTab(self.painel_otimizacoes,tr("Ajustes do Windows"))
+            ferramentas=QWidget();fl=QVBoxLayout(ferramentas);fl.setContentsMargins(0,8,0,0)
+            for titulo,nomes in SECOES[chave]:
+                fl.addWidget(label(titulo,"section"));self.grid(fl,nomes,icone)
+            fl.addStretch();tabs.addTab(ferramentas,tr("Desempenho e energia"))
         else:
             for titulo, nomes in SECOES.get(chave, ()):
                 l.addWidget(label(titulo, "section"))
@@ -205,6 +216,8 @@ def go(self, i):
     for j, b in enumerate(self.nav):
         b.setChecked(i == j)
     self.nav_scroll.ensureWidgetVisible(self.nav[i])
+    if self.pagina_atual=="otimizacao" and self.live and not self.painel_otimizacoes.iniciado:
+        self.painel_otimizacoes.carregar()
 
 # Vincula o identificador da ação ao despachante e à dica técnica.
 def action(self, name, icon=None, style=""):

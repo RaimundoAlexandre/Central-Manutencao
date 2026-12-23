@@ -1,7 +1,7 @@
 """Componentes reutilizáveis da interface e execução em segundo plano."""
 from PySide6.QtCore import Qt, QThread, Signal, QPointF, QRectF, QSize, QEvent, QObject
 from PySide6.QtGui import QIcon, QPainter, QColor, QPen, QPolygonF, QPixmap, QFontMetrics
-from PySide6.QtWidgets import QLabel, QFrame, QHBoxLayout, QVBoxLayout, QPushButton, QWidget, QStyledItemDelegate, QProgressBar
+from PySide6.QtWidgets import QLabel, QFrame, QHBoxLayout, QVBoxLayout, QPushButton, QWidget, QStyledItemDelegate, QProgressBar, QCheckBox
 from sistema import ASSETS
 from idioma import tr
 from functools import lru_cache
@@ -178,6 +178,17 @@ def label(s, style=""):
     x.setObjectName(style)
     x.setTextFormat(Qt.PlainText)
     return x
+
+
+class Interruptor(QCheckBox):
+    """Controle acessível: posição central indica preferência não configurada."""
+    def __init__(self, texto=""):
+        super().__init__(tr(texto))
+        self.setObjectName("interruptor")
+
+    def nextCheckState(self):
+        """Uma escolha sempre é explícita; estado ausente não é um terceiro ajuste."""
+        self.setCheckState(Qt.Unchecked if self.checkState()==Qt.Checked else Qt.Checked)
 
 # Cria um cartão com espaçamento padronizado e retorna seu layout.
 def box(layout, h=False, style="card", weight=0):
