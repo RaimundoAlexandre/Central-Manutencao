@@ -17,49 +17,58 @@ ARQUIVO = 256 * BLOCO
 RESERVA = 64 * 2**20
 BARRAMENTOS = ("USB", "SD", "MMC")
 
+def volume_guid(raiz):
+    """Reconhece exatamente um caminho de volume nativo, nunca uma pasta/atalho."""
+    return isinstance(raiz,str) and bool(re.fullmatch(re.escape("\\\\?\\Volume{")+r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"+re.escape("}\\"),raiz))
+
+def motivo(d,p):
+    """Mostra a condição bloqueadora real; flags desconhecidas não autorizam escrita."""
+    letra=p.get("DriveLetter")
+    if letra=="C" or d.get("IsBoot") or d.get("IsSystem"):return "Disco do sistema protegido."
+    if d.get("BusType") not in BARRAMENTOS:return "Disco interno: somente consulta de saúde."
+    if any(d.get(k) is not False for k in ("IsBoot","IsSystem","IsOffline","IsReadOnly")):return "Estado do disco protegido ou não confirmado."
+    if type(d.get("Number")) is not int or not (d.get("Path") or d.get("UniqueId")):return "Identidade física indisponível."
+    partes=d.get("Partitions") or []
+    # MSR GPT é uma reserva conhecida, sem volume ou dados do usuário.
+    dados=[q for q in partes if not (str(q.get("GptType")).upper()=="{E3C9E316-0B5C-4DB8-817D-F92DF00215AE}" and not q.get("DriveLetter"))]
+    if len(dados)!=1 or dados[0]!=p:return "Mídia com múltiplas partições."
+    if not isinstance(letra,str) or not re.fullmatch("[D-Z]",letra):return "Volume sem letra elegível."
+    fs=str(p.get("FileSystem") or "").upper()
+    if fs not in ("NTFS","FAT32","EXFAT"):return "Formate a mídia em NTFS, FAT32 ou exFAT antes de testar."
+    if any(p.get(k) is not False for k in ("IsBoot","IsSystem","IsHidden","IsReadOnly","IsOffline")):return "Estado da partição protegido ou não confirmado."
+    if not volume_guid(p.get("VolumePath")):return "Identidade de montagem indisponível."
+    if not (p.get("UniqueId") or d.get("Path")):return "Identidade da partição indisponível."
+    if type(p.get("SizeRemaining")) is not int or p["SizeRemaining"]<RESERVA+BLOCO:return "Espaço livre insuficiente."
+    return ""
+
 def elegivel(d):
-    """Exige identidade física, volume único e ausência de indicadores críticos."""
-    return (d.get("BusType") in BARRAMENTOS
-            and all(d.get(k) is False for k in ("IsBoot","IsSystem","IsOffline","IsReadOnly"))
-            and type(d.get("Number")) is int and bool(d.get("UniqueId"))
-            and len(d.get("Partitions") or []) == 1)
+    """Há um volume testável sem comprometer as proteções."""
+    return any(not motivo(d,p) for p in d.get("Partitions",[]))
 
 def candidatos(discos):
-    """Lista somente dispositivos removíveis de dados com um volume suportado."""
+    """Lista somente mídias removíveis de dados com identidade verificável."""
     rows=[]
     for d in discos:
-        if not elegivel(d):continue
-        p=d["Partitions"][0]
-        letra=p.get("DriveLetter")
-        if (isinstance(letra,str) and re.fullmatch("[D-Z]",letra)
-                and p.get("FileSystem") in ("NTFS","FAT32","exFAT")
-                and all(p.get(k) is False for k in ("IsBoot","IsSystem","IsHidden","IsReadOnly","IsOffline"))
-                and isinstance(p.get("VolumePath"),str) and re.fullmatch(r"\\\\\?\\Volume\{[0-9a-fA-F-]{36}\}\\",p["VolumePath"])
-                and p.get("UniqueId") and type(p.get("SizeRemaining")) is int and p["SizeRemaining"]>=RESERVA+BLOCO):
-            rows.append(dict(p,DiskNumber=d["Number"],DiskUniqueId=d["UniqueId"],BusType=d["BusType"],Model=d.get("Name")))
+        for p in d.get("Partitions",[]):
+            if not motivo(d,p):
+                rows.append(dict(p,DiskNumber=d["Number"],DiskUniqueId=d.get("UniqueId"),DiskPath=d.get("Path"),DiskSize=d.get("Size"),BusType=d["BusType"],Model=d.get("Name")))
     return rows
 
 def inventario(discos):
-    """Exibe inclusive volumes protegidos; apenas candidatos têm permissão de teste."""
-    permitidos=candidatos(discos)
-    por_letra={p["DriveLetter"]:p for p in permitidos}
+    """Exibe a razão específica de cada bloqueio em vez de proteção genérica."""
+    permitidos={(p["DiskNumber"],p["DriveLetter"]):p for p in candidatos(discos)}
     linhas=[]
     for d in discos:
         for p in d.get("Partitions") or []:
             letra=p.get("DriveLetter")
             if not isinstance(letra,str) or not re.fullmatch("[A-Z]",letra):continue
-            alvo=por_letra.get(letra)
-            if alvo is not None and alvo["DiskNumber"]==d.get("Number"):motivo=""
-            elif letra=="C" or d.get("IsBoot") or d.get("IsSystem"):motivo="Disco do sistema protegido."
-            elif d.get("BusType") not in BARRAMENTOS:motivo="Disco interno: somente consulta de saúde."
-            elif len(d.get("Partitions") or [])!=1:motivo="Mídia com múltiplas partições."
-            else:motivo="Volume protegido, indisponível, sem espaço ou formato não suportado."
-            linhas.append((f"{letra}: — {d.get('Name') or 'Disco'}",alvo if not motivo else None,motivo))
+            razao=motivo(d,p)
+            linhas.append((f"{letra}: — {d.get('Name') or 'Disco'}",permitidos.get((d.get("Number"),letra)),razao))
     return linhas
 
 def identidade(p):
-    """Identifica o alvo por disco, partição e GUID de volume, não só pela letra."""
-    return tuple(p.get(k) for k in ("DiskNumber","DiskUniqueId","PartitionNumber","UniqueId","Offset","Size","DriveLetter","VolumePath","BusType","FileSystem"))
+    """Identifica disco, geometria e GUID, não somente a letra ou nome genérico."""
+    return tuple(p.get(k) for k in ("DiskNumber","DiskUniqueId","DiskPath","DiskSize","PartitionNumber","UniqueId","Offset","Size","DriveLetter","VolumePath","BusType","FileSystem"))
 
 def lixeira_vazia(entrada):
     """Aceita somente pastas SID e desktop.ini de sistema, sem dados excluídos.

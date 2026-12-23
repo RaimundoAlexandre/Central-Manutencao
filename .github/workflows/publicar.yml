@@ -111,7 +111,7 @@ jobs:
           # internamente para medir viewports exatos.
           $env:QT_QPA_PLATFORM = 'windows'
           # As etapas da modernização são regressões obrigatórias do candidato final.
-          foreach ($t in @('testar_fundacao_visual.py','testar_painel.py','testar_otimizacoes.py','testar_programas.py','testar_consultas_visuais.py','testar_armazenamento_reversao.py','testar_visual.py','testar_auditoria.py','testar_correcoes_141.py','testar_discos_142.py','testar_refinamentos_148.py')) {
+          foreach ($t in @('testar_fundacao_visual.py','testar_painel.py','testar_otimizacoes.py','testar_programas.py','testar_consultas_visuais.py','testar_armazenamento_reversao.py','testar_visual.py','testar_auditoria.py','testar_correcoes_141.py','testar_discos_142.py','testar_refinamentos_148.py','testar_refinamentos_149.py')) {
             if ($t -in @('testar_auditoria.py','testar_correcoes_141.py')) { $env:QT_QPA_PLATFORM = 'offscreen' }
             # As dimensões do diálogo de discos são verificadas no renderizador Windows real.
             if ($t -eq 'testar_discos_142.py') { $env:QT_QPA_PLATFORM = 'windows'; $env:WINOPTIMUS_TEST_VHD_142 = '1' }

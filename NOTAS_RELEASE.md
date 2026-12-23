@@ -1,3 +1,10 @@
+## WinOptimus 1.4.9
+
+- Rede: painel compacto, teste por etapas com preservação dos resultados e indicação de medições incompletas; diagnóstico ampliado e ajustes condicionais de DNS/TCP/RSS com reversão registrada.
+- Discos: separar limpeza de formatação, criar e formatar antes de atribuir letra, revalidar a identidade física e o resultado. Formatar volume RAW elegível sem excluir partição.
+- Teste de capacidade: reconhecer mídia removível mesmo com identificação genérica, informar bloqueios específicos e manter exigência de mídia vazia, confirmação e revalidação.
+- Atualização pelo protocolo existente desde 1.3.13; versões anteriores podem exigir o instalador oficial. A precisão M-Lab e os dispositivos USB reais dependem de testes manuais.
+
 ## WinOptimus 1.4.8
 
 - Limpeza completa: progresso por atividade, tamanho lógico removido, redução estimada da Lixeira, variação observada do espaço livre e aviso de demora do DISM. Análise de componentes feita uma única vez.

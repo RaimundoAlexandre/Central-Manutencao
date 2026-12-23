@@ -4,7 +4,7 @@ from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QWidget,QScrollAr
                               QButtonGroup,QInputDialog,QFileDialog,QTabWidget,QTableWidget,QTableWidgetItem,QHeaderView)
 from componentes import painel,box,label,button,IconeLabel,Job,barra_progresso
 from consultas_windows import mapa_discos,formatar
-from particionamento import (MIB,disco_editavel,volume_editavel,redimensionavel,limpar_permitido,
+from particionamento import (MIB,disco_editavel,volume_editavel,formatavel,redimensionavel,limpar_permitido,
                              receptor,pode_estender,espaco_livre,limites_volume,dividir,unir,acao_volume,criar,limpar_disco,FORMATOS)
 from visual import confirmar
 from sistema import launch
@@ -16,7 +16,7 @@ def tamanho(n):
 def nome_particao(p):
     """Nome legível, sem simular letras para partições reservadas."""
     letra=p.get("DriveLetter")
-    return letra+": "+str(p.get("FileSystemLabel") or "Disco local") if letra else formatar("Type",p.get("Type"))
+    return letra+": "+str(p.get("FileSystemLabel") or "Disco local") if letra else "Volume sem letra" if p.get("FileSystem") in ("RAW","NTFS","exFAT","FAT32","") and p.get("Type") in ("Basic","IFS","FAT32","FAT32 LBA") else formatar("Type",p.get("Type"))
 
 def ocupacao(p):
     """Ocupação real do volume, não da geometria física."""
@@ -56,7 +56,8 @@ class TelaDiscos(QDialog):
         self.acoes.addStretch()
         self.progresso=barra_progresso(8,True,False);self.progresso.hide();l.addWidget(self.progresso)
         row=QHBoxLayout();l.addLayout(row);self.refresh=button("Atualizar",self.recarregar,"refresh");row.addWidget(self.refresh)
-        self.disco_btn=button("Limpar / formatar disco",self.acao_disco);row.addWidget(self.disco_btn);row.addStretch()
+        self.disco_btn=button("Limpar disco",lambda:self.acao_disco(False));row.addWidget(self.disco_btn)
+        self.formatar_disco_btn=button("Formatar disco inteiro",lambda:self.acao_disco(True));row.addWidget(self.formatar_disco_btn);row.addStretch()
         self.detalhes_btn=button("Ver detalhes",self.detalhes);row.addWidget(self.detalhes_btn)
         self.native=button("Abrir no Windows",lambda:launch("diskmgmt.msc"));row.addWidget(self.native);self.fechar=button("Fechar",self.reject);row.addWidget(self.fechar)
         self.estado()
@@ -86,7 +87,7 @@ class TelaDiscos(QDialog):
             c=box(self.cards);c.setContentsMargins(10,8,10,8);c.setSpacing(5)
             h=QHBoxLayout();h.addWidget(IconeLabel("disk",22));h.addWidget(label(f"Disco {d.get('Number','?')} — {d.get('Name') or 'Sem nome'}","section"),1)
             h.addWidget(label(f"{d.get('BusType') or '—'} · {tamanho(d.get('Size'))}","sub"));c.addLayout(h)
-            itens=[p for p in d.get("Partitions",[]) if p.get("DriveLetter")]
+            itens=[p for p in d.get("Partitions",[]) if p.get("DriveLetter") or formatavel(d,p)]
             if espaco_livre(d)>=32*MIB or not itens:itens.append(None)
             for p in itens:
                 linha=QHBoxLayout();c.addLayout(linha)
@@ -113,15 +114,19 @@ class TelaDiscos(QDialog):
         livre=not self.job and not getattr(self.parent(),"busy",False)
         self.tabs.setEnabled(not self.job);self.refresh.setEnabled(not self.job);self.fechar.setEnabled(not self.job);self.native.setEnabled(livre)
         for b in self.botoes.values():b.hide();b.setEnabled(False)
-        self.detalhes_btn.setEnabled(livre and self.alvo is not None);self.disco_btn.hide()
+        self.detalhes_btn.setEnabled(livre and self.alvo is not None);self.disco_btn.hide();self.disco_btn.setEnabled(False);self.formatar_disco_btn.hide();self.formatar_disco_btn.setEnabled(False)
         if not self.alvo:self.nota.setText("Selecione uma unidade.");return
         d,p=self.alvo;permitidas=[]
-        self.disco_btn.setVisible(limpar_permitido(d) and d.get("PartitionStyle")!="RAW");self.disco_btn.setEnabled(livre and limpar_permitido(d) and d.get("PartitionStyle")!="RAW")
+        integral=limpar_permitido(d) and bool(d.get("Path"))
+        self.disco_btn.setVisible(integral and d.get("PartitionStyle")!="RAW");self.disco_btn.setEnabled(livre and integral and d.get("PartitionStyle")!="RAW")
+        pode_formatar=integral or (limpar_permitido(d) and len(d.get("Partitions",[]))==1 and formatavel(d,d["Partitions"][0]) and d["Size"]-d["Partitions"][0]["Size"]<=4*MIB)
+        self.formatar_disco_btn.setVisible(pode_formatar);self.formatar_disco_btn.setEnabled(livre and pode_formatar)
         if p:
             self.nota.setText(f"Disco {d['Number']} · {nome_particao(p)} · {tamanho(p.get('Size'))}")
             if redimensionavel(d,p):permitidas+=["redimensionar"]
             if pode_estender(d,p):permitidas+=["estender"]
-            if volume_editavel(d,p) and p.get("IsBoot") is False:permitidas+=["formatar","excluir","nome","letra"]
+            if formatavel(d,p):permitidas+=["formatar"]
+            if volume_editavel(d,p) and p.get("IsBoot") is False:permitidas+=["excluir","nome","letra"]
             if receptor(d,p):
                 permitidas+=["unir"]
                 if "excluir" in permitidas:permitidas.remove("excluir")
@@ -192,16 +197,20 @@ class TelaDiscos(QDialog):
         n,ok=QInputDialog.getInt(self,"Criar partição","Tamanho da nova unidade (MiB)",m,32,m)
         if ok and confirmar(self,f"Disco {d['Number']} — {d['Name']}\nCriar {n} MiB em NTFS"+(" e inicializar como GPT?" if d["PartitionStyle"]=="RAW" else "?"),"Criar"):
             self.iniciar(lambda:criar(d,n*MIB,False),"alteracao")
-    def acao_disco(self):
-        """Limpeza integral ou recriação de um único volume de dados."""
-        if self.job or not self.alvo or not self.disco_btn.isEnabled():return
+    def acao_disco(self,formatar_tudo=False):
+        """Limpar e formatar são ações distintas, sem opção destrutiva pré-selecionada."""
+        botao=self.formatar_disco_btn if formatar_tudo else self.disco_btn
+        if self.job or not self.alvo or not botao.isEnabled():return
         d,_=self.alvo
         if not limpar_permitido(d):return
-        modo,ok=QInputDialog.getItem(self,"Disco inteiro","Operação",["Excluir todas as partições (não alocado)","Formatar disco inteiro (uma unidade NTFS)"],0,False)
-        if not ok:return
+        fs="NTFS"
+        if formatar_tudo:
+            fs,ok=QInputDialog.getItem(self,"Formatar disco inteiro","Sistema de arquivos",list(FORMATOS),1 if d.get("BusType") in ("USB","SD","MMC") else 0,False)
+            if not ok:return
+        modo="Formatar disco inteiro ("+fs+")" if formatar_tudo else "Remover todas as partições (espaço não alocado)"
         nomes=", ".join(nome_particao(p) for p in d.get("Partitions",[]))
-        if confirmar(self,f"Disco {d['Number']} — {d['Name']} · {tamanho(d['Size'])}\n{nomes}\n{modo}\nTODOS os dados e partições serão perdidos. Confirme o backup.","Apagar disco inteiro"):
-            self.iniciar(lambda:limpar_disco(d,modo.startswith("Formatar"),False),"alteracao")
+        if confirmar(self,f"Disco {d['Number']} — {d['Name']} · {tamanho(d['Size'])}\n{nomes}\n{modo}\nTODOS os dados serão perdidos. Confirme o backup.",modo):
+            self.iniciar(lambda:limpar_disco(d,formatar_tudo,False,fs),"alteracao")
     def fim(self):
         """Atualiza inventário mesmo após falha de operação composta."""
         r=self.resultado;modo=self.modo;self.job.deleteLater();self.job=None;self.progresso.hide();self.estado()

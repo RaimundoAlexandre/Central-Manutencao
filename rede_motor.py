@@ -13,11 +13,12 @@ PROTOCOLO="net.measurementlab.ndt.v7"
 PRIVACIDADE="https://www.measurementlab.net/privacy/"
 DESTINO="1.1.1.1"
 
-def diagnosticar():
+def diagnosticar(progresso=None):
     """Consulta configuração, gateway, DNS e ICMP com prazos limitados.
     Falha ICMP não equivale à falta de Internet; sondas externas são explícitas.
     """
     from sistema import read_json
+    if progresso:progresso("Consultando adaptadores, gateway, DNS e sondas",0,1)
     dados=read_json(r"""
     $i=@(Get-NetIPConfiguration | Where-Object {$_.NetAdapter.Status -eq 'Up'})
     $g=@($i | ForEach-Object {$_.IPv4DefaultGateway.NextHop} | Where-Object {$_} | Select-Object -Unique)
@@ -33,18 +34,45 @@ def diagnosticar():
     }
     $gateway=if ($g.Count -eq 1) {$g[0]} else {''}
     $local=@();if ($gateway) {$local=@(Provar $gateway)}
+    $rota=$null;$adaptador=$null;$rss=$null;$tcp=$null;$lso=$null;$checksum=$null;$buffers=$null;$mtu=$null;$estat=$null;$id=$null;$delta=$null
+    try {
+      $rota=Find-NetRoute -RemoteIPAddress '1.1.1.1' | Where-Object {$_.PSObject.Properties['InterfaceIndex'] -and $_.PSObject.Properties['NextHop']} | Select-Object -First 1
+      if($rota){
+        $adaptador=Get-NetAdapter -InterfaceIndex $rota.InterfaceIndex -ErrorAction Stop
+        $id=[string]$adaptador.InterfaceGuid
+        if($adaptador.HardwareInterface){
+          try {$rss=(Get-NetAdapterRss -Name $adaptador.Name -ErrorAction Stop).Enabled} catch {}
+          try {$lso=Get-NetAdapterLso -Name $adaptador.Name -ErrorAction Stop | Select-Object IPv4Enabled,IPv6Enabled} catch {}
+          try {$checksum=Get-NetAdapterChecksumOffload -Name $adaptador.Name -ErrorAction Stop | Select-Object IpIPv4Enabled,TcpIPv4Enabled,TcpIPv6Enabled,UdpIPv4Enabled,UdpIPv6Enabled} catch {}
+          try {$buffers=@(Get-NetAdapterAdvancedProperty -Name $adaptador.Name -ErrorAction Stop | Where-Object {$_.RegistryKeyword -in '*ReceiveBuffers','*TransmitBuffers'} | Select-Object RegistryKeyword,RegistryValue)} catch {}
+        }
+        try {$mtu=(Get-NetIPInterface -InterfaceIndex $rota.InterfaceIndex -AddressFamily IPv4 -ErrorAction Stop).NlMtu} catch {}
+        try {$estat=Get-NetAdapterStatistics -Name $adaptador.Name -ErrorAction Stop} catch {}
+      }
+    } catch {}
+    try {$tcp=Get-NetTCPSetting -SettingName Internet -ErrorAction Stop | Select-Object @{n="AutoTuningLevelLocal";e={[string]$_.AutoTuningLevelLocal}},@{n="AutoTuningLevelGroupPolicy";e={[string]$_.AutoTuningLevelGroupPolicy}},@{n="AutoTuningLevelEffective";e={[string]$_.AutoTuningLevelEffective}}} catch {}
     $externo=@(Provar '1.1.1.1')
+    if($estat){
+      try {
+        $fim=Get-NetAdapterStatistics -Name $adaptador.Name -ErrorAction Stop
+        $delta=($fim.ReceivedPacketErrors-$estat.ReceivedPacketErrors)+($fim.OutboundPacketErrors-$estat.OutboundPacketErrors)+($fim.ReceivedDiscardedPackets-$estat.ReceivedDiscardedPackets)+($fim.OutboundDiscardedPackets-$estat.OutboundDiscardedPackets)
+        if($delta -lt 0){$delta=$null}
+      } catch {}
+    }
     $dns=$false
     try {$dns=@(Resolve-DnsName 'www.microsoft.com' -DnsOnly -QuickTimeout -ErrorAction Stop | Where-Object {$_.IPAddress}).Count -gt 0} catch {}
     [pscustomobject]@{
       ativas=$i.Count; gateways=$g.Count; gateway=[string]$gateway
       dns_configurado=(@($i.DNSServer | Where-Object {$_.ServerAddresses}).Count -gt 0)
       dns=$dns; local=$local; externo=$externo
+      adaptador=$id; velocidade=[string]$adaptador.LinkSpeed; rss=$rss; mtu=$mtu; erros_delta=$delta
+      tcp=$tcp; lso=$lso; checksum=$checksum; buffers=$buffers
     } | ConvertTo-Json -Compress -Depth 5
     """)
     if not isinstance(dados,dict):raise RuntimeError("Diagnóstico indisponível.")
     dados["local"]=sondas(dados.get("local"))
     dados["externo"]=sondas(dados.get("externo"))
+    if progresso:progresso("Diagnóstico concluído",1,1)
     return dados
 
 def sondas(valores):
@@ -65,6 +93,87 @@ def otimizar_dns():
     if not recomenda_dns(antes):return antes,antes,False
     ps("Clear-DnsClientCache",timeout=15)
     return antes,diagnosticar(),True
+
+def recomendacoes(d):
+    """Não sugere ajustes arbitrários; exige indicação explícita do Windows."""
+    if not d:return []
+    a=[]
+    if recomenda_dns(d):a.append("dns")
+    tcp=d.get("tcp") or {}
+    # Não sobrepõe configuração definida por política nem ajuste deliberado.
+    if (tcp.get("AutoTuningLevelLocal") in ("Disabled","Restricted","HighlyRestricted")
+            and tcp.get("AutoTuningLevelGroupPolicy")=="NotConfigured"
+            and tcp.get("AutoTuningLevelEffective")==tcp.get("AutoTuningLevelLocal")):
+        a.append("tcp")
+    if d.get("adaptador") and d.get("rss") is False:a.append("rss")
+    return a
+
+def diario_rede():
+    """Registro persistente e restrito aos ajustes suportados."""
+    from sistema import DATA
+    p=DATA/"reversao-rede.json"
+    if not p.exists():return []
+    dados=json.loads(p.read_text(encoding="utf-8"))
+    if not isinstance(dados,list) or any(not isinstance(x,list) or len(x)!=2 or x[0] not in ("tcp","rss") or not isinstance(x[1],str) for x in dados):
+        raise ValueError("Registro de reversão inválido.")
+    return [tuple(x) for x in dados]
+
+def salvar_rede(dados):
+    """Substituição atômica: não altera configuração sem backup salvo."""
+    from sistema import DATA
+    DATA.mkdir(exist_ok=True)
+    p=DATA/"reversao-rede.json";tmp=p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(dados),encoding="utf-8");os.replace(tmp,p)
+
+def otimizar_rede(revisado):
+    """Revalida diagnóstico e aplica apenas ajustes explicitamente revisados.
+    TCP e RSS guardam seus valores em disco antes da alteração.
+    """
+    from sistema import ps
+    from disco_operacoes import literal
+    antes=diagnosticar();aplicados=[];falhas=[];reverter=diario_rede()
+    for acao in recomendacoes(antes):
+        if acao not in recomendacoes(revisado):continue
+        try:
+            if acao=="dns":ps("Clear-DnsClientCache",timeout=15)
+            elif acao=="tcp":
+                if antes.get("tcp")!=revisado.get("tcp"):continue
+                antigo=antes["tcp"]["AutoTuningLevelLocal"].lower()
+                # netsh retorna código próprio: PowerShell não o propaga automaticamente.
+                if any(x[0]=="tcp" for x in reverter):continue
+                novo=reverter+[("tcp",antigo)];salvar_rede(novo);reverter=novo
+                ps(f"$t=Get-NetTCPSetting -SettingName Internet;if([string]$t.AutoTuningLevelLocal -ne {literal(antigo)} -or [string]$t.AutoTuningLevelGroupPolicy -ne 'NotConfigured'){{throw 'TCP alterado.'}};netsh interface tcp set global autotuninglevel=normal; if($LASTEXITCODE -ne 0){{throw 'Ajuste TCP recusado.'}}",timeout=15)
+            elif acao=="rss":
+                if antes.get("adaptador")!=revisado.get("adaptador"):continue
+                id=literal(antes["adaptador"])
+                if ("rss",antes["adaptador"]) in reverter:continue
+                novo=reverter+[("rss",antes["adaptador"])];salvar_rede(novo);reverter=novo
+                ps(f"$a=@(Get-NetAdapter | Where-Object {{[string]$_.InterfaceGuid -eq {id}}});if($a.Count -ne 1 -or -not $a[0].HardwareInterface){{throw 'Adaptador alterado.'}};$rss=Get-NetAdapterRss -Name ([WildcardPattern]::Escape($a[0].Name));if($rss.Enabled -ne $false){{throw 'RSS alterado.'}};Enable-NetAdapterRss -Name ([WildcardPattern]::Escape($a[0].Name)) -NoRestart -ErrorAction Stop",timeout=20)
+            aplicados.append(acao)
+        except Exception:falhas.append(acao)
+    try:depois=diagnosticar()
+    except Exception:depois=None
+    if depois:
+        for acao in list(aplicados):
+            if (acao=="tcp" and (depois.get("tcp") or {}).get("AutoTuningLevelEffective")!="Normal") or (acao=="rss" and depois.get("rss") is not True):
+                aplicados.remove(acao);falhas.append(acao)
+    return antes,depois,aplicados,falhas,reverter
+
+def desfazer_rede(registro):
+    """Restaura somente valores previamente alterados, sem modificar outra interface."""
+    from sistema import ps
+    from disco_operacoes import literal
+    if diario_rede()!=registro:raise ValueError("Registro alterado; reabra o painel.")
+    pendentes=[]
+    for acao,valor in registro:
+        try:
+            if acao=="tcp" and valor in ("disabled","restricted","highlyrestricted"):
+                ps(f"$t=Get-NetTCPSetting -SettingName Internet;if([string]$t.AutoTuningLevelLocal -ne 'Normal' -or [string]$t.AutoTuningLevelGroupPolicy -ne 'NotConfigured'){{throw 'TCP alterado externamente.'}};netsh interface tcp set global autotuninglevel={valor};if($LASTEXITCODE -ne 0){{throw 'Reversão TCP recusada.'}}",timeout=15)
+            elif acao=="rss":
+                ps(f"$a=@(Get-NetAdapter | Where-Object {{[string]$_.InterfaceGuid -eq {literal(valor)}}});if($a.Count -ne 1){{throw 'Adaptador indisponível.'}};Disable-NetAdapterRss -Name ([WildcardPattern]::Escape($a[0].Name)) -NoRestart -ErrorAction Stop",timeout=20)
+        except Exception:pendentes.append((acao,valor))
+    salvar_rede(pendentes)
+    return pendentes
 
 def servidor_seguro(row):
     """Aceita somente endpoints NDT7 TLS oficiais e portas HTTPS padrão."""
@@ -110,26 +219,30 @@ def medida(msg):
         return Mbps,t if Mbps is not None else 0,rtt/1000 if type(rtt) is int and rtt>0 else None
     except (ValueError,TypeError,AttributeError,OverflowError):return None,0,None
 
+class UploadNaoConfirmado(RuntimeError):
+    """Amostra local não equivale ao recebimento no servidor."""
+    def __init__(self,estimativa):self.estimativa=estimativa
+
 async def _teste(url,modo,emitir,cancelar):
     """Uma conexão NDT7, com leitura/condução concorrentes no upload.
     Resultado de download usa bytes recebidos; upload usa medidas do receptor.
     """
     from websockets.asyncio.client import connect
     from websockets.exceptions import ConnectionClosedOK
-    inicio=0.;ultimo=0.;bytes_=0;taxa=None;tempo=0;latencia=None;last_data=0.
+    inicio=0.;ultimo=0.;bytes_=0;taxa=None;tempo=0;latencia=None;last_data=0.;enviados=0;fim_envio=0.;recepcao_fim=False
     async with asyncio.timeout(23):
         async with connect(url,subprotocols=[PROTOCOLO],compression=None,ping_interval=None,
                            open_timeout=8,close_timeout=2,max_size=16*2**20,max_queue=8) as ws:
             if ws.subprotocol!=PROTOCOLO:raise RuntimeError("Servidor não negociou NDT7.")
             inicio=time.monotonic()
             async def receber():
-                nonlocal ultimo,bytes_,taxa,tempo,latencia,last_data
+                nonlocal ultimo,bytes_,taxa,tempo,latencia,last_data,recepcao_fim
                 while not cancelar.is_set():
                     try:msg=await asyncio.wait_for(ws.recv(),timeout=.5)
                     except TimeoutError:
                         if time.monotonic()-inicio>13:raise RuntimeError("Tempo do teste excedido.")
                         continue
-                    except ConnectionClosedOK:return
+                    except ConnectionClosedOK:recepcao_fim=True;return
                     agora=time.monotonic()
                     if agora-inicio>13:raise RuntimeError("Tempo do teste excedido.")
                     if isinstance(msg,bytes):
@@ -144,14 +257,18 @@ async def _teste(url,modo,emitir,cancelar):
                         if v is not None:emitir(modo,v,latencia)
                         ultimo=agora
             async def enviar():
+                nonlocal enviados,fim_envio
                 bloco=os.urandom(256*1024)
                 try:
-                    while not cancelar.is_set() and time.monotonic()-inicio<10:
-                        await ws.send(bloco)
+                    while not cancelar.is_set() and not recepcao_fim and time.monotonic()-inicio<10:
+                        await ws.send(bloco);enviados+=len(bloco);fim_envio=time.monotonic()
+                        if fim_envio-ultimo>=.15 and taxa is None:
+                            emitir(modo,enviados*8/max(.001,fim_envio-inicio)/1e6,latencia)
                         # Mesmo quando o buffer não bloqueia, permite processar as mensagens do receptor.
                         await asyncio.sleep(0)
                 except ConnectionClosedOK:return
-                await ws.close()
+                # O servidor encerra a medição e envia a última amostra; não feche antes dela.
+                return
             if modo=="upload":
                 async with asyncio.TaskGroup() as tg:
                     tg.create_task(receber());tg.create_task(enviar())
@@ -161,20 +278,42 @@ async def _teste(url,modo,emitir,cancelar):
                 duracao=last_data-inicio
                 if not bytes_ or duracao<2:raise RuntimeError("Amostra de download insuficiente.")
                 taxa=bytes_*8/duracao/1e6
-            elif taxa is None or tempo<2_000_000:raise RuntimeError("Servidor não confirmou amostra de upload suficiente.")
+            elif taxa is None or tempo<2_000_000:
+                duracao=fim_envio-inicio
+                raise UploadNaoConfirmado(enviados*8/duracao/1e6 if duracao>=2 and enviados else None)
             emitir(modo,taxa,latencia)
             return taxa,latencia
 
+async def latencia_inicial(url):
+    """Mede conexão TCP ao servidor escolhido, sem revelar token nem confundir com ICMP."""
+    inicio=time.monotonic()
+    _,socket=await asyncio.wait_for(asyncio.open_connection(urlsplit(url).hostname,443),timeout=4)
+    valor=(time.monotonic()-inicio)*1000
+    socket.close()
+    await socket.wait_closed()
+    return valor
+
 def medir(alvo,emitir,cancelar):
-    """Revalida endpoints e mede download seguido de upload; não expõe tokens."""
+    """Fases independentes; resultados válidos sobrevivem à falha ou cancelamento."""
     async def ambos():
-        d,p=await _teste(alvo["download"],"download",emitir,cancelar)
-        if cancelar.is_set():raise InterruptedError("Teste cancelado.")
-        emitir("upload",0,None)
-        u,q=await _teste(alvo["upload"],"upload",emitir,cancelar)
-        return dict(download=d,upload=u,ping=p if p is not None else q,machine=alvo["machine"])
-    try:return asyncio.run(ambos())
-    except InterruptedError:raise
-    except Exception:
-        if cancelar.is_set():raise InterruptedError("Teste cancelado.") from None
-        raise RuntimeError("Teste incompleto. Confira a conexão ou escolha outro servidor M-Lab.") from None
+        r=dict(download=None,upload=None,ping=None,machine=alvo["machine"],erros=[],cancelado=False)
+        if not cancelar.is_set():
+            try:
+                r["ping"]=await latencia_inicial(alvo["download"])
+                emitir("ping",r["ping"],None)
+            except Exception:r["erros"].append("Latência inicial indisponível.")
+        for modo in ("download","upload"):
+            if cancelar.is_set():break
+            emitir("fase_"+modo,0,None)
+            try:
+                valor,_=await _teste(alvo[modo],modo,emitir,cancelar)
+                r[modo]=valor
+            except InterruptedError:break
+            except UploadNaoConfirmado as e:
+                r["upload_estimativa"]=e.estimativa;r["erros"].append("Upload: servidor não confirmou recebimento.")
+            except Exception:
+                # Nunca exponha URL autenticada nem descarte fases já confirmadas.
+                r["erros"].append(modo.title()+": medição não confirmada pelo teste.")
+        r["cancelado"]=cancelar.is_set()
+        return r
+    return asyncio.run(ambos())

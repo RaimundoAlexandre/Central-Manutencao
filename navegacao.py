@@ -86,18 +86,17 @@ def montar_interface(self, live):
             self.stack.addWidget(w)
             continue
         if chave == "rede":
-            # Cada aba tem rolagem própria; controles não vazam para outras páginas.
+            # A aba principal é compacta; somente as ferramentas avançadas têm rolagem própria.
             from painel_rede import PainelRede
             tabs=QTabWidget();l.addWidget(tabs,1);self.rede_tabs=tabs
             self.painel_rede=PainelRede(self)
-            diag=QScrollArea();diag.setWidgetResizable(True);diag.setWidget(self.painel_rede)
-            tabs.addTab(diag,tr("Diagnóstico e otimização"))
+            tabs.addTab(self.painel_rede,tr("Diagnóstico e otimização"))
             avancadas=QWidget();fl=QVBoxLayout(avancadas);fl.setContentsMargins(8,8,8,8)
             for titulo,nomes in SECOES[chave]:
                 fl.addWidget(label(titulo,"section"));self.grid(fl,tuple(n for n in nomes if n!="Diagnosticar rede"),icone)
             fl.addStretch()
             sc=QScrollArea();sc.setWidgetResizable(True);sc.setWidget(avancadas);tabs.addTab(sc,tr("Ferramentas avançadas"))
-            outer=QScrollArea();outer.setWidgetResizable(True);outer.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Expanding);outer.setWidget(w)
+            outer=QScrollArea();outer.setWidgetResizable(True);outer.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Expanding);outer.setWidget(w);outer.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff);outer.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
             self.stack.addWidget(outer)
             continue
         scroll = QScrollArea()

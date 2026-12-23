@@ -66,7 +66,7 @@ class TelaSaudeDiscos(QDialog):
         self.aviso=label("Teste de gravação e releitura em mídia USB/SD vazia. Faça backup: uma mídia falsa pode corromper dados. Não confirma a marca.","sub");self.aviso.setWordWrap(True);c.addWidget(self.aviso)
         c=box(pg);c.addWidget(label("Mapa de verificação de blocos","section"));self.mapa=Blocos();c.addWidget(self.mapa)
         c.addWidget(label("Verde: verificado   ·   Azul: gravado   ·   Vermelho: falha   ·   Cinza: pendente","sub"))
-        self.barra=barra_progresso(14,texto=False);self.barra.setRange(0,1000);self.barra.setValue(0);c.addWidget(self.barra)
+        self.barra=barra_progresso(16,texto=False);self.barra.setRange(0,1000);self.barra.setValue(0);c.addWidget(self.barra)
         self.etapa=label("Aguardando seleção.","sub");self.etapa.setWordWrap(True);c.addWidget(self.etapa);pg.addStretch()
         row=QHBoxLayout();pg.addLayout(row);self.atualizar=button("Atualizar unidades",self.listar,"refresh");row.addWidget(self.atualizar);row.addStretch()
         self.parar=button("Cancelar teste",self.cancelar.set);self.parar.hide();row.addWidget(self.parar)

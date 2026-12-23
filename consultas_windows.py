@@ -45,7 +45,7 @@ CONSULTAS = {
         ("Name","Enabled"),("Perfil","Ativo")),
     "Ameaças": ("Get-MpThreatDetection | Sort-Object InitialDetectionTime -Descending | Select-Object -First 100 ThreatID,@{n='Date';e={$_.InitialDetectionTime.ToString('yyyy-MM-dd HH:mm:ss')}},ActionSuccess,Resources",
         ("ThreatID","Date","ActionSuccess","Resources"),("Identificador","Detectada em","Ação bem-sucedida","Recursos")),
-    "Gerenciar discos": ("""Get-Partition | ForEach-Object {$p=$_;$d=Get-Disk -Number $p.DiskNumber; $v=Get-Volume -Partition $p -ErrorAction SilentlyContinue; $p | Select-Object DiskNumber,PartitionNumber,DriveLetter,Type,Size,IsBoot,IsSystem,Offset,Guid,UniqueId,@{n='DiskUniqueId';e={$d.UniqueId}},@{n='BusType';e={$d.BusType.ToString()}},@{n='FileSystem';e={$v.FileSystem}},@{n='FileSystemLabel';e={$v.FileSystemLabel}},@{n='VolumeSize';e={$v.Size}},@{n='SizeRemaining';e={$v.SizeRemaining}}}""",
+    "Gerenciar discos": ("""Get-Partition | ForEach-Object {$p=$_;$d=Get-Disk -Number $p.DiskNumber; $v=Get-Volume -Partition $p -ErrorAction SilentlyContinue; if(!$v -and $p.DriveLetter -and [int][char]$p.DriveLetter -ne 0){$v=Get-Volume -DriveLetter $p.DriveLetter -ErrorAction SilentlyContinue}; $p | Select-Object DiskNumber,PartitionNumber,DriveLetter,Type,Size,IsBoot,IsSystem,Offset,Guid,UniqueId,@{n='DiskUniqueId';e={$d.UniqueId}},@{n='BusType';e={$d.BusType.ToString()}},@{n='FileSystem';e={$v.FileSystem}},@{n='FileSystemLabel';e={$v.FileSystemLabel}},@{n='VolumeSize';e={$v.Size}},@{n='SizeRemaining';e={$v.SizeRemaining}}}""",
         ("DiskNumber","PartitionNumber","DriveLetter","Type","Size","FileSystemLabel","SizeRemaining"),("Disco","Partição","Letra","Tipo","Capacidade","Nome","Livre")),
     "Otimizar discos": ("Get-Volume | Where-Object {$_.DriveLetter -and $_.DriveType -eq 'Fixed'} | ForEach-Object {$v=$_;$media='';try{$d=Get-Partition -DriveLetter $v.DriveLetter -ErrorAction Stop | Get-Disk -ErrorAction Stop;$m=@(Get-PhysicalDisk | Where-Object {$_.UniqueId -and $_.UniqueId -eq $d.UniqueId});if($m.Count -eq 1){$media=$m[0].MediaType.ToString()}}catch{};$v | Select-Object DriveLetter,FileSystemLabel,FileSystem,Size,SizeRemaining,HealthStatus,UniqueId,@{n='MediaType';e={$media}}}",
         ("DriveLetter","FileSystemLabel","FileSystem","Size","SizeRemaining","HealthStatus"),("Unidade","Nome","Formato","Capacidade","Livre","Saúde")),
@@ -109,15 +109,32 @@ def mapa_discos():
     $particoes=@(Get-Partition -ErrorAction Stop)
     $discos=@(Get-Disk -ErrorAction Stop | Sort-Object Number | ForEach-Object {
         $d=$_
-        [ordered]@{Number=$d.Number;Name=$d.FriendlyName;Size=$d.Size;UniqueId=$d.UniqueId;BusType=$d.BusType.ToString();
+        [ordered]@{Number=$d.Number;Name=$d.FriendlyName;Size=$d.Size;UniqueId=$d.UniqueId;Path=$d.Path;SerialNumber=$d.SerialNumber;BusType=$d.BusType.ToString();
             PartitionStyle=$d.PartitionStyle.ToString();BootFromDisk=$d.BootFromDisk;IsClustered=$d.IsClustered;HealthStatus=$d.HealthStatus.ToString();IsBoot=$d.IsBoot;IsSystem=$d.IsSystem;IsOffline=$d.IsOffline;IsReadOnly=$d.IsReadOnly;LargestFreeExtent=$d.LargestFreeExtent;
             Partitions=@($particoes | Where-Object DiskNumber -eq $d.Number |
-            Sort-Object Offset | ForEach-Object {$p=$_;$v=Get-Volume -Partition $p -ErrorAction SilentlyContinue;$p | Select-Object DiskNumber,PartitionNumber,DriveLetter,Type,Offset,Size,IsSystem,IsBoot,IsHidden,IsReadOnly,IsOffline,Guid,UniqueId,GptType,@{n='MbrType';e={if($d.PartitionStyle -eq 'MBR'){[int]$p.MbrType}else{$null}}},@{n='DiskUniqueId';e={$d.UniqueId}},@{n='BusType';e={$d.BusType.ToString()}},@{n='FileSystem';e={$v.FileSystem}},@{n='FileSystemLabel';e={$v.FileSystemLabel}},@{n='VolumePath';e={$v.Path}},@{n='VolumeSize';e={$v.Size}},@{n='SizeRemaining';e={$v.SizeRemaining}}})}
+            Sort-Object Offset | ForEach-Object {$p=$_;$v=Get-Volume -Partition $p -ErrorAction SilentlyContinue; if(!$v -and $p.DriveLetter -and [int][char]$p.DriveLetter -ne 0){$v=Get-Volume -DriveLetter $p.DriveLetter -ErrorAction SilentlyContinue};$p | Select-Object DiskNumber,PartitionNumber,DriveLetter,Type,Offset,Size,IsSystem,IsBoot,IsHidden,IsReadOnly,IsOffline,Guid,UniqueId,GptType,@{n='MbrType';e={if($d.PartitionStyle -eq 'MBR'){[int]$p.MbrType}else{$null}}},@{n='DiskUniqueId';e={$d.UniqueId}},@{n='BusType';e={$d.BusType.ToString()}},@{n='FileSystem';e={$v.FileSystem}},@{n='FileSystemLabel';e={$v.FileSystemLabel}},@{n='VolumePath';e={if($v.Path){$v.Path}else{@($p.AccessPaths | Where-Object {$_ -like '*Volume{*}'}) | Select-Object -First 1}}},@{n='VolumeSize';e={$v.Size}},@{n='SizeRemaining';e={$v.SizeRemaining}}})}
     })
     ConvertTo-Json -InputObject $discos -Depth 5 -Compress
     """)
     if not isinstance(dados,list) or any(not isinstance(d,dict) for d in dados):
         raise RuntimeError("Resposta inválida para o mapa de discos.")
+    # A letra nula e a capitalização do exFAT variam conforme o provedor.
+    for d in dados:
+        for part in d.get("Partitions", []):
+            if not re.fullmatch("[A-Z]", str(part.get("DriveLetter"))):
+                part["DriveLetter"] = None
+            fs = str(part.get("FileSystem") or "").upper()
+            part["FileSystem"] = {"EXFAT":"exFAT","NTFS":"NTFS","FAT32":"FAT32"}.get(fs,part.get("FileSystem"))
+            # Alguns controladores USB não informam Path no provedor de volumes.
+            if part.get("DriveLetter") and not part.get("VolumePath"):
+                try:
+                    import ctypes as C
+                    from ctypes import wintypes as W
+                    fn=C.WinDLL("kernel32",use_last_error=True).GetVolumeNameForVolumeMountPointW
+                    fn.argtypes=[W.LPCWSTR,W.LPWSTR,W.DWORD];fn.restype=W.BOOL
+                    buf=C.create_unicode_buffer(128)
+                    if fn(part["DriveLetter"]+":\\",buf,len(buf)):part["VolumePath"]=buf.value
+                except (AttributeError,OSError):pass
     return dados
 
 

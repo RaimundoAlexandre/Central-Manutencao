@@ -4,15 +4,15 @@ import time
 from threading import Event
 from PySide6.QtCore import Qt,QRectF,QPointF,Signal,Property,QPropertyAnimation,QEasingCurve,QTimer
 from PySide6.QtGui import QPainter,QColor,QPen,QFont
-from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QGridLayout,QComboBox,QScrollArea
+from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QGridLayout,QComboBox,QSizePolicy
 from componentes import box,label,button,barra_progresso
 from tema import tom
-from rede_motor import diagnosticar,recomenda_dns,otimizar_dns,servidores,medir
+from rede_motor import diagnosticar,recomenda_dns,recomendacoes,otimizar_rede,desfazer_rede,diario_rede,servidores,medir
 
 class Velocimetro(QWidget):
     """Ponteiro animado de 0 a 2500 Mbps; número não é limitado pela escala."""
     def __init__(self,parent=None):
-        super().__init__(parent);self.setMinimumHeight(210);self._valor=0.;self.modo="Download"
+        super().__init__(parent);self.setMinimumHeight(112);self.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Expanding);self._valor=0.;self.modo="Download"
         self.anim=QPropertyAnimation(self,b"valor",self);self.anim.setDuration(180);self.anim.setEasingCurve(QEasingCurve.OutCubic)
     def get_valor(self):return self._valor
     def set_valor(self,v):self._valor=float(v);self.update()
@@ -23,8 +23,8 @@ class Velocimetro(QWidget):
         self.anim.stop();self.anim.setStartValue(self._valor);self.anim.setEndValue(float(v));self.anim.start()
     def paintEvent(self,event):
         p=QPainter(self);p.setRenderHint(QPainter.Antialiasing)
-        p.translate(self.width()/2,self.height()*.65)
-        escala=min(self.width()/365,self.height()/220);p.scale(escala,escala)
+        escala=max(.01,min((self.width()-8)/310,(self.height()-8)/222))
+        p.translate(self.width()/2,self.height()/2+23*escala);p.scale(escala,escala)
         r=100;rect=QRectF(-r,-r,2*r,2*r)
         p.setPen(QPen(QColor(tom("trilho")),9,Qt.SolidLine,Qt.RoundCap));p.drawArc(rect,-45*16,270*16)
         p.setPen(QPen(QColor(tom("grafico")),5,Qt.SolidLine,Qt.RoundCap))
@@ -49,29 +49,54 @@ class PainelRede(QWidget):
         super().__init__();self.janela=janela;self.ativo=False;self.atual=None;self.antes=None;self.consentiu=False
         self.stop=Event();self.baseline=None;self.inicio=0
         self.amostra.connect(self.receber_amostra);self.servidor_atual.connect(lambda s:self.status_teste.setText(s))
-        l=QVBoxLayout(self);l.setContentsMargins(6,8,6,8);l.setSpacing(10)
-        card=box(l);row=QHBoxLayout();card.addLayout(row)
-        titulo=label("Diagnóstico de conexão","heading");titulo.setWordWrap(True);row.addWidget(titulo,1)
-        self.btn_diag=janela.action("Diagnosticar rede","activity","blue");row.addWidget(self.btn_diag)
-        self.btn_opt=button("Otimizar",self.otimizar,"repair");row.addWidget(self.btn_opt);self.btn_opt.setEnabled(False)
-        grid=QGridLayout();card.addLayout(grid);self.valores={}
-        for i,(chave,titulo) in enumerate((("interfaces","Interfaces ativas"),("rota","Rota padrão"),("dns","Resolução DNS"),("ping","Ping externo"),("perda","Perda de pacotes"),("jitter","Variação de latência"))):
-            wrapper=QWidget();cl=QVBoxLayout(wrapper);cl.setContentsMargins(0,0,0,0);c=box(cl);titulo_metric=label(titulo,"sub");titulo_metric.setWordWrap(True);c.addWidget(titulo_metric);v=label("—","metric");v.setWordWrap(True);c.addWidget(v);grid.addWidget(wrapper,i//3,i%3);self.valores[chave]=v
-        self.detalhe=label("Inicie para verificar a conexão. O diagnóstico não altera configurações.","sub");self.detalhe.setWordWrap(True);card.addWidget(self.detalhe)
-        self.barra=barra_progresso(12,True,False);self.barra.hide();card.addWidget(self.barra)
-        speed=box(l);header=QHBoxLayout();speed.addLayout(header);header.addWidget(label("Teste de velocidade","heading"),1)
+        try:self.reversoes=diario_rede()
+        except (OSError,ValueError):self.reversoes=[]
+        self.ultimo_resultado=None
+        l=QHBoxLayout(self);l.setContentsMargins(3,4,3,4);l.setSpacing(8)
+        card=box(l,weight=1);card.setContentsMargins(8,8,8,8);card.setSpacing(5)
+        card.addWidget(label("Diagnóstico de conexão","heading"))
+        row=QHBoxLayout();row.setSpacing(4);card.addLayout(row)
+        self.btn_diag=janela.action("Diagnosticar rede","activity","blue");self.btn_diag.setText("Diagnosticar");row.addWidget(self.btn_diag)
+        self.btn_opt=button("Otimizar",self.otimizar);row.addWidget(self.btn_opt)
+        grid=QGridLayout();grid.setSpacing(5);card.addLayout(grid);self.valores={}
+        for i,(chave,titulo) in enumerate((("interfaces","Interfaces"),("rota","Rota padrão"),("dns","DNS"),("ping","Ping externo"),("perda","Perda"),("jitter","Jitter"))):
+            cl=QVBoxLayout();cl.setSpacing(1);cl.addWidget(label(titulo,"sub"))
+            v=label("—","section");v.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Fixed);cl.addWidget(v);grid.addLayout(cl,i//2,i%2);self.valores[chave]=v
+        self.detalhe=label("Inicie o diagnóstico para verificar sua conexão.","sub");self.detalhe.setWordWrap(True);card.addWidget(self.detalhe)
+        self.detalhe.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
+        self.barra=barra_progresso(8,False,False);self.barra.hide();card.addWidget(self.barra)
+        self.detalhes_btn=button("Ver detalhes",self.detalhes_diag);card.addWidget(self.detalhes_btn);self.detalhes_btn.setEnabled(False)
+        self.btn_reverter=button("Desfazer ajustes",self.reverter);self.btn_reverter.setVisible(bool(self.reversoes));card.addWidget(self.btn_reverter)
+        card.addStretch()
+        speed=box(l,weight=2);speed.setContentsMargins(8,8,8,8);speed.setSpacing(4)
+        header=QHBoxLayout();speed.addLayout(header);header.addWidget(label("Teste de velocidade","heading"),1)
         self.cancelar=button("Cancelar",self.stop.set);self.cancelar.hide();header.addWidget(self.cancelar)
-        self.btn_speed=button("Iniciar teste",self.iniciar_teste,"activity","blue");header.addWidget(self.btn_speed)
-        row=QHBoxLayout();speed.addLayout(row);self.combo=QComboBox();self.combo.addItem("Servidor automático",None);self.combo.setMinimumWidth(140);self.combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon);self.combo.setMinimumContentsLength(14);row.addWidget(self.combo,1)
-        self.btn_servidor=button("Escolher servidor",self.escolher,"network");row.addWidget(self.btn_servidor)
-        self.status_teste=label("M-Lab NDT7 · nenhuma medição realizada","sub");self.status_teste.setWordWrap(True);speed.addWidget(self.status_teste)
-        self.vel=Velocimetro();speed.addWidget(self.vel)
-        row=QHBoxLayout();speed.addLayout(row);self.medidas={}
+        self.btn_speed=button("Iniciar teste",self.iniciar_teste,style="blue");header.addWidget(self.btn_speed)
+        row=QHBoxLayout();row.setSpacing(4);speed.addLayout(row);self.combo=QComboBox();self.combo.addItem("Servidor automático",None);self.combo.setMinimumWidth(95);self.combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon);self.combo.setMinimumContentsLength(8);row.addWidget(self.combo,1)
+        self.btn_servidor=button("Servidores",self.escolher);self.btn_servidor.setToolTip("Escolher servidor do M-Lab");row.addWidget(self.btn_servidor)
+        self.status_teste=label("M-Lab · nenhuma medição realizada","sub");self.status_teste.setWordWrap(True);self.status_teste.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);speed.addWidget(self.status_teste)
+        self.vel=Velocimetro();speed.addWidget(self.vel,1)
+        row=QHBoxLayout();row.setSpacing(4);speed.addLayout(row);self.medidas={}
         for k,t in (("download","Download"),("upload","Upload"),("ping","Latência TCP")):
-            c=box(row,weight=1);titulo_m=label(t,"sub");titulo_m.setWordWrap(True);c.addWidget(titulo_m);v=label("—","metric");v.setWordWrap(True);c.addWidget(v);self.medidas[k]=v
-        self.comparacao=label("","sub");self.comparacao.setWordWrap(True);speed.addWidget(self.comparacao)
-        self.aviso=label("Medição de uma conexão TCP. Servidor, Wi-Fi e rota podem influenciar o resultado.","sub");self.aviso.setWordWrap(True);speed.addWidget(self.aviso)
-        l.addStretch()
+            c=QVBoxLayout();c.setSpacing(0);row.addLayout(c,1);titulo_m=label(t,"sub");c.addWidget(titulo_m);v=label("—","section");v.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Fixed);c.addWidget(v);self.medidas[k]=v
+        self.comparacao=label("","sub");self.comparacao.setWordWrap(True);self.comparacao.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);speed.addWidget(self.comparacao)
+        self.aviso=label("M-Lab · uma conexão TCP","sub");self.aviso.setToolTip("Servidor, Wi-Fi e rota podem influenciar o resultado.");speed.addWidget(self.aviso)
+        self.timer=QTimer(self);self.timer.setInterval(1000);self.timer.timeout.connect(self.atualizar_tempo)
+        self.fase=""
+    def atualizar_tempo(self):
+        """Tempo real decorrido; nunca inventa percentual de uma consulta."""
+        self.barra.setToolTip(f"{self.fase} · {int(time.monotonic()-self.inicio)} s")
+        if self.barra.isVisible():self.detalhe.setText(self.barra.toolTip())
+    def detalhes_diag(self):
+        """Consulta detalhada em uma aba de diálogo, sem poluir o resumo."""
+        from PySide6.QtWidgets import QDialog,QPlainTextEdit
+        if not self.atual:return
+        d=self.atual
+        def valor(x):return "Não informado" if x is None or x=="" else str(x)
+        tcp=d.get("tcp") or {}
+        linhas=[("Velocidade negociada",d.get("velocidade")),("MTU",d.get("mtu")),("Erros/descartes durante amostra",d.get("erros_delta")),("RSS",d.get("rss")),("Autoajuste TCP",tcp.get("AutoTuningLevelEffective")),("LSO",d.get("lso")),("Checksum",d.get("checksum")),("Buffers",d.get("buffers")),("Gateway", (d.get("local") or {}).get("ping"))]
+        dlg=QDialog(self);dlg.setWindowTitle("Detalhes do diagnóstico");dlg.resize(540,380);lay=QVBoxLayout(dlg)
+        edit=QPlainTextEdit("\n".join(f"{k}: {valor(v)}" for k,v in linhas));edit.setReadOnly(True);lay.addWidget(edit);lay.addWidget(button("Fechar",dlg.accept));dlg.exec()
     def consentimento(self):
         """M-Lab publica IP e resultados; autorização explícita antes de descobrir servidores."""
         if self.consentiu:return True
@@ -81,51 +106,73 @@ class PainelRede(QWidget):
         """Desabilita controles concorrentes do painel e preserva a navegação."""
         self.ativo=ativo
         for b in (self.btn_diag,self.btn_speed,self.btn_servidor,self.combo):b.setEnabled(not ativo)
-        self.btn_opt.setEnabled(not ativo and recomenda_dns(self.atual))
+        self.btn_opt.setEnabled(not ativo);self.btn_reverter.setEnabled(not ativo)
     def executar(self,fn,receber):
         """Usa o worker existente para impedir bloqueio da GUI."""
         if self.ativo or self.janela.busy:return
         self.estado(True)
         def fim(r):
-            self.estado(False);self.barra.hide();self.cancelar.hide();receber(r)
+            self.estado(False);self.barra.hide();self.timer.stop();self.cancelar.hide();receber(r)
         self.janela.worker(fn,fim)
     def consultar(self):
         if self.ativo or self.janela.busy:return
-        self.barra.show();self.detalhe.setText("Verificando conexão, gateway, DNS e pacotes…")
+        self.inicio=time.monotonic();self.fase="Verificando conexão";self.barra.setRange(0,0);self.barra.show();self.timer.start();self.atualizar_tempo()
         self.executar(diagnosticar,self.receber_diag)
     def receber_diag(self,d):
         """Mostra medidas verificadas e recomenda apenas ações justificadas."""
         if isinstance(d,Exception):
-            self.atual=None;self.btn_opt.setEnabled(False)
+            self.atual=None;self.detalhes_btn.setEnabled(False)
             for v in self.valores.values():v.setText("—")
             self.detalhe.setText("Não foi possível concluir o diagnóstico.");return
-        self.atual=d;self.btn_opt.setEnabled(recomenda_dns(d))
+        self.atual=d;self.detalhes_btn.setEnabled(True);self.btn_opt.setEnabled(True)
         externo=d.get("externo") or {};local=d.get("local") or {}
         fmt=lambda n,u:f"{n:.1f} {u}" if n is not None else "—"
         for k,v in dict(interfaces=str(d.get("ativas",0)),rota="Encontrada" if d.get("gateways") else "Ausente",
                         dns="Responde" if d.get("dns") else "Sem resposta",ping=fmt(externo.get("ping"),"ms"),
                         perda=fmt(externo.get("perda"),"%"),jitter=fmt(externo.get("jitter"),"ms")).items():self.valores[k].setText(v)
-        msg="Suspeita de resolução DNS. É possível limpar o cache e repetir o teste." if recomenda_dns(d) else (
-            "Nenhum ajuste automático indicado." if d.get("dns") and d.get("gateways") else "Confira o adaptador, roteador ou DNS nas ferramentas avançadas.")
-        self.detalhe.setText(msg+" Ping do gateway: "+fmt(local.get("ping"),"ms")+". Ausência de resposta ICMP não prova falta de Internet.")
+        a=recomendacoes(d)
+        msg=("Ajustes disponíveis: "+", ".join({"dns":"DNS","tcp":"TCP","rss":"RSS"}[x] for x in a)) if a else ("Nenhum ajuste identificado." if d.get("dns") and d.get("gateways") else "Conexão requer atenção.")
+        if d.get("tcp") is None or not d.get("adaptador") or d.get("erros_delta") is None:msg+=" Algumas verificações inconclusivas."
+        self.detalhe.setText(msg)
+        self.detalhe.setToolTip("Ping do gateway: "+fmt(local.get("ping"),"ms")+". Ausência de ICMP não prova falha de Internet.")
     def otimizar(self):
-        if self.ativo or self.janela.busy or not recomenda_dns(self.atual):return
-        if not self.janela.confirm("Limpar o cache DNS do Windows e repetir o diagnóstico? Nenhum servidor DNS ou IP será alterado.","Otimizar DNS"):return
-        self.barra.show();self.detalhe.setText("Revalidando diagnóstico e limpando DNS quando indicado…")
-        self.executar(otimizar_dns,self.receber_otimizacao)
+        """Otimizar está disponível; avalia antes de permitir qualquer ajuste."""
+        if self.ativo or self.janela.busy:return
+        if self.atual is None:
+            self.janela.start("Diagnosticar rede");return
+        a=recomendacoes(self.atual)
+        if not a:
+            self.detalhe.setText("Nenhum ajuste seguro indicado. Revise os detalhes ou repita o diagnóstico.");return
+        nomes={"dns":"Limpar cache DNS","tcp":"Restaurar autoajuste TCP normal","rss":"Ativar RSS (se suportado)"}
+        if not self.janela.confirm("\n".join(nomes[x] for x in a)+"\nA conexão pode sofrer interrupção; o ganho não é garantido.","Otimizar conexão"):return
+        self.inicio=time.monotonic();self.fase="Aplicando ajustes revisados";self.barra.setRange(0,0);self.barra.show();self.timer.start();self.atualizar_tempo()
+        self.executar(lambda:otimizar_rede(self.atual),self.receber_otimizacao)
     def receber_otimizacao(self,r):
+        """Compara medições e registra ações, sem prometer ganho."""
         if isinstance(r,Exception):
             self.detalhe.setText("Otimização não concluída. Execute o diagnóstico novamente.");return
-        antes,depois,alterou=r;self.receber_diag(depois)
-        texto="Cache DNS limpo." if alterou else "Nenhuma alteração necessária."
-        texto+=" DNS: "+("responde" if antes.get("dns") else "sem resposta")+" → "+("responde" if depois.get("dns") else "sem resposta")+"."
-        if antes.get("gateway")!=depois.get("gateway"):texto+=" Rota mudou: comparação de latência não conclusiva."
-        else:
-            for k,t in (("ping","Ping"),("perda","Perda"),("jitter","Variação")):
+        antes,depois,aplicados,falhas,reversoes=r
+        self.reversoes.extend(x for x in reversoes if x not in self.reversoes)
+        self.btn_reverter.setVisible(bool(self.reversoes))
+        if depois:self.receber_diag(depois)
+        texto=("Aplicados: "+", ".join(aplicados)) if aplicados else "Nenhuma alteração efetuada."
+        if falhas:texto+=" · Falhas: "+", ".join(falhas)
+        if depois and antes.get("gateway")==depois.get("gateway"):
+            for k,t in (("ping","Ping"),("perda","Perda"),("jitter","Jitter")):
                 a=(antes.get("externo") or {}).get(k);b=(depois.get("externo") or {}).get(k)
-                if a is not None and b is not None:texto+=f" {t}: {a:.1f} → {b:.1f} "+("%." if k=="perda" else "ms.")
-        self.detalhe.setText(texto)
-        self.janela.complete("Diagnosticar rede",("Concluído" if alterou else "Sem necessidade",texto),mostrar_popup=False)
+                if a is not None and b is not None:texto+=f" · {t}: {a:.1f} → {b:.1f} "+("%" if k=="perda" else "ms")
+        else:texto+=" · Comparação inconclusiva."
+        self.detalhe.setText(texto);self.detalhe.setToolTip(texto)
+        self.janela.complete("Otimizar rede",("Parcial" if falhas or not depois else "Concluído",texto),mostrar_popup=False)
+    def reverter(self):
+        """Reverte apenas ajustes efetivamente registrados."""
+        if not self.reversoes or self.ativo or self.janela.busy:return
+        if not self.janela.confirm("Restaurar configurações TCP/RSS anteriores?","Desfazer ajustes"):return
+        def fim(r):
+            if isinstance(r,Exception):self.detalhe.setText("Reversão não concluída.");return
+            self.reversoes=r;self.btn_reverter.setVisible(bool(r));self.atual=None
+            self.detalhe.setText("Reversão parcial." if r else "Ajustes anteriores restaurados.")
+        self.executar(lambda:desfazer_rede(list(self.reversoes)),fim)
     def escolher(self):
         if self.ativo or self.janela.busy or not self.consentimento():return
         self.status_teste.setText("Buscando servidores disponíveis…")
@@ -137,9 +184,9 @@ class PainelRede(QWidget):
         self.combo.showPopup();self.status_teste.setText(f"{len(r)} servidor(es) retornados pelo M-Lab.")
     def iniciar_teste(self):
         if self.ativo or self.janela.busy or not self.consentimento():return
-        escolhido=self.combo.currentData() or (self.baseline["machine"] if self.baseline else None);self.stop.clear();self.cancelar.show();self.inicio=time.monotonic()
-        for v in self.medidas.values():v.setText("—")
-        self.comparacao.clear();self.vel.mostrar("Download",0);self.status_teste.setText("Localizando servidor…")
+        escolhido=self.combo.currentData();self.stop.clear();self.cancelar.show();self.inicio=time.monotonic()
+        for v in self.medidas.values():v.setText("—");v.setToolTip("")
+        self.comparacao.clear();self.vel.mostrar("Download",0);self.status_teste.setToolTip("");self.status_teste.setText("Localizando servidor…")
         def tarefa():
             alvos=servidores()
             alvo=next((p for p in alvos if p["machine"]==escolhido),None) if escolhido else alvos[0]
@@ -149,19 +196,32 @@ class PainelRede(QWidget):
             return medir(alvo,self.amostra.emit,self.stop)
         self.executar(tarefa,self.receber_teste)
     def receber_amostra(self,modo,v,ping):
-        """Um único ponteiro; resultado final é apresentado após a medição."""
+        """Ponteiro compartilhado; preserva a latência inicial e as fases anteriores."""
+        if modo=="ping":
+            self.medidas["ping"].setText(f"{v:.1f} ms");return
+        if modo.startswith("fase_"):
+            self.vel.mostrar(modo[5:].title(),0);return
         self.vel.mostrar(modo.title(),v)
         self.medidas[modo].setText(f"{v:.1f} Mbps")
-        if ping is not None:self.medidas["ping"].setText(f"{ping:.1f} ms")
+        # MinRTT TCP durante transferência não substitui a latência inicial.
     def receber_teste(self,r):
+        """Mantém resultados até iniciar outro teste; histórico não contém tokens."""
         if isinstance(r,Exception):
-            self.status_teste.setText("Teste cancelado." if isinstance(r,InterruptedError) else "Teste incompleto. Escolha outro servidor se o anterior estiver indisponível.")
-            for v in self.medidas.values():v.setText("—")
-            self.vel.mostrar("Download",0);return
-        for k,v in self.medidas.items():v.setText("—" if r[k] is None else f"{r[k]:.1f} "+("ms" if k=="ping" else "Mbps"))
-        self.vel.mostrar("Upload",r["upload"])
-        self.status_teste.setText("Teste concluído · "+r["machine"].split(".")[0])
-        if self.baseline and self.baseline["machine"]==r["machine"]:
-            self.comparacao.setText(f"Teste anterior → atual (mesmo servidor): download {self.baseline['download']:.1f} → {r['download']:.1f} Mbps · upload {self.baseline['upload']:.1f} → {r['upload']:.1f} Mbps.")
-        elif self.baseline:self.comparacao.setText("Servidor diferente: resultados não comparados.")
-        self.baseline=r
+            texto="Teste cancelado." if isinstance(r,InterruptedError) else "Servidor indisponível. Tente outro."
+            self.status_teste.setText(texto);self.janela.complete("Teste de velocidade",("Incompleto",texto),mostrar_popup=False);return
+        self.ultimo_resultado=r
+        for k,v in self.medidas.items():
+            if r.get(k) is not None:v.setText(f"{r[k]:.1f} "+("ms" if k=="ping" else "Mbps"))
+            elif v.text()!="—":v.setText("≈ "+v.text());v.setToolTip("Amostra parcial, não confirmada; não é o resultado final.")
+        if r.get("upload_estimativa") is not None:self.medidas["upload"].setText(f"≈ {r['upload_estimativa']:.1f} Mbps");self.medidas["upload"].setToolTip("Estimativa local, não confirmada pelo servidor.")
+        completo=r.get("download") is not None and r.get("upload") is not None
+        if r.get("upload") is not None:self.vel.mostrar("Upload",r["upload"])
+        elif r.get("download") is not None:self.vel.mostrar("Download",r["download"])
+        estado="Cancelado" if r.get("cancelado") else "Concluído" if completo else "Incompleto"
+        self.status_teste.setText(estado+" · "+r["machine"].split(".")[0])
+        erros=" ".join(r.get("erros",[]))
+        if erros:self.status_teste.setToolTip(erros);self.comparacao.setText(erros)
+        if completo and self.baseline and self.baseline["machine"]==r["machine"]:
+            self.comparacao.setText(f"Anterior → atual: ↓ {self.baseline['download']:.1f} → {r['download']:.1f} · ↑ {self.baseline['upload']:.1f} → {r['upload']:.1f} Mbps.")
+        if completo:self.baseline=r
+        self.janela.complete("Teste de velocidade",(estado," · ".join(f"{k}: {v.text()}" for k,v in self.medidas.items())+" "+erros),mostrar_popup=False)

@@ -1,7 +1,7 @@
-name: Validar refinamentos 1.4.8
+name: Validar refinamentos 1.4.9
 on:
   push:
-    branches: [fix/refinamentos-148]
+    branches: [fix/refinamentos-149]
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,13 +22,14 @@ jobs:
         shell: pwsh
         env:
           QT_QPA_PLATFORM: windows
+          WINOPTIMUS_TEST_VHD_142: '1'
         run: |
-          foreach ($test in @('testar_refinamentos_148.py','testar_novidades.py','testar_discos_142.py','testar_manutencao_unificada.py','testar.py','testar_painel.py')) {
+          foreach ($test in @('testar_refinamentos_148.py','testar_refinamentos_149.py','testar_discos_142.py')) {
             python -u $test
             if ($LASTEXITCODE -ne 0) { throw "Falha: $test" }
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: capturas-refinamentos-148
-          path: capturas-refinamentos-148/
+          name: capturas-refinamentos-149
+          path: capturas-refinamentos-149/
           if-no-files-found: error
