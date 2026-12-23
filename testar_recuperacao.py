@@ -7,8 +7,9 @@ from unittest.mock import patch
 import hashlib
 import subprocess
 import time
+import struct
 
-from recuperacao_motor import interpretar, nome_seguro, volumes, listar_destinos, buscar, recuperar_selecao
+from recuperacao_motor import interpretar, nome_seguro, volumes, listar_destinos, buscar, recuperar_selecao, interpretar_lixeira, caminho_relativo
 from PySide6.QtWidgets import QApplication
 from PySide6.QtCore import Qt
 from recuperacao import TelaRecuperacao
@@ -33,6 +34,22 @@ def disco(n):
 r1 = registro("foto.jpg")
 r2 = registro("arquivo.pdf", " (deleted-realloc)")
 assert r1.possivel and not r2.possivel
+assert caminho_relativo(r"C:\Users\Teste\Imagens", "C") == "/Users/Teste/Imagens"
+try:
+    caminho_relativo(r"D:\Imagens", "C")
+except ValueError:
+    pass
+else:
+    raise AssertionError("Pasta de outra unidade aceita")
+def meta_lixeira(caminho, tamanho, versao=2):
+    """Gera metadados Windows $I, somente para a mídia descartável de teste."""
+    nome = (caminho + "\0").encode("utf-16-le")
+    cabecalho = struct.pack("<QQQ", versao, tamanho, 134100000000000000)
+    return cabecalho + (struct.pack("<I", len(nome)//2) + nome if versao == 2 else nome.ljust(520, b"\0"))
+assert interpretar_lixeira(meta_lixeira(r"C:\Imagens\foto.jpg", 12), 12) == r"C:\Imagens\foto.jpg"
+assert interpretar_lixeira(meta_lixeira(r"C:\Imagens\foto.jpg", 12, 1), 12) == r"C:\Imagens\foto.jpg"
+assert not interpretar_lixeira(meta_lixeira(r"C:\Imagens\foto.jpg", 12), 13)
+
 assert interpretar(b"0|/recuperar.txt (deleted)|38-128-1|-/rrwxrwxrwx|0|0|500|1|1|1|1\r\n").possivel
 assert interpretar(b"0|/recuperar.txt ($FILE_NAME) (deleted)|38-48-2|-/rrwxrwxrwx|0|0|92|1|1|1|1\r\n") is None
 assert listar_destinos(volumes([disco(0), disco(1)])[1], [disco(0), disco(1)]) == [volumes([disco(0), disco(1)])[0]]
@@ -56,6 +73,12 @@ assert not janela.modelo.setData(janela.modelo.index(1, 0), Qt.Checked, Qt.Check
 janela.filtro.setText(".jpg")
 assert janela.proxy.rowCount() == 1 and janela.modelo.selecionados == {r1}
 janela.filtro.clear()
+janela.local_busca.setCurrentIndex(1)
+assert not janela.buscar.isEnabled() and not janela.modelo.registros
+janela.local_busca.setCurrentIndex(2)
+assert janela.buscar.isEnabled() and janela.lixeira
+janela.local_busca.setCurrentIndex(0)
+janela.modelo.adicionar([r1, r2])
 pasta = Path("capturas-recuperacao")
 pasta.mkdir(exist_ok=True)
 for tema in ("escuro", "claro"):
@@ -104,7 +127,12 @@ def teste_nativo():
                 origem = criar("origem-" + fs, fs)
                 dados = b"WinOptimus recovery test " * 20
                 nome = "recuperar.txt"
-                alvo = Path(origem.letra + ":/") / nome
+                raiz = Path(origem.letra + ":/")
+                pasta_teste = raiz / "Imagens" / "Subpasta"
+                pasta_teste.mkdir(parents=True)
+                alvo = pasta_teste / nome
+                fora = raiz / "fora.txt"
+                fora.write_bytes(dados)
                 with alvo.open("xb") as f:
                     f.write(dados)
                     f.flush()
@@ -112,18 +140,20 @@ def teste_nativo():
                 vivo = alvo.with_name("vivo.txt")
                 vivo.write_bytes(b"nao listar")
                 alvo.unlink()
+                fora.unlink()
                 encontrados = []
-                buscar(origem, Event(), encontrados.extend, virtual=True)
+                buscar(origem, Event(), encontrados.extend, virtual=True, escopo="/Imagens")
                 print(fs, "registros:", encontrados[:20], flush=True)
                 if not encontrados:
                     from recuperacao_motor import binarios, argumentos
                     for flags in (["-d", "-r", "-F", "-m", "/"], ["-d", "-r", "-F", "-l", "-p"], ["-r", "-m", "/"]):
                         proc = subprocess.run([str(binarios()/"fls.exe"), *flags, *argumentos(origem)], capture_output=True, timeout=30)
                         print("Diagnóstico fls", flags, proc.returncode, repr(proc.stdout[:14000]), repr(proc.stderr[:3000]), flush=True)
-                assert not any(r.nome == vivo.name for r in encontrados)
+                assert not any(r.nome in (vivo.name, fora.name) for r in encontrados)
+                assert any(r.caminho == "/Imagens/Subpasta/recuperar.txt" for r in encontrados)
                 excluidos = [r for r in encontrados if r.nome.lower().endswith("ecuperar.txt") and r.possivel]
                 assert len(excluidos) == 1, (fs, encontrados)
-                pasta, resultados = recuperar_selecao(origem, destino, excluidos, Event(), lambda *a: print(a, flush=True), virtual=True)
+                pasta, resultados = recuperar_selecao(origem, destino, excluidos, Event(), lambda *a: print(a, flush=True), virtual=True, escopo="/Imagens")
                 arquivos = list(Path(pasta).iterdir())
                 if not arquivos:
                     from recuperacao_motor import binarios, argumentos
@@ -131,7 +161,30 @@ def teste_nativo():
                     print("istat", repr(proc.stdout[:12000]), repr(proc.stderr[:2000]), flush=True)
                 assert len(arquivos) == 1, resultados
                 assert hashlib.sha256(arquivos[0].read_bytes()).digest() == hashlib.sha256(dados).digest()
-                print(fs, "recuperação real e SHA-256 idêntico.", flush=True)
+                print(fs, "recuperação direcionada real e SHA-256 idêntico.", flush=True)
+                todos = []
+                buscar(origem, Event(), todos.extend, virtual=True)
+                assert any(r.nome == fora.name for r in todos)
+                if fs == "NTFS":
+                    # Par no formato real da Lixeira, criado e excluído apenas no VHD.
+                    # Não chama SHEmptyRecycleBin: não toca na Lixeira do host.
+                    lixeira = raiz / "$Recycle.Bin" / "S-1-5-21-100-200-300-1001"
+                    lixeira.mkdir(parents=True, exist_ok=True)
+                    original = origem.letra + r":\Imagens\foto.jpg"
+                    i = lixeira / "$IABC123.jpg"
+                    r = lixeira / "$RABC123.jpg"
+                    i.write_bytes(meta_lixeira(original, len(dados)))
+                    r.write_bytes(dados)
+                    i.unlink()
+                    r.unlink()
+                    encontrados = []
+                    buscar(origem, Event(), encontrados.extend, virtual=True, lixeira=True)
+                    print("Lixeira", encontrados, flush=True)
+                    assert len(encontrados) == 1 and encontrados[0].nome == "foto.jpg" and encontrados[0].original == original
+                    pasta, resultados = recuperar_selecao(origem, destino, encontrados, Event(), lambda *a: print(a, flush=True), virtual=True, lixeira=True)
+                    arquivos = list(Path(pasta).iterdir())
+                    assert len(arquivos) == 1 and arquivos[0].name.endswith("foto.jpg") and arquivos[0].read_bytes() == dados
+                    print("Lixeira: nome original e dados confirmados.", flush=True)
         finally:
             for vhd in reversed(anexos):
                 ps(f"Dismount-DiskImage -ImagePath {literal(str(vhd))}", 60)

@@ -1,11 +1,12 @@
 """Recuperação por metadados excluídos: a origem nunca é aberta para escrita."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path, PureWindowsPath
 from threading import Event, Thread
 import hashlib
 import os
 import re
 import subprocess
+import struct
 import time
 import uuid
 
@@ -51,10 +52,16 @@ class Registro:
     tamanho: int
     data: int
     possivel: bool
+    original: str = ""
 
     @property
     def nome(self):
-        return self.caminho.rsplit("/", 1)[-1]
+        return PureWindowsPath(self.original).name if self.original else self.caminho.rsplit("/", 1)[-1]
+
+    @property
+    def local(self):
+        """Exibe o caminho original da Lixeira apenas quando identificado."""
+        return str(PureWindowsPath(self.original).parent) if self.original else self.caminho.rsplit("/", 1)[0] or "/"
 
     @property
     def extensao(self):
@@ -186,30 +193,170 @@ def argumentos(origem):
     return ["-i", "raw", "-f", FORMATOS[origem.sistema], origem.dispositivo]
 
 
-def buscar(origem, cancelar, lote, virtual=False, limite=LIMITE):
-    """Busca somente entradas excluídas, com memória limitada e lotes para a UI."""
+def linhas(saida):
+    """Ignora linhas truncadas e impede alocação de memória irrestrita."""
+    while linha := saida.readline(32768):
+        if not linha.endswith(b"\n"):
+            while linha and not linha.endswith(b"\n"):
+                linha = saida.readline(32768)
+            continue
+        yield linha
+
+
+def caminho_relativo(caminho, letra):
+    """Traduz uma pasta Windows absoluta na mesma unidade para caminho no TSK."""
+    p = PureWindowsPath(caminho)
+    if not p.is_absolute() or p.drive.upper() != letra.upper() + ":" or any(x in (".", "..") for x in p.parts[1:]):
+        raise ValueError("Escolha uma pasta localizada em uma unidade elegível.")
+    return "/" + "/".join(p.parts[1:])
+
+
+def localizar_pasta(origem, escopo, cancelar):
+    """Resolve a pasta por diretórios alocados, sem varrer os demais arquivos."""
+    if not escopo or escopo == "/":
+        return None, ""
+    partes = escopo.strip("/").split("/")
+    if any(not p or p in (".", "..") or any(c in p for c in "\\:|\x00") for p in partes):
+        raise ValueError("Caminho de busca inválido.")
+    inode, real = None, []
+    for parte in partes:
+        def ler(saida):
+            candidatos = set()
+            for linha in linhas(saida):
+                campos = linha.decode("utf-8", errors="replace").rstrip("\r\n").split("|")
+                if len(campos) != 11:
+                    continue
+                _, nome, ident, modo, *_ = campos
+                if (modo.startswith("d/d") and re.fullmatch(r"[0-9]{1,20}(?:-144-[0-9]{1,10})?", ident)
+                        and nome.startswith("/") and nome[1:].casefold() == parte.casefold()):
+                    candidatos.add((ident.split("-")[0], nome[1:]))
+            return candidatos
+        args = ["-D", "-u", "-m", "/", *argumentos(origem)]
+        if inode is not None:
+            args.append(inode)
+        candidatos = executar("fls.exe", args, cancelar, ler, timeout=60)
+        if len(candidatos) != 1:
+            raise FileNotFoundError("Pasta não localizada nos metadados. Use Unidade inteira para ampliar a busca.")
+        inode, nome = candidatos.pop()
+        real.append(nome)
+    return inode, "/" + "/".join(real)
+
+
+def interpretar_lixeira(dados, tamanho):
+    """Decodifica os metadados $I v1/v2; não aceita tamanho ou caminho incoerente."""
+    try:
+        if len(dados) < 24:
+            return ""
+        versao, original, data = struct.unpack_from("<QQQ", dados)
+        if original != tamanho or data < 116444736000000000:
+            return ""
+        if versao == 1 and len(dados) == 544:
+            texto = dados[24:].decode("utf-16-le").split("\0", 1)[0]
+        elif versao == 2 and len(dados) >= 28:
+            n = struct.unpack_from("<I", dados, 24)[0]
+            if not 1 <= n <= 32768 or len(dados) != 28+2*n:
+                return ""
+            texto = dados[28:].decode("utf-16-le").rstrip("\0")
+        else:
+            return ""
+        p = PureWindowsPath(texto)
+        if (not p.is_absolute() or not re.fullmatch("[A-Za-z]:", p.drive)
+                or not p.name or any(x in (".", "..") for x in p.parts[1:])
+                or any(ord(c) < 32 for c in texto)):
+            return ""
+        return str(p)
+    except (UnicodeError, ValueError, struct.error):
+        return ""
+
+
+def enriquecer_lixeira(origem, registros, cancelar, lote):
+    """Relaciona $I e $R do mesmo diretório; se o nome não puder ser validado, conserva-o."""
+    metadados = {}
+    conteudos = []
+    for r in registros:
+        pai, nome = r.caminho.rsplit("/", 1)
+        if re.fullmatch(r"(?i)\$[IR][^/]+", nome):
+            chave = (pai.casefold(), nome[2:].casefold())
+            if nome[:2].upper() == "$I":
+                metadados.setdefault(chave, []).append(r)
+            else:
+                conteudos.append((chave, r))
+    saida = []
+    for chave, r in conteudos:
+        if cancelar.is_set():
+            raise InterruptedError("Operação cancelada.")
+        candidatos = metadados.get(chave, [])
+        if len(candidatos) == 1:
+            info = candidatos[0]
+            if info.possivel and 24 <= info.tamanho <= 65564:
+                try:
+                    antes = estado(origem, info, cancelar)
+                    def ler_info(saida):
+                        dados = saida.read(info.tamanho + 1)
+                        if len(dados) != info.tamanho:
+                            raise RuntimeError("Metadados da Lixeira inconsistentes.")
+                        return dados
+                    dados = executar("icat.exe", ["-r", *argumentos(origem), info.inode],
+                                     cancelar, ler_info, timeout=30)
+                    if len(dados) == info.tamanho and estado(origem, info, cancelar) == antes:
+                        original = interpretar_lixeira(dados, r.tamanho)
+                        if original and PureWindowsPath(original).suffix.casefold() == r.extensao:
+                            r = replace(r, original=original)
+                except (OSError, RuntimeError):
+                    pass  # O conteúdo ainda pode ser recuperado com o nome $R.
+        saida.append(r)
+        if len(saida) == 128:
+            lote(saida)
+            saida = []
+    if cancelar.is_set():
+        raise InterruptedError("Operação cancelada.")
+    if saida:
+        lote(saida)
+
+
+def buscar(origem, cancelar, lote, virtual=False, limite=LIMITE, escopo="", lixeira=False):
+    """Busca excluídos na unidade ou somente na árvore do diretório selecionado."""
     validar(origem, virtual=virtual)
+    if lixeira:
+        escopo = "/$Recycle.Bin"
+    try:
+        inode, prefixo = localizar_pasta(origem, escopo, cancelar)
+    except FileNotFoundError:
+        if lixeira:
+            # Sem diretório reconhecível, não confunde órfãos com itens da Lixeira.
+            return True
+        raise
+    registros_lixeira = []
     def ler(saida):
         registros, total = [], 0
-        while linha := saida.readline(32768):
-            if not linha.endswith(b"\n"):
-                while linha and not linha.endswith(b"\n"):
-                    linha = saida.readline(32768)
-                continue
+        for linha in linhas(saida):
             r = interpretar(linha)
             if r is None or r.tamanho > origem.tamanho:
                 continue
+            if prefixo:
+                r = replace(r, caminho=prefixo + r.caminho)
+            if lixeira:
+                pai, nome = r.caminho.rsplit("/", 1)
+                # Somente conteúdo/metadados da Lixeira moderna no diretório do SID.
+                if not re.fullmatch(r"(?i)/\$Recycle\.Bin/S-1-[0-9-]+", pai) or not re.fullmatch(r"(?i)\$[IR][^/]+", nome):
+                    continue
             registros.append(r)
             total += 1
             if len(registros) >= 256 or total >= limite:
-                lote(registros)
+                (registros_lixeira.extend if lixeira else lote)(registros)
                 registros = []
             if total >= limite:
                 return False
         if registros:
-            lote(registros)
+            (registros_lixeira.extend if lixeira else lote)(registros)
         return True
-    return executar("fls.exe", ["-d", "-r", "-F", "-m", "/", *argumentos(origem)], cancelar, ler)
+    args = ["-d", "-r", "-F", "-m", "/", *argumentos(origem)]
+    if inode is not None:
+        args.append(inode)
+    completo = executar("fls.exe", args, cancelar, ler)
+    if lixeira:
+        enriquecer_lixeira(origem, registros_lixeira, cancelar, lote)
+    return completo
 
 
 def estado(origem, r, cancelar):
@@ -241,14 +388,14 @@ def nome_seguro(nome):
     return nome[:180]
 
 
-def recuperar_selecao(origem, destino, registros, cancelar, progresso, virtual=False):
+def recuperar_selecao(origem, destino, registros, cancelar, progresso, virtual=False, escopo="", lixeira=False):
     """Revalida seleção e extrai em pasta exclusiva; nunca sobrescreve arquivos."""
     validar(origem, destino, virtual)
     selecionados = set(r for r in registros if r.possivel)
     if not selecionados:
         raise ValueError("Nenhum arquivo recuperável selecionado.")
     confirmados = set()
-    buscar(origem, cancelar, lambda lote: confirmados.update(selecionados.intersection(lote)), virtual)
+    buscar(origem, cancelar, lambda lote: confirmados.update(selecionados.intersection(lote)), virtual, escopo=escopo, lixeira=lixeira)
     validar(origem, destino, virtual)
     raiz = Path(destino.caminho)
     pasta = raiz / ("Recuperados-WinOptimus-" + uuid.uuid4().hex[:12])

@@ -1,7 +1,7 @@
 name: Validar recuperação integrada
 on:
   push:
-    branches: [fix/recuperacao-145]
+    branches: ["fix/recuperacao-*"]
   workflow_dispatch:
 permissions:
   contents: read

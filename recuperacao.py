@@ -1,10 +1,10 @@
 """Tela integrada de busca e recuperação, com tabela virtualizada e trabalho assíncrono."""
 from threading import Event
-from pathlib import PureWindowsPath
-from PySide6.QtCore import Qt, QAbstractTableModel, QModelIndex, QSortFilterProxyModel, Signal, QThread
+from pathlib import Path, PureWindowsPath
+from PySide6.QtCore import Qt, QAbstractTableModel, QModelIndex, QSortFilterProxyModel, Signal, QThread, QStandardPaths
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QComboBox, QLineEdit,
-                               QTableView, QHeaderView, QInputDialog, QAbstractItemView)
-from componentes import box, label, button, painel, barra_progresso, icone
+                               QTableView, QHeaderView, QInputDialog, QAbstractItemView, QFileDialog)
+from componentes import box, label, button, painel, barra_progresso, icone, RotuloElidido
 from consultas_windows import formatar
 import recuperacao_motor as motor
 
@@ -61,9 +61,9 @@ class Modelo(QAbstractTableModel):
             return self.icones[categoria(r)]
         situacao = self.situacoes.get(r, "Possível" if r.possivel else "Indisponível / incerto")
         if role == Qt.DisplayRole:
-            return ("", r.nome, r.caminho.rsplit("/", 1)[0] or "/", formatar("Size", r.tamanho), situacao)[c]
+            return ("", r.nome, r.local, formatar("Size", r.tamanho), situacao)[c]
         if role == Qt.ToolTipRole:
-            return f"{r.caminho}\n{situacao}"
+            return f"{r.original or r.caminho}\n{situacao}"
         return None
 
     def flags(self, index):
@@ -167,6 +167,9 @@ class TelaRecuperacao(QDialog):
         self.job = None
         self.modo = ""
         self.unidades = []
+        self.escopo = ""
+        self.pasta_escolhida = ""
+        self.lixeira = False
         l = QVBoxLayout(self)
         painel(l, "Recuperar arquivos apagados", "Busque arquivos excluídos e recupere em outro disco físico.", "history")
         top = QHBoxLayout()
@@ -176,6 +179,17 @@ class TelaRecuperacao(QDialog):
         self.buscar = button("Buscar arquivos", self.iniciar_busca, "search")
         top.addWidget(self.buscar)
         l.addLayout(top)
+        local = QHBoxLayout()
+        local.addWidget(label("Local da busca"))
+        self.local_busca = QComboBox()
+        self.local_busca.addItems(["Unidade inteira", "Pasta específica", "Lixeira esvaziada", "Imagens", "Documentos", "Downloads"])
+        local.addWidget(self.local_busca)
+        self.pasta_rotulo = RotuloElidido("Todas as pastas", "sub")
+        local.addWidget(self.pasta_rotulo, 1)
+        self.escolher = button("Escolher pasta", self.escolher_pasta, "file")
+        self.escolher.hide()
+        local.addWidget(self.escolher)
+        l.addLayout(local)
         cards = QHBoxLayout()
         self.contadores = []
         for titulo in ("Encontrados", "Possíveis", "Comprometidos / incertos"):
@@ -229,6 +243,7 @@ class TelaRecuperacao(QDialog):
         rodape.addWidget(button("Fechar", self.close))
         l.addLayout(rodape)
         self.origem.currentIndexChanged.connect(self.mudar_origem)
+        self.local_busca.currentIndexChanged.connect(self.mudar_local)
         self.filtro.textChanged.connect(self.filtrar)
         self.grupo.currentIndexChanged.connect(self.filtrar)
         self.modelo.alterado.connect(self.atualizar)
@@ -245,7 +260,60 @@ class TelaRecuperacao(QDialog):
         self.status.setText("Escolha uma unidade para iniciar." if unidades else "Nenhum volume NTFS, FAT32 ou exFAT elegível encontrado.")
 
     def mudar_origem(self):
+        """Uma mudança de unidade invalida a seleção e a pasta anterior."""
         self.modelo.limpar()
+        if self.local_busca.currentIndex() not in (0, 2):
+            self.local_busca.setCurrentIndex(0)
+
+    def mudar_local(self):
+        """Configura o escopo sem iniciar leitura nem abrir confirmação."""
+        self.modelo.limpar()
+        self.escopo = ""
+        self.lixeira = self.local_busca.currentIndex() == 2
+        self.pasta_escolhida = ""
+        self.escolher.setVisible(self.local_busca.currentIndex() == 1)
+        tipo = self.local_busca.currentIndex()
+        if tipo == 0:
+            self.pasta_rotulo.setText("Todas as pastas")
+        elif tipo == 1:
+            self.pasta_rotulo.setText("Selecione uma pasta")
+        elif tipo == 2:
+            self.pasta_rotulo.setText("Arquivos removidos da Lixeira desta unidade")
+        else:
+            locais = {3: QStandardPaths.PicturesLocation, 4: QStandardPaths.DocumentsLocation, 5: QStandardPaths.DownloadLocation}
+            self.definir_pasta(QStandardPaths.writableLocation(locais[tipo]))
+        self.atualizar()
+
+    def definir_pasta(self, caminho):
+        """Resolve redirecionamentos e seleciona a unidade física correspondente."""
+        self.escopo = ""
+        self.pasta_escolhida = ""
+        try:
+            pasta = Path(caminho).resolve(strict=True)
+            if not pasta.is_dir():
+                raise ValueError("Pasta indisponível.")
+            letra = PureWindowsPath(str(pasta)).drive
+            i = next(i for i, v in enumerate(self.unidades) if letra.upper() == v.letra + ":")
+            escopo = motor.caminho_relativo(str(pasta), self.unidades[i].letra)
+        except (OSError, ValueError, StopIteration):
+            self.pasta_rotulo.setText("Pasta indisponível em uma unidade elegível")
+            self.atualizar()
+            return
+        bloqueio = self.origem.blockSignals(True)
+        self.origem.setCurrentIndex(i)
+        self.origem.blockSignals(bloqueio)
+        self.escopo, self.pasta_escolhida = escopo, str(pasta)
+        self.pasta_rotulo.setText(str(pasta))
+        self.modelo.limpar()
+        self.atualizar()
+
+    def escolher_pasta(self):
+        """O seletor de pastas não realiza recuperação nem altera arquivos."""
+        origem = self.origem.currentData()
+        inicial = self.pasta_escolhida or (origem.letra + ":/" if origem else "")
+        caminho = QFileDialog.getExistingDirectory(self, "Escolher pasta de origem", inicial)
+        if caminho:
+            self.definir_pasta(caminho)
 
     def filtrar(self):
         self.proxy.mudar(self.filtro.text(), self.grupo.currentText())
@@ -256,7 +324,7 @@ class TelaRecuperacao(QDialog):
         for w, n in zip(self.contadores, (len(m.registros), m.possiveis, len(m.registros)-m.possiveis)):
             w.setText(f"{n:,}".replace(",", "."))
         self.selecao.setText(f"{len(m.selecionados)} selecionado(s)")
-        self.buscar.setEnabled(self.modo == "busca" or (not self.modo and self.origem.count() > 0))
+        self.buscar.setEnabled(self.modo == "busca" or (not self.modo and self.origem.count() > 0 and (self.local_busca.currentIndex() in (0, 2) or bool(self.pasta_escolhida))))
         self.recuperar.setEnabled(self.modo == "recuperacao" or (not self.modo and bool(m.selecionados)))
 
     def trabalhar(self, modo, fn):
@@ -265,6 +333,8 @@ class TelaRecuperacao(QDialog):
             return
         self.modo = modo
         self.origem.setEnabled(False)
+        self.local_busca.setEnabled(False)
+        self.escolher.setEnabled(False)
         self.progresso.setRange(0, 0)
         self.progresso.show()
         self.job = Trabalho(fn, self)
@@ -286,7 +356,8 @@ class TelaRecuperacao(QDialog):
             return
         self.modelo.limpar()
         self.status.setText("Buscando registros excluídos…")
-        self.trabalhar("busca", lambda job: motor.buscar(origem, job.cancelar, job.lote.emit))
+        escopo, lixeira = self.escopo, self.lixeira
+        self.trabalhar("busca", lambda job: motor.buscar(origem, job.cancelar, job.lote.emit, escopo=escopo, lixeira=lixeira))
 
     def iniciar_recuperacao(self):
         if self.job:
@@ -310,7 +381,7 @@ class TelaRecuperacao(QDialog):
         if isinstance(resultado, Exception):
             self.status.setText(str(resultado))
         elif self.modo == "busca":
-            self.status.setText("Busca concluída. Possível não significa íntegro." if resultado else
+            self.status.setText(("Busca concluída. Nomes originais aparecem quando disponíveis." if self.lixeira else "Busca concluída. Possível não significa íntegro.") if resultado else
                                 "Limite de resultados atingido; busca parcial.")
         elif self.modo == "unidades":
             self.preencher(resultado)
@@ -326,6 +397,8 @@ class TelaRecuperacao(QDialog):
         self.modo = ""
         job.deleteLater()
         self.origem.setEnabled(True)
+        self.local_busca.setEnabled(True)
+        self.escolher.setEnabled(True)
         self.progresso.hide()
         self.buscar.setText("Buscar arquivos")
         self.recuperar.setText("Recuperar selecionados")
@@ -342,7 +415,8 @@ class TelaRecuperacao(QDialog):
                 destino = destinos[nomes.index(nome)]
                 self.destino_atual = destino
                 self.status.setText("Revalidando os registros selecionados…")
-                self.trabalhar("recuperacao", lambda j: motor.recuperar_selecao(origem, destino, registros, j.cancelar, j.progresso.emit))
+                escopo, lixeira = self.escopo, self.lixeira
+                self.trabalhar("recuperacao", lambda j: motor.recuperar_selecao(origem, destino, registros, j.cancelar, j.progresso.emit, escopo=escopo, lixeira=lixeira))
             else:
                 self.status.setText("Recuperação cancelada.")
 
