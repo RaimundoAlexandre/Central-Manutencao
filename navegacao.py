@@ -4,7 +4,7 @@ from functools import partial
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QIcon, QKeySequence, QDesktopServices
 from PySide6.QtWidgets import (QComboBox, QGridLayout, QHBoxLayout, QLabel, QMessageBox,
-    QScrollArea, QSizePolicy, QStackedWidget, QTabWidget, QVBoxLayout, QWidget, QApplication)
+    QScrollArea, QSizePolicy, QStackedWidget, QTabWidget, QVBoxLayout, QWidget, QApplication, QLayout)
 from componentes import label, box, button, IconeLabel, DescricaoCartao
 from dicas import DICAS, descricao_acao, icone_acao
 from idioma import tr, IDIOMAS, ESCOLHA, salvar as salvar_idioma
@@ -18,6 +18,11 @@ from tema import ler_tema, aplicar_tema, salvar_tema
 # Cria a barra lateral, páginas e atalhos; consultas ao sistema são iniciadas pela janela.
 def montar_interface(self, live):
     main = QHBoxLayout(self)
+    # A janela não herda o mínimo transitório das páginas durante a troca de
+    # grade/tema. As páginas têm rolagem própria e se ajustam à largura disponível.
+    # Mantém dimensões compactas válidas mesmo com métricas de fonte do Windows.
+    main.setSizeConstraint(QLayout.SetNoConstraint)
+    self.setMinimumSize(850,545)
     main.setContentsMargins(0, 0, 12, 0)
     side = box(main, False, "side")
     side.parentWidget().setFixedWidth(197)

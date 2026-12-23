@@ -102,12 +102,13 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
             alterar_tema(w,tema)
         QTest.qWait(50)  # Processa a repolimentação dos widgets antes de medir.
         assert w.tema_lateral.currentData()==w.tema_config.currentData()==tema
+        assert w.minimumWidth()==850 and w.minimumHeight()==545
         for tamanho in ((1280,720),(1024,650),(850,600)):
             w.resize(*tamanho)
             for chave,_,_ in PAGINAS:
                 w.go(chave);app.processEvents()
                 assert w.stack.currentIndex()==INDICES[chave]
-                assert (w.width(),w.height())==tamanho,(tema,chave,w.size())
+                assert (w.width(),w.height())==tamanho,(tema,chave,w.size(),w.minimumSize(),w.minimumSizeHint())
                 if chave!="historico":
                     assert w.stack.currentWidget().horizontalScrollBar().maximum()==0,(tema,chave,tamanho)
             w.go("inicio");app.processEvents()
