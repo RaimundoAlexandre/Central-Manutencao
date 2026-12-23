@@ -33,6 +33,9 @@ def disco(n):
 r1 = registro("foto.jpg")
 r2 = registro("arquivo.pdf", " (deleted-realloc)")
 assert r1.possivel and not r2.possivel
+assert interpretar(b"0|/recuperar.txt (deleted)|38-128-1|-/rrwxrwxrwx|0|0|500|1|1|1|1\r\n").possivel
+assert interpretar(b"0|/recuperar.txt ($FILE_NAME) (deleted)|38-48-2|-/rrwxrwxrwx|0|0|92|1|1|1|1\r\n") is None
+assert listar_destinos(volumes([disco(0), disco(1)])[1], [disco(0), disco(1)]) == [volumes([disco(0), disco(1)])[0]]
 assert registro("atual.txt", "") is None
 assert registro("a.txt:ads") is None
 assert nome_seguro("CON.txt").startswith("_")
@@ -121,6 +124,10 @@ def teste_nativo():
                 assert len(excluidos) == 1, (fs, encontrados)
                 pasta, resultados = recuperar_selecao(origem, destino, excluidos, Event(), lambda *a: print(a, flush=True), virtual=True)
                 arquivos = list(Path(pasta).iterdir())
+                if not arquivos:
+                    from recuperacao_motor import binarios, argumentos
+                    proc = subprocess.run([str(binarios()/"istat.exe"), "-B", "1", *argumentos(origem), excluidos[0].inode.split("-")[0]], capture_output=True, timeout=30)
+                    print("istat", repr(proc.stdout[:12000]), repr(proc.stderr[:2000]), flush=True)
                 assert len(arquivos) == 1, resultados
                 assert hashlib.sha256(arquivos[0].read_bytes()).digest() == hashlib.sha256(dados).digest()
                 print(fs, "recuperação real e SHA-256 idêntico.", flush=True)

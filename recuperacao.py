@@ -291,7 +291,7 @@ class TelaRecuperacao(QDialog):
             self.job.cancelar.set()
             return
         origem = self.origem.currentData()
-        selecionados = list(self.modelo.selecionados)
+        selecionados = sorted(self.modelo.selecionados, key=self.modelo.indices.__getitem__)
         if origem and selecionados:
             self.status.setText("Consultando discos de destino…")
             self.trabalhar("destinos", lambda _: (origem, selecionados, motor.listar_destinos(origem)))

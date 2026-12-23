@@ -79,7 +79,7 @@ def volumes(dados=None, destino=False, virtual=False):
                     or type(p.get("Size")) is not int or p["Size"] <= 0
                     or type(p.get("Offset")) is not int or p["Offset"] < 0):
                 continue
-            if destino and (p.get("IsReadOnly") is not False or p.get("IsSystem") is not False or p.get("IsBoot") is not False):
+            if destino and (p.get("IsReadOnly") is not False or p.get("IsSystem") is not False):
                 continue
             saida.append(Volume(d["Number"], str(d["UniqueId"]), str(p["UniqueId"]), caminho,
                                 letra, fs, p["Size"], p["Offset"], str(p.get("FileSystemLabel") or d.get("Name") or "")))
@@ -108,7 +108,7 @@ def interpretar(linha):
         return None
     _, caminho, inode, modo, _, _, tamanho, _, data, _, _ = campos
     marca = next((m for m in MARCAS if caminho.endswith(m)), None)
-    if not marca or not caminho.startswith("/") or not INODE.fullmatch(inode) or not modo.startswith("r/"):
+    if not marca or not caminho.startswith("/") or not INODE.fullmatch(inode) or not re.match(r"^(?:r|-)\/(?:r|-)", modo):
         return None
     caminho = caminho[:-len(marca)]
     if not caminho.rsplit("/", 1)[-1] or ":" in caminho or any(ord(c) < 32 for c in caminho):
@@ -119,7 +119,7 @@ def interpretar(linha):
         return None
     if not 0 <= tamanho <= 2**63-1:
         return None
-    return Registro(caminho, inode, tamanho, data, not MARCAS[marca] and modo.startswith("r/r") and tamanho > 0)
+    return Registro(caminho, inode, tamanho, data, not MARCAS[marca] and modo[2:3] == "r" and tamanho > 0)
 
 
 def binarios():
@@ -137,7 +137,7 @@ def executar(nome, args, cancelar, consumir, timeout=3600):
     pasta = binarios()
     inicio = time.monotonic()
     with subprocess.Popen([str(pasta / nome), *args], cwd=pasta, stdin=subprocess.DEVNULL,
-                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) as p:
         fim = Event()
         def vigiar():
@@ -149,23 +149,33 @@ def executar(nome, args, cancelar, consumir, timeout=3600):
                     except OSError:
                         pass
                     return
+        erros = bytearray()
+        def drenar():
+            """Drena stderr sem alocar memória proporcional à saída do processo."""
+            while bloco := p.stderr.read(4096):
+                if len(erros) < 4096:
+                    erros.extend(bloco[:4096-len(erros)])
         t = Thread(target=vigiar, daemon=True)
+        err = Thread(target=drenar, daemon=True)
         t.start()
+        err.start()
         try:
             resultado = consumir(p.stdout)
             if p.poll() is None and resultado is False:
                 p.kill()
             codigo = p.wait()
+            err.join()
             if cancelar.is_set():
                 raise InterruptedError("Operação cancelada.")
             if codigo and resultado is not False:
-                raise RuntimeError(f"Não foi possível ler a unidade ({nome}, código {codigo}).")
+                raise RuntimeError(f"Não foi possível ler a unidade ({nome}, código {codigo}). {erros.decode('utf-8', errors='replace')[:250]}")
             return resultado
         finally:
             if p.poll() is None:
                 p.kill()
             fim.set()
             t.join()
+            err.join()
 
 
 def argumentos(origem):
