@@ -1,3 +1,13 @@
+## WinOptimus 1.4.1
+
+- Painel inicial: ajuste de títulos, navegação mais limpa, informações de GPU e hardware integradas.
+- Inicialização: alterações reversíveis das entradas Run elegíveis por usuário e computador, com revisão de escopo.
+- Saúde de discos: inventário físico resiliente e disponibilidade de dados indicada sem estimativas fictícias.
+- Gerenciamento de discos: capacidades, ocupação e espaço livre; rótulo/letra para volumes de dados elegíveis; operações destrutivas limitadas a VHD de teste, com identificação revalidada.
+- Dispositivos e som: consultas integradas, filtros, detalhes de drivers, volume/mudo e medição de pico sob demanda. Controles sem API pública suportada continuam nas configurações do Windows.
+- Otimização de discos: resultado na tela e histórico, sem aviso redundante de sucesso.
+- Atualização direta desde 1.3.13; protocolo e dados preservados. Instalação oficial disponível para versões mais antigas. Distribuição sem assinatura Authenticode independente.
+
 ## WinOptimus 1.4.0
 
 - Interface modernizada em 13 páginas, temas claro e escuro, navegação reorganizada, ícones e componentes compartilhados.

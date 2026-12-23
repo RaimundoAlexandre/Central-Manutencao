@@ -9,6 +9,9 @@ Base: release 1.4.0. Preserva protocolo 1 e atualização compatível desde 1.3.
 - Discos: espaço ocupado/livre nos volumes quando consultável, maior extensão livre, rótulo/letra de volumes GPT NTFS elegíveis, criação/formatação/exclusão/redimensionamento exclusivamente VHD de teste; validação de identidade e proteção de discos/partições críticos. Não inicializa nem limpa discos inteiros.
 - Otimização: conclusão na janela, detalhes no histórico, sem popup redundante.
 - Testes locais com widgets e dados simulados e consultas Windows nativas somente leitura. A VM não comprova sensores NVIDIA, hardware de áudio nem efeitos administrativos no computador do usuário.
+## Validação
+- Testes focados no Windows aprovados: [execução 51361302348](https://github.com/RaimundoAlexandre/Central-Manutencao/actions/runs/51361302348), incluindo inventário de discos, PnP e chamada de enumeração Core Audio. Nenhuma alteração administrativa executada.
+- Um teste inicial de CI parou na detecção de branch nova; a condição foi corrigida e a execução seguinte aprovada.
 ## Referências
 - https://learn.microsoft.com/windows/win32/setupapi/run-and-runonce-registry-keys
 - https://docs.nvidia.com/deploy/nvml-api/latest/nvml-api-reference.html
