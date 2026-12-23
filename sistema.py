@@ -309,6 +309,11 @@ GROUPS[5].pop("Buscar pacote")
 for _nome in ("Planos de energia","Tela e suspensão","Diagnóstico energético","Hibernação",
               "Modo de Jogo","Xbox Game Bar","Gráficos e HAGS","Reparar barra de tarefas","Atualizar ícones"):
     GROUPS[3].pop(_nome,None)
+# O catálogo de comandos acima permanece intacto. A organização visual é
+# derivada de IDs estáveis e validada contra todas as chaves originais.
+from catalogo_acoes import PAGINAS, agrupar
+PAGES = [nome for _,nome,_ in PAGINAS]
+GROUPS = agrupar(ACTIONS)
 DATA = ROOT / "Dados"
 
 
@@ -398,7 +403,8 @@ def activate(guid, name):
     return "Executado", name + " • Plano aplicado com sucesso!"
 
 
-def package(mode, term):
+def package(mode, term, timeout=None):
+    """Comando WinGet existente; consultas opcionais podem ter prazo limite."""
     exe = Path(os.environ["LOCALAPPDATA"]) / "Microsoft/WindowsApps/winget.exe"
     if not exe.exists():
         raise RuntimeError(
@@ -412,7 +418,9 @@ def package(mode, term):
     if mode in ("install", "upgrade", "uninstall") and term:
         args += ["--id", term, "--exact", "--interactive"]
     args += ["--source", "winget"]
-    return "Executado", run(args + ["--disable-interactivity"], True)
+    argumentos=args+["--disable-interactivity"]
+    saida=run(argumentos,True,timeout=timeout) if timeout is not None else run(argumentos,True)
+    return "Executado", saida
 
 
 def advanced():
@@ -468,9 +476,9 @@ def change_net(item, new):
     )
 
 
-def package_rows(mode, term=""):
+def package_rows(mode, term="", timeout=None):
     # WinGet emits fixed-width columns; locate columns by header positions.
-    output = package(mode, term)[1]
+    output = (package(mode, term, timeout=timeout) if timeout is not None else package(mode, term))[1]
     lines = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", output).splitlines()
     for i, line in enumerate(lines):
         if re.fullmatch(r"\s*-{5,}\s*", line) and i:

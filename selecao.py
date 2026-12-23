@@ -159,7 +159,9 @@ class Seletor(QDialog):
         filtros.addWidget(self.busca, 1)
         self.grupo = QComboBox()
         self.grupo.setVisible(len({r[0] for r in registros}) > 1)
-        self.grupo.addItems(["Todas as categorias", *dict.fromkeys(r[0] for r in registros)])
+        self.grupo.addItem(tr("Todas as categorias"),None)
+        for grupo in dict.fromkeys(r[0] for r in registros):
+            self.grupo.addItem(tr(grupo) if favoritos is not None else grupo,grupo)
         filtros.addWidget(self.grupo)
         self.somente = QCheckBox(tr("Somente favoritas"))
         if favoritos is not None:
@@ -225,10 +227,11 @@ class Seletor(QDialog):
                 item.setIcon(icone_pacote(nome, chave, self.icones, self.icon_provider))
                 self.icone_online(item,nome,chave)
             elif self.favoritos is not None:
-                from sistema import PAGES
-                if grupo in PAGES:
-                    i=PAGES.index(grupo)
-                    item.setIcon(QIcon(str(ASSETS/"icones"/f"{[0,1,2,3,4,9,5,6,7,8][i]}.svg")))
+                from catalogo_acoes import GRUPO_ACAO, ICONES
+                from componentes import icone
+                from dicas import icone_acao
+                if chave in GRUPO_ACAO:
+                    item.setIcon(icone(icone_acao(chave,ICONES[GRUPO_ACAO[chave]])))
             if self.pacotes:
                 item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
                 item.setCheckState(Qt.Unchecked)
@@ -303,9 +306,9 @@ class Seletor(QDialog):
         for item in self.itens():
             grupo, nome, chave, dica = item.data(Qt.UserRole)
             favorito = chave in (self.favoritos or set())
-            item.setText(("★  " if favorito else "") + (tr(nome) if self.favoritos is not None else nome) + ("   •   " + grupo if self.grupo.count()>2 else ""))
-            texto = normalizar(" ".join((grupo, nome, chave, dica)))
-            mostrar = (not self.grupo.currentIndex() or grupo == self.grupo.currentText())
+            item.setText(("★  " if favorito else "") + (tr(nome) if self.favoritos is not None else nome) + ("   •   " + (tr(grupo) if self.favoritos is not None else grupo) if self.grupo.count()>2 else ""))
+            texto = normalizar(" ".join((grupo, nome, chave, dica, tr(grupo), tr(nome))))
+            mostrar = (not self.grupo.currentIndex() or grupo == self.grupo.currentData())
             mostrar &= favorito or not self.somente.isChecked()
             mostrar &= all(t in texto for t in termos)
             item.setHidden(not mostrar)
@@ -373,6 +376,8 @@ def ler_favoritos(path, validos):
             aliases.update({x:"Gerenciar aplicativos" for x in (
                 "Desinstalar programas","Programas instalados","Atualizar com WinGet",
                 "Detalhes dos aplicativos","Desinstalar com WinGet","Revisar resíduos de aplicativos")})
+            from catalogo_acoes import INTERNAS
+            aliases.update(INTERNAS)
             aliases.update({x:"Energia" for x in ("Planos de energia","Tela e suspensão","Diagnóstico energético","Hibernação")})
             aliases.update({x:"Jogos e gráficos" for x in ("Modo de Jogo","Xbox Game Bar","Gráficos e HAGS")})
             aliases.update({x:"Reparar interface" for x in ("Reparar barra de tarefas","Atualizar ícones")})

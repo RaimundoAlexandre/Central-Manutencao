@@ -40,6 +40,39 @@ def icone(nome):
     return _icone(str(nome), tema_atual(), tom("icone"))
 
 
+class RotuloElidido(QLabel):
+    """Rótulo de uma linha, com reticências e conteúdo integral no tooltip."""
+    def __init__(self,texto="",style=""):
+        super().__init__()
+        self.integral=""
+        self.setObjectName(style)
+        self.setTextFormat(Qt.PlainText)
+        self.setMinimumWidth(0)
+        from PySide6.QtWidgets import QSizePolicy
+        self.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
+        self.setText(tr(texto))
+
+    def setText(self,texto):
+        self.integral=str(texto)
+        self.setToolTip(self.integral)
+        self.atualizar()
+
+    def atualizar(self):
+        if hasattr(self,"integral"):
+            largura=max(1,self.contentsRect().width())
+            super().setText(QFontMetrics(self.font()).elidedText(self.integral,Qt.ElideRight,largura))
+
+    def resizeEvent(self,event):
+        super().resizeEvent(event)
+        self.atualizar()
+
+    def changeEvent(self,event):
+        super().changeEvent(event)
+        if event.type() in (QEvent.FontChange,QEvent.StyleChange):
+            self.atualizar()
+
+
+
 class DescricaoCartao(QLabel):
     """Apresenta até duas linhas completas; texto integral permanece no tooltip.
 
@@ -200,7 +233,7 @@ class Curve(QWidget):
         p.fillRect(self.rect(), QColor(tom("fundo_grafico")))
         top = max([100, *self.values])
         pts = [
-            QPointF(self.width() * (45 - len(self.values) + i) / 45, 29 - 26 * v / top)
+            QPointF(self.width() * (45 - len(self.values) + i) / 45, max(1,self.height()-3) - max(1,self.height()-6) * v / top)
             for i, v in enumerate(self.values)
         ]
         if len(pts) > 1:

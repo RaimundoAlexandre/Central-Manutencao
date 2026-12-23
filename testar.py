@@ -10,6 +10,7 @@ from PySide6.QtCore import QSize, QTimer, Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QDialog, QPushButton
 from dicas import DICAS
+from catalogo_acoes import INDICES
 from sistema import (PAGES, DRIVE, inventory, plans, activate, diagnosticar_windows,
     reparar_imagem, saude_discos, diagnosticar_rede, package_batch, verificar_lote, package_rows)
 import time
@@ -30,7 +31,7 @@ for width, height in ((1280, 720), (1024, 650), (850, 600)):
         assert w.stack.currentIndex() == i
         page = w.stack.currentWidget()
         assert (w.width(), w.height()) == (width, height), (i, w.size(), w.minimumSizeHint())
-        if i != 7:
+        if i != INDICES["historico"]:
             assert page.horizontalScrollBar().maximum() == 0, (width, i)
             print(
                 width,
@@ -43,7 +44,7 @@ for width, height in ((1280, 720), (1024, 650), (850, 600)):
                 item.click()
                 assert seen[-1] == item.property("acao")
 from sistema import GROUPS
-assert set(seen) == {n for g in GROUPS.values() for n in g} - {"Ponto de restauração"}
+assert set(seen) == {n for g in GROUPS.values() for n in g}
 print(len(ACTIONS), "ações verificadas sem executar comandos.")
 w.resize(1280, 720)
 w.go(0)
@@ -61,7 +62,7 @@ for width, height in ((1280, 720), (1024, 650), (850, 600)):
         ampliada.go(i)
         app.processEvents()
         assert ampliada.size() == QSize(width, height), ("fonte maior", i, ampliada.size())
-        if i != 7:
+        if i != INDICES["historico"]:
             pagina = ampliada.stack.currentWidget()
             assert pagina.horizontalScrollBar().maximum() == 0, ("fonte maior", width, i)
 ampliada.close()

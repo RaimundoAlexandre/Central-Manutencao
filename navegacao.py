@@ -4,32 +4,16 @@ from functools import partial
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QIcon, QKeySequence, QDesktopServices
 from PySide6.QtWidgets import (QComboBox, QGridLayout, QHBoxLayout, QLabel, QMessageBox,
-    QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget)
+    QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget, QApplication)
 from componentes import label, box, button, IconeLabel, DescricaoCartao
 from dicas import DICAS, descricao_acao, icone_acao
 from idioma import tr, IDIOMAS, ESCOLHA, salvar as salvar_idioma
 from selecao import Seletor, ler_favoritos, salvar_favoritos
-from sistema import ACTIONS, ASSETS, DATA, GROUPS, PAGES
+from sistema import ACTIONS, ASSETS, DATA, PAGES
+from catalogo_acoes import PAGINAS, INDICES, ICONES, NOMES, SECOES, registros_busca
 from versao import VERSION
 from tela_atualizacao import verificar_atualizacoes
-
-SECOES = {
-    1: [("Sistema e hardware", ("Hardware", "Informações do sistema", "Versão do Windows", "DirectX • diagnóstico", "Ativação")),
-        ("Integridade e recuperação", ("Verificar integridade", "Reparar Windows", "Verificar disco", "Reparar disco", "Memória RAM", "Saúde dos discos", "Recuperação do Windows")),
-        ("Segurança e eventos", ("Segurança", "Verificação rápida", "Remover malware", "Confiabilidade", "Eventos"))],
-    2: [("Arquivos e armazenamento", ("Limpeza completa", "Analisar armazenamento")),
-        ("Registro", ("Corrigir referências do registro",))],
-    3: [("Desempenho e reparo", ("Otimizar discos", "Inicialização", "Manutenção personalizada", "Avaliar desempenho do computador", "Reparar interface")),
-        ("Energia", ("Energia",)),
-        ("Jogos e gráficos", ("Jogos e gráficos",))],
-    4: [("Informações e conexões", ("Informações de rede", "Adaptadores de rede", "Estatísticas", "Conexões ativas", "Consultar senhas Wi-Fi")),
-        ("Diagnóstico e ajustes", ("Diagnosticar rede", "Ping", "Rotas de rede", "Limpar cache DNS", "Propriedades avançadas"))],
-    5: [("Instalação e atualizações", ("Instalar aplicativos", "Gerenciar aplicativos")),
-        ("Aplicativos e desinstalação", ("Aplicativos nativos",))],
-    6: [("Administração do Windows", ("Dispositivos", "Gerenciar discos", "Recursos", "Serviços", "Agendador", "Windows Update", "Recursos opcionais", "Painel de Controle", "Propriedades do sistema", "Som", "Configurações do mouse", "Políticas de grupo", "Privacidade do Windows e Office")),
-        ("Drivers e desligamento", ("3DP Chip", "Atualizar DirectX", "Agendar desligamento", "Cancelar desligamento")),
-        ("Utilitários", ("Gerar QR Code", "Buscar arquivos", "Identificar arquivos bloqueados", "Vídeos e áudios", "Navegação privada com Tor", "Recuperar arquivos apagados"))],
-}
+from tema import ler_tema, aplicar_tema, salvar_tema
 
 # Cria a barra lateral, páginas e atalhos; consultas ao sistema são iniciadas pela janela.
 def montar_interface(self, live):
@@ -37,9 +21,9 @@ def montar_interface(self, live):
     main.setContentsMargins(0, 0, 12, 0)
     side = box(main, False, "side")
     side.parentWidget().setFixedWidth(197)
-    side.setSpacing(5)
+    side.setContentsMargins(10,7,10,7);side.setSpacing(3)
     logo = label("")
-    logo.setPixmap(self.windowIcon().pixmap(40, 40))
+    logo.setPixmap(self.windowIcon().pixmap(34, 34))
     side.addWidget(logo)
     side.addWidget(label("WinOptimus", "brand"))
     self.arquivo_favoritos = DATA / "favoritos.json"
@@ -48,22 +32,49 @@ def montar_interface(self, live):
     buscar.setShortcut(QKeySequence("Ctrl+K"))
     buscar.setToolTip("Pesquisar ferramentas e gerenciar favoritos (Ctrl+K)")
     side.addWidget(buscar)
+    # A barra rola em telas menores; todos os destinos continuam alcançáveis.
     self.nav = []
-    for i, n in enumerate(PAGES):
-        b = button(
-            "  " + n, partial(self.go, i), [0, 1, 2, 3, 4, 9, 5, 6, 7, 8][i], "nav"
-        )
+    nav_scroll = QScrollArea()
+    nav_scroll.setObjectName("navScroll")
+    nav_scroll.setWidgetResizable(True)
+    nav_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+    menu = QWidget();menu.setObjectName("navBody")
+    menu_layout = QVBoxLayout(menu)
+    menu_layout.setContentsMargins(0,0,0,0);menu_layout.setSpacing(1)
+    for chave,n,icone in PAGINAS:
+        b = button("  "+n,partial(self.go,chave),icone,"nav")
+        b.setProperty("pagina",chave)
         b.setCheckable(True)
-        side.addWidget(b)
+        menu_layout.addWidget(b)
         self.nav.append(b)
-    side.addStretch()
+    menu_layout.addStretch()
+    nav_scroll.setWidget(menu)
+    self.nav_scroll = nav_scroll
+    side.addWidget(nav_scroll,1)
+    self.pc_lateral = label("Meu PC","sub")
+    self.pc_lateral.setWordWrap(True)
+    self.pc_lateral.setMaximumHeight(49)
+    side.addWidget(self.pc_lateral)
+    # A barra lateral oferece as mesmas preferências, sem criar arquivos paralelos.
+    self.tema_lateral=QComboBox();self.tema_lateral.setAccessibleName(tr("Aparência"))
+    self.tema_lateral.addItem(tr("Escuro"),"escuro");self.tema_lateral.addItem(tr("Claro"),"claro")
+    self.tema_lateral.setCurrentIndex(self.tema_lateral.findData(ler_tema()))
+    self.idioma_lateral=QComboBox();self.idioma_lateral.setAccessibleName(tr("Idioma"))
+    for codigo,nome in IDIOMAS.items():self.idioma_lateral.addItem(tr("Automático") if codigo=="auto" else nome,codigo)
+    self.idioma_lateral.setCurrentIndex(self.idioma_lateral.findData(ESCOLHA))
+    self.idioma_escolhido=ESCOLHA
+    for seletor in (self.tema_lateral,self.idioma_lateral):
+        seletor.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        seletor.setMinimumContentsLength(8);seletor.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Fixed)
+        side.addWidget(seletor)
+    side.addWidget(label("WinOptimus "+VERSION,"sub"))
     side.addWidget(label("●  Administrador" if live else "Teste local", "sub"))
     host = label(platform.node(), "sub")
     host.setWordWrap(True)
     side.addWidget(host)
     area = QVBoxLayout()
     main.addLayout(area, 1)
-    bar = box(area, True, "")
+    bar = box(area, True, "");bar.setContentsMargins(9,4,9,4)
     self.title = label("", "heading")
     self.title.setWordWrap(True)
     bar.addWidget(self.title, 1)
@@ -75,13 +86,13 @@ def montar_interface(self, live):
     self.grids = []
     self.metrics = []
     self.gauges = []
-    for i in range(len(PAGES)):
+    for chave,nome,icone in PAGINAS:
         w = QWidget()
         w.setObjectName("page")
         l = QVBoxLayout(w)
         l.setContentsMargins(10, 8, 10, 8)
         l.setSpacing(8)
-        if i == 7:
+        if chave == "historico":
             self.history(l)
             self.stack.addWidget(w)
             continue
@@ -90,9 +101,9 @@ def montar_interface(self, live):
         scroll.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
         scroll.setWidget(w)
         self.stack.addWidget(scroll)
-        if i == 0:
+        if chave == "inicio":
             self.dashboard(l)
-        elif i == 9:
+        elif chave == "sobre":
             card = box(l)
             pic = label("")
             pic.setPixmap(self.windowIcon().pixmap(84, 84))
@@ -121,20 +132,16 @@ def montar_interface(self, live):
                 Qt.AlignLeft,
             )
         else:
-            icone = [0, 1, 2, 3, 4, 9, 5, 6, 7, 8][i]
-            usados = set()
-            for titulo, nomes in SECOES.get(i, ()):
-                nomes = [n for n in nomes if n in GROUPS[i] and n not in usados]
-                if nomes:
-                    l.addWidget(label(titulo, "section"))
-                    self.grid(l, nomes, icone)
-                    usados.update(nomes)
-            restantes = [n for n in GROUPS[i] if n not in usados and n != "Ponto de restauração"]
-            if restantes:
-                if usados:
-                    l.addWidget(label("Outras ferramentas", "section"))
-                self.grid(l, restantes, icone)
-            if i == 8:
+            for titulo, nomes in SECOES.get(chave, ()):
+                l.addWidget(label(titulo, "section"))
+                self.grid(l, nomes, icone)
+            if chave == "reversao":
+                card=box(l)
+                desc=label("Restaure ajustes nos painéis que já oferecem reversão. Limpeza e exclusões não podem ser desfeitas aqui.","sub")
+                desc.setWordWrap(True);card.addWidget(desc)
+                self.grid(card,("Políticas de grupo","Privacidade do Windows e Office","Inicialização"),"history")
+                card.addWidget(button("Consultar histórico",lambda:self.go("historico"),"history"))
+            if chave == "configuracoes":
                 configs=QHBoxLayout();l.addLayout(configs)
                 card=box(configs,weight=1)
                 card.addWidget(label("Idioma","heading"))
@@ -143,23 +150,16 @@ def montar_interface(self, live):
                 combo.setCurrentIndex(combo.findData(ESCOLHA))
                 combo.setMaximumWidth(260)
                 card.addWidget(combo)
-                def mudar_idioma(c=combo):
-                    try:
-                        salvar_idioma(c.currentData())
-                        QMessageBox.information(self,"WinOptimus","Reinicie o aplicativo / Restart the application.")
-                    except OSError as e: QMessageBox.warning(self,"WinOptimus",str(e))
-                salvar=button("Salvar idioma", mudar_idioma);salvar.setMaximumWidth(180);card.addWidget(salvar)
-                from tema import ler_tema, aplicar_tema, salvar_tema
-                from PySide6.QtWidgets import QApplication
+                self.idioma_config=combo
+                salvar=button("Salvar idioma",lambda:alterar_idioma(self,combo.currentData()));salvar.setMaximumWidth(180);card.addWidget(salvar)
                 card=box(configs,weight=1);card.addWidget(label("Aparência","heading"))
-                tema=QComboBox();tema.addItem("Escuro","escuro");tema.addItem("Claro","claro")
+                tema=QComboBox();tema.addItem(tr("Escuro"),"escuro");tema.addItem(tr("Claro"),"claro")
                 tema.setCurrentIndex(tema.findData(ler_tema()));tema.setMaximumWidth(260);card.addWidget(tema)
-                def mudar_tema(c=tema):
-                    try:
-                        salvar_tema(c.currentData());aplicar_tema(QApplication.instance(),c.currentData())
-                    except OSError as e:QMessageBox.warning(self,"WinOptimus",str(e))
-                aplicar=button("Aplicar tema",mudar_tema,style="blue");aplicar.setMaximumWidth(180);card.addWidget(aplicar)
+                self.tema_config=tema
+                aplicar=button("Aplicar tema",lambda:alterar_tema(self,tema.currentData()),style="blue");aplicar.setMaximumWidth(180);card.addWidget(aplicar)
         l.addStretch()
+    self.tema_lateral.activated.connect(lambda _:alterar_tema(self,self.tema_lateral.currentData()))
+    self.idioma_lateral.activated.connect(lambda _:alterar_idioma(self,self.idioma_lateral.currentData()))
     self.status = label("Pronto", "sub")
     self.status.setWordWrap(True)
     self.status.hide()
@@ -167,16 +167,44 @@ def montar_interface(self, live):
     self.atividade.hide()
     area.addWidget(self.status)
     area.addWidget(self.atividade)
-    self.go(0)
+    self.go("inicio")
     self.reflow()
+
+def alterar_tema(self,valor):
+    """Salva a preferência existente e sincroniza as duas apresentações."""
+    try:
+        salvar_tema(valor);aplicar_tema(QApplication.instance(),valor)
+    except (OSError,ValueError) as e:
+        QMessageBox.warning(self,"WinOptimus",str(e));valor=ler_tema()
+    for seletor in (self.tema_lateral,self.tema_config):
+        seletor.setCurrentIndex(seletor.findData(valor))
+
+
+def alterar_idioma(self,valor):
+    """Mantém o fluxo de reinício já existente; só grava quando o usuário escolhe."""
+    if valor!=self.idioma_escolhido:
+        try:
+            salvar_idioma(valor);self.idioma_escolhido=valor
+            QMessageBox.information(self,"WinOptimus","Reinicie o aplicativo / Restart the application.")
+        except OSError as e:
+            QMessageBox.warning(self,"WinOptimus",str(e))
+    for seletor in (self.idioma_lateral,self.idioma_config):
+        seletor.setCurrentIndex(seletor.findData(self.idioma_escolhido))
+
 
 # Sincroniza página, título e estado dos botões de navegação.
 def go(self, i):
+    """Resolve um ID estável; aceita índice apenas por compatibilidade interna."""
+    i = INDICES[i] if isinstance(i,str) else i
+    if not isinstance(i,int) or not 0<=i<len(PAGINAS):
+        raise ValueError("Página inválida.")
+    self.pagina_atual = PAGINAS[i][0]
     self.stack.setCurrentIndex(i)
-    self.title.setText(tr("Painel de controle" if not i else PAGES[i]))
+    self.title.setText(tr("Painel de controle" if self.pagina_atual=="inicio" else PAGES[i]))
     self.reflow()
     for j, b in enumerate(self.nav):
         b.setChecked(i == j)
+    self.nav_scroll.ensureWidgetVisible(self.nav[i])
 
 # Vincula o identificador da ação ao despachante e à dica técnica.
 def action(self, name, icon=None, style=""):
@@ -225,6 +253,8 @@ def grid(self, l, names, i):
 def reflow(self):
     # Use a largura do conteúdo e as medidas reais dos botões, inclusive
     # quando a fonte do Windows ou a escala de exibição for maior.
+    if not hasattr(self,"grids") or not hasattr(self,"stats"):
+        return
     largura = max(1, self.width() - 197 - 12 - 40)
     for g, bs in self.grids:
         espaco = largura - (26 if g.parentWidget().objectName() == "card" else 0)
@@ -241,10 +271,12 @@ def reflow(self):
     for j, (frame, *_) in enumerate(self.metrics):
         self.stats.removeWidget(frame)
         self.stats.addWidget(frame, j // k, j % k)
+    from dashboard import reflow_painel
+    reflow_painel(self, largura)
 
 # Abre o seletor de ferramentas e favoritos.
 def buscar(self):
-    registros = [(PAGES[i], n, n, DICAS[n]) for i, grupo in GROUPS.items() for n in grupo]
+    registros = registros_busca(DICAS)
     anterior = self.favoritos.copy()
     dlg = Seletor(self, "Ferramentas e favoritos", registros, favoritos=self.favoritos)
     aceito = dlg.exec()

@@ -7,7 +7,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QHBoxLayout, QHeade
     QLineEdit, QTableWidget, QTableWidgetItem, QMessageBox)
 from componentes import label
 from idioma import tr
-from sistema import DATA, GROUPS, PAGES
+from sistema import DATA
+from catalogo_acoes import SECOES, NOMES, GRUPO_ACAO
 from visual import cor_estado, papel_estado
 from tema import estado_visual
 
@@ -34,8 +35,8 @@ def history(self, l):
     self.history_query.setPlaceholderText("Buscar por data, operação ou resultado…")
     self.history_group=QComboBox()
     self.history_group.addItem("Todas as categorias",None)
-    for idx, group in GROUPS.items():
-        self.history_group.addItem(tr(PAGES[idx]),idx)
+    for chave in SECOES:
+        self.history_group.addItem(tr(NOMES[chave]),chave)
     filters.addWidget(self.history_query,1)
     filters.addWidget(self.history_group)
     l.addLayout(filters)
@@ -69,7 +70,7 @@ def filtrar_historico(self,*_):
         items=[self.table.item(i,j) for j in range(3)]
         if any(item is None for item in items):continue
         matches=not q or q in " ".join(item.text() for item in items).casefold()
-        self.table.setRowHidden(i,not(matches and (group is None or items[1].text() in GROUPS[group])))
+        self.table.setRowHidden(i,not(matches and (group is None or GRUPO_ACAO.get(items[1].text())==group)))
 
 # Insere o resultado no topo e limita a quantidade de linhas na interface.
 def row(self, row):
@@ -84,6 +85,11 @@ def row(self, row):
     if t.rowCount() > 500:
         t.removeRow(500)
     self.filtrar_historico()
+    # Apenas manutenção concluída (não mera consulta ou solicitação) alimenta o resumo.
+    if hasattr(self,"ultima_manutencao") and row[2] in ("Concluído","Executado","Reparo concluído") and row[1] in (
+            "Limpeza completa","Reparar Windows","Otimizar discos","Corrigir referências do registro","Reparar barra de tarefas","Atualizar ícones"):
+        self.ultima_manutencao.setText(tr("Última manutenção")+": "+row[0])
+        self.ultima_manutencao.setToolTip(row[1]+" • "+row[0])
 
 # Registra o resultado com limite de texto e permite omitir detalhes sensíveis.
 def complete(self, name, result, detalhes=None, registrar_detalhes=True):

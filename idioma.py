@@ -215,6 +215,70 @@ Ver progresso|View progress|Ver progreso|Voir la progression|Fortschritt anzeige
 """.splitlines():
     p,*v=linha.split("|");T[p]=dict(zip(("en","es","fr","de"),v))
 
+# Navegação e painel: os IDs permanecem em português, os rótulos são traduzidos.
+for linha in """Manutenção|Maintenance|Mantenimiento|Maintenance|Wartung
+Sistema|System|Sistema|Système|System
+Reversão|Undo changes|Reversión|Annulation|Rückgängig
+Automático|Automatic|Automático|Automatique|Automatisch
+Meu PC|My PC|Mi PC|Mon PC|Mein PC
+Bem-vindo ao WinOptimus|Welcome to WinOptimus|Bienvenido a WinOptimus|Bienvenue dans WinOptimus|Willkommen bei WinOptimus
+Análise rápida do sistema|Quick system analysis|Análisis rápido del sistema|Analyse rapide du système|Schnelle Systemanalyse
+Ações rápidas|Quick actions|Acciones rápidas|Actions rapides|Schnellaktionen
+Categorias de ferramentas|Tool categories|Categorías de herramientas|Catégories d’outils|Werkzeugkategorien
+Limpeza e registro|Cleanup and registry|Limpieza y registro|Nettoyage et registre|Bereinigung und Registry
+Desempenho e inicialização|Performance and startup|Rendimiento e inicio|Performances et démarrage|Leistung und Autostart
+Desempenho, inicialização e energia|Performance, startup and power|Rendimiento, inicio y energía|Performances, démarrage et énergie|Leistung, Autostart und Energie
+Integridade, segurança e reparo|Integrity, security and repair|Integridad, seguridad y reparación|Intégrité, sécurité et réparation|Integrität, Sicherheit und Reparatur
+Instalar, atualizar e desinstalar|Install, update and uninstall|Instalar, actualizar y desinstalar|Installer, mettre à jour et désinstaller|Installieren, aktualisieren und deinstallieren
+Hardware e administração|Hardware and administration|Hardware y administración|Matériel et administration|Hardware und Verwaltung
+Conexões, rotas e diagnóstico|Connections, routes and diagnostics|Conexiones, rutas y diagnóstico|Connexions, routes et diagnostic|Verbindungen, Routen und Diagnose
+Espaço, saúde e discos|Space, health and disks|Espacio, salud y discos|Espace, santé et disques|Speicherplatz, Zustand und Laufwerke
+Utilitários e compatibilidade|Utilities and compatibility|Utilidades y compatibilidad|Utilitaires et compatibilité|Dienstprogramme und Kompatibilität
+Integridade e reparo|Integrity and repair|Integridad y reparación|Intégrité et réparation|Integrität und Reparatur
+Segurança e recuperação|Security and recovery|Seguridad y recuperación|Sécurité et récupération|Sicherheit und Wiederherstellung
+Catálogo e gestão|Catalog and management|Catálogo y gestión|Catalogue et gestion|Katalog und Verwaltung
+Sobre o computador|About this PC|Acerca del equipo|À propos du PC|Über den PC
+Administração|Administration|Administración|Administration|Verwaltung
+Informações e ajustes|Information and settings|Información y ajustes|Informations et réglages|Informationen und Einstellungen
+Espaço e saúde|Space and health|Espacio y salud|Espace et santé|Speicherplatz und Zustand
+Compatibilidade e desligamento|Compatibility and shutdown|Compatibilidad y apagado|Compatibilité et arrêt|Kompatibilität und Herunterfahren
+Dados e instalação|Data and installation|Datos e instalación|Données et installation|Daten und Installation
+Otimizar Windows|Optimize Windows|Optimizar Windows|Optimiser Windows|Windows optimieren
+Arquivos desnecessários|Unnecessary files|Archivos innecesarios|Fichiers inutiles|Nicht benötigte Dateien
+Inicialização do Windows|Windows startup|Inicio de Windows|Démarrage de Windows|Windows-Autostart
+Proteção do Windows|Windows protection|Protección de Windows|Protection Windows|Windows-Schutz
+Espaço em disco|Disk space|Espacio en disco|Espace disque|Speicherplatz
+Programas desatualizados|Outdated programs|Programas desactualizados|Programmes obsolètes|Veraltete Programme
+Aguardando análise|Waiting for analysis|Esperando análisis|En attente d’analyse|Warte auf Analyse
+Analisar novamente|Analyze again|Analizar de nuevo|Analyser à nouveau|Erneut analysieren
+Última análise|Last analysis|Último análisis|Dernière analyse|Letzte Analyse
+Última análise: —|Last analysis: —|Último análisis: —|Dernière analyse : —|Letzte Analyse: —
+Última manutenção|Last maintenance|Último mantenimiento|Dernière maintenance|Letzte Wartung
+Última manutenção: —|Last maintenance: —|Último mantenimiento: —|Dernière maintenance : —|Letzte Wartung: —
+consultas com resultado|checks with results|consultas con resultado|contrôles avec résultat|Abfragen mit Ergebnis
+Analisando…|Analyzing…|Analizando…|Analyse en cours…|Analyse läuft…
+Aguarde a manutenção atual.|Wait for current maintenance.|Espere el mantenimiento actual.|Attendez la maintenance en cours.|Laufende Wartung abwarten.
+Análise indisponível|Analysis unavailable|Análisis no disponible|Analyse indisponible|Analyse nicht verfügbar
+Indisponível|Unavailable|No disponible|Indisponible|Nicht verfügbar
+Não informado|Not reported|No informado|Non renseigné|Nicht gemeldet
+Defender ativo|Defender active|Defender activo|Defender actif|Defender aktiv
+Verificar proteção|Check protection|Verificar protección|Vérifier la protection|Schutz prüfen
+Saúde não confirmada|Health not confirmed|Salud sin confirmar|État non confirmé|Zustand nicht bestätigt
+Windows relatou atenção ou falha|Windows reported a warning or failure|Windows indicó alerta o fallo|Windows a signalé une alerte ou une panne|Windows meldet Warnung oder Fehler
+{n} entradas registradas|{n} registered entries|{n} entradas registradas|{n} entrées enregistrées|{n} registrierte Einträge
+{n} com estado diferente de OK|{n} with non-OK status|{n} con estado distinto de OK|{n} avec état différent de OK|{n} mit Status ungleich OK
+{n} sem estado informado|{n} without reported status|{n} sin estado informado|{n} sans état renseigné|{n} ohne gemeldeten Status
+{n} com estado OK|{n} with OK status|{n} con estado OK|{n} avec état OK|{n} mit Status OK
+{n} saudáveis (Windows)|{n} healthy (Windows)|{n} saludables (Windows)|{n} sains (Windows)|{n} fehlerfrei (Windows)
+{n} atualizações identificadas|{n} updates identified|{n} actualizaciones identificadas|{n} mises à jour identifiées|{n} Updates gefunden
+Nenhuma atualização confirmada|No update confirmed|Ninguna actualización confirmada|Aucune mise à jour confirmée|Kein Update bestätigt
+Resultado disponível nesta sessão.|Result available in this session.|Resultado disponible en esta sesión.|Résultat disponible pour cette session.|Ergebnis in dieser Sitzung verfügbar.
+Atividade|Uptime|Tiempo activo|Temps de fonctionnement|Betriebszeit
+Consultar histórico|View history|Consultar historial|Consulter l’historique|Verlauf ansehen
+Restaure ajustes nos painéis que já oferecem reversão. Limpeza e exclusões não podem ser desfeitas aqui.|Restore settings in panels that support undo. Cleanup and deletions cannot be undone here.|Restaure ajustes en los paneles que permiten revertir. La limpieza y las eliminaciones no se pueden deshacer aquí.|Restaurez les réglages dans les panneaux qui le permettent. Le nettoyage et les suppressions ne peuvent pas être annulés ici.|Stellen Sie Einstellungen in den unterstützten Bereichen wieder her. Bereinigung und Löschungen können hier nicht rückgängig gemacht werden.
+""".splitlines():
+    p,*v=linha.split("|");T[p]=dict(zip(("en","es","fr","de"),v))
+
 def tr(s):
     if IDIOMA=="pt":
         return {"Políticas de grupo":"Políticas do Windows", "Verificar DISM":"Verificar imagem do Windows","Reparar DISM":"Reparar imagem do Windows","Verificar SFC":"Verificar arquivos do sistema","Reparar SFC":"Reparar arquivos do sistema","Gráficos e HAGS":"Configurações gráficas"}.get(s,s)

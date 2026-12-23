@@ -121,7 +121,7 @@ rede=[{"InterfaceAlias":"Ethernet","InterfaceDescription":"Realtek PCIe GbE","In
 dlg=TelaConsultaVisual(w,"Informações de rede");dlg.first=False;dlg.receber(rede);capturar(dlg,"19-informacoes-rede");assert dlg.atual()==rede[0];fechar(dlg)
 dlg=TelaDesempenho(w);dlg.initial_read=True;dlg.concluir_consulta({"data":"Última avaliação do Windows","scores":{"SystemScore":8.15,"CpuScore":9.2,"MemoryScore":9.2,"GraphicsScore":9.9,"DiskScore":8.15},"metrics":{},"consulta":True});capturar(dlg,"20-desempenho");fechar(dlg)
 dlg=TelaManutencao(w,[("Diagnóstico",n,n,DICAS[n]) for n in VERIFICACOES]);dlg.marcar(True);assert dlg.selecionados()==list(VERIFICACOES);capturar(dlg,"21-manutencao");dlg.marcar(False);assert not dlg.revisar.isEnabled();fechar(dlg)
-w.go(8);capturar(w,"15-configuracoes")
+w.go("configuracoes");capturar(w,"15-configuracoes")
 aplicar_tema(app,"claro");capturar(w,"16-configuracoes-claro")
 dlg=TelaConsultaVisual(w,"Informações de rede");dlg.first=False;dlg.receber(rede);capturar(dlg,"22-rede-claro");fechar(dlg)
 w.close()

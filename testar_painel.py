@@ -1,0 +1,119 @@
+"""Validação do painel novo, navegação, cache e fluxos sem ações administrativas."""
+import os
+import time
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+os.environ.setdefault("QT_QPA_PLATFORM","windows" if os.name=="nt" else "offscreen")
+
+from PySide6.QtWidgets import QApplication
+from central import Window
+from catalogo_acoes import PAGINAS,GRUPO_ACAO,INTERNAS,INDICES,registros_busca
+from sistema import ACTIONS,GROUPS
+from dicas import DICAS
+from tema import aplicar_tema
+from navegacao import alterar_tema
+from selecao import Seletor,ler_favoritos
+import analise_rapida as ar
+from dashboard import ATALHOS,CATEGORIAS
+
+assert set(ACTIONS)==set(GRUPO_ACAO) and len(ACTIONS)==77
+assert sum(map(len,GROUPS.values()))==67 and len(INTERNAS)==10
+assert set(GRUPO_ACAO.values()) <= set(INDICES)
+registros=registros_busca(DICAS)
+assert len({x[2] for x in registros})==67
+for filhao,pai in INTERNAS.items():
+    assert filhao in next(x[3] for x in registros if x[2]==pai)
+
+# A análise tolera falhas parciais; nenhuma indisponibilidade é marcada saudável.
+simulado={k:(lambda:("sucesso","Resultado de teste")) for k,_ in ar.ITENS}
+def falhar():raise RuntimeError("Consulta indisponível")
+simulado["seguranca"]=falhar
+with patch.dict(ar.CONSULTAS,simulado):
+    dados=ar.analisar()
+assert dados["resultados"]["seguranca"]==["neutro","Indisponível"]
+assert ar.validar(dados) is dados
+assert ar.validar({"schema":1,"data":float("nan"),"resultados":dados["resultados"]}) is None
+with patch("sistema.dados_discos",return_value=[{"HealthStatus":0},{"HealthStatus":5}]):
+    assert ar._discos()[0]=="neutro"
+with patch("sistema.dados_discos",return_value=[{"HealthStatus":2}]):
+    assert ar._discos()[0]=="aviso"
+with patch("sistema.package_rows",return_value=[]) as consulta:
+    assert ar._programas()[0]=="neutro"
+    consulta.assert_called_once_with("upgrade",timeout=20)
+with patch("consultas_windows.consultar",return_value=[
+    {"DriveLetter":"C","Size":100,"SizeRemaining":25},
+    {"DriveLetter":"D","Size":300,"SizeRemaining":120},
+    {"DriveLetter":"C","Size":100,"SizeRemaining":25},
+    {"DriveLetter":"E","Size":0,"SizeRemaining":1},
+]):
+    assert ar.volumes_locais()==[("C:",100,25),("D:",300,120)]
+
+app=QApplication([]);app.setStyle("Fusion")
+destino=Path(os.environ.get("WINOPTIMUS_CAPTURAS_PAINEL","capturas-painel"));destino.mkdir(parents=True,exist_ok=True)
+with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analise_rapida.analisar") as consulta:
+    cache=Path(tmp)/"analise_rapida.json"
+    assert ar.ler_cache(cache) is None
+    w=Window(False);w.show();app.processEvents()
+    consulta.assert_not_called()
+    assert not cache.exists() and not w.analise_ativa
+    with patch.object(w,"start") as start:
+        for (k,_),b in zip(CATEGORIAS,w.categorias_cards):
+            b.click();assert w.pagina_atual==k
+        start.assert_not_called()
+        for (titulo,_,acao,pagina),b in zip(ATALHOS,w.atalhos_cards):
+            b.click()
+            if acao:start.assert_called_with(acao)
+            else:assert w.pagina_atual==pagina
+    w.go("inicio")
+    # Um clique inicia um worker; cliques repetidos não disparam outro.
+    with patch.object(w,"worker") as worker:
+        w.analisar_btn.click();assert w.analise_ativa and not w.analisar_btn.isEnabled()
+        w.analisar_btn.click();worker.assert_called_once()
+        fn,callback=worker.call_args.args
+        assert fn is consulta
+        callback(dados)
+    assert not w.analise_ativa and w.analisar_btn.isEnabled()
+    assert ar.ler_cache(cache)==dados
+    assert "6/7" in w.analise_resumo.text()
+    with patch.object(w,"worker") as worker:
+        w.busy=True;w.analisar_btn.click();worker.assert_not_called();w.busy=False
+    # Favorito interno antigo continua resolvendo para o painel-pai.
+    fav=Path(tmp)/"favoritos.json";fav.write_text('["Buscar pacote","Planos de energia"]',encoding="utf8")
+    assert ler_favoritos(fav,ACTIONS)=={"Instalar aplicativos","Energia"}
+    dlg=Seletor(w,"Ferramentas e favoritos",registros,favoritos=set())
+    dlg.busca.setText("Planos de energia");assert dlg.abrir.isEnabled()
+    dlg.aceitar();assert dlg.escolha=="Energia"
+    dlg.deleteLater()
+    # Dados simulados claros para inspeção; nenhum resultado vem de consulta real.
+    w.got_hw({"Windows":"Windows 11 • dados simulados","CPU":"AMD Ryzen 5 5500","RAM":"16 GB","GPU":"GPU de teste"})
+    w.got_sensor(({"uso":42,"temp":46},[("C:",512*2**30,250*2**30),("D:",1024*2**30,800*2**30)]))
+    with patch.object(w,"worker"):
+        w.counter=1;w.reading=False;w.tick()
+    assert "2 un." in w.metrics[3][2].text()
+    assert "C:" in w.metrics[3][2].toolTip() and "D:" in w.metrics[3][2].toolTip()
+    for tema in ("escuro","claro"):
+        with patch("navegacao.salvar_tema"):
+            alterar_tema(w,tema)
+        assert w.tema_lateral.currentData()==w.tema_config.currentData()==tema
+        for tamanho in ((1280,720),(1024,650),(850,600)):
+            w.resize(*tamanho)
+            for chave,_,_ in PAGINAS:
+                w.go(chave);app.processEvents()
+                assert w.stack.currentIndex()==INDICES[chave]
+                assert (w.width(),w.height())==tamanho,(tema,chave,w.size())
+                if chave!="historico":
+                    assert w.stack.currentWidget().horizontalScrollBar().maximum()==0,(tema,chave,tamanho)
+            w.go("inicio");app.processEvents()
+            if tamanho==(1280,720):
+                assert w.stack.currentWidget().verticalScrollBar().maximum()==0
+                assert w.nav_scroll.verticalScrollBar().maximum()==0
+                assert w.grab().save(str(destino/f"inicio-{tema}.png"))
+                w.go("sistema");app.processEvents();assert w.grab().save(str(destino/f"sistema-{tema}.png"))
+    w.close()
+    w2=Window(False)
+    assert w2.analise_resultado==dados
+    consulta.assert_not_called()
+    w2.close()
+    cache.write_text('{"schema":1}',encoding="utf8");assert ar.ler_cache(cache) is None
+print("Painel: 77 ações, 13 páginas, 7 consultas, cache, favoritos, telemetria e responsividade aprovados.")

@@ -47,6 +47,7 @@ _MODELO = """
 QWidget{color:@texto@;font:13px 'Segoe UI';}
 QWidget#root,QWidget#page,QDialog,QMessageBox,QInputDialog,QFileDialog{background:@fundo@}
 QFrame#side{background:@lateral@;border:1px solid @borda@;border-radius:10px}
+QScrollArea#navScroll,QScrollArea#navScroll > QWidget,QWidget#navBody{background:@lateral@;border:none}
 QFrame#card{background:@cartao@;border:1px solid @borda@;border-radius:10px}
 QFrame#stripe{background:@alternado@;border-radius:4px}
 QLabel#heading{font-size:20px;font-weight:600;color:@titulo@}
@@ -72,7 +73,7 @@ QPushButton#action:focus{border-color:@foco@}
 QLabel#actionIcon{background:@icone_fundo@;border-radius:8px;border:1px solid @borda@}
 QLabel#actionTitle{color:@texto@;font-weight:600;font-size:13px}
 QLabel#actionDescription{color:@secundario@;font-size:11px}
-QPushButton#nav{background:transparent;text-align:left;border:1px solid transparent;padding:7px 10px}
+QPushButton#nav{background:transparent;text-align:left;border:1px solid transparent;padding:6px 10px}
 QPushButton#nav:hover,QPushButton#nav:checked{background:@selecao@;color:@texto@;border-color:@borda@}
 QPushButton#nav:focus{border-color:@foco@}
 QPushButton#blue{background:@primario@;border:1px solid @primario@;color:@botao_texto@;font-weight:600}
