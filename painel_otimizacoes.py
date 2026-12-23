@@ -1,6 +1,6 @@
 """Ajustes do Windows, seleção pendente e reversão explícita na página Otimização."""
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QLineEdit
+from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QBoxLayout,QLineEdit
 from componentes import box,label,button,Interruptor,IconeLabel
 from tema import estado_visual
 from visual import confirmar
@@ -12,29 +12,29 @@ class PainelOtimizacoes(QWidget):
     def __init__(self,janela):
         super().__init__()
         self.janela=janela;self.estado={};self.sid=None;self.ocupado=False;self.escrita=False;self.iniciado=False
-        self.rows={}
+        self.rows={};self.linhas=[];self.cartoes=[];self.controles=[]
         l=QVBoxLayout(self);l.setContentsMargins(0,8,0,0);l.setSpacing(7)
         desc=label("Personalize o Windows. Só as escolhas revisadas serão aplicadas.","sub")
         desc.setWordWrap(True);l.addWidget(desc)
-        topo=QHBoxLayout();l.addLayout(topo)
+        topo=QBoxLayout(QBoxLayout.LeftToRight);l.addLayout(topo);self.linhas.append(topo)
         self.busca=QLineEdit();self.busca.setPlaceholderText("Pesquisar ajustes…");topo.addWidget(self.busca,1)
         self.recomendados=button("Marcar recomendados",self.marcar);topo.addWidget(self.recomendados)
         self.atualizar=button("Atualizar",self.carregar,"refresh");topo.addWidget(self.atualizar)
-        acoes=QHBoxLayout();l.addLayout(acoes)
+        acoes=QBoxLayout(QBoxLayout.LeftToRight);l.addLayout(acoes);self.linhas.append(acoes)
         self.notice=label("Consulte os ajustes para editar.","sub");self.notice.setWordWrap(True);acoes.addWidget(self.notice,1)
         self.descartar=button("Descartar",self.repor);acoes.addWidget(self.descartar)
         self.apply=button("Aplicar alterações",self.aplicar,style="blue");acoes.addWidget(self.apply)
         l.addWidget(label("Barra de tarefas e privacidade","section"))
         for k,a in motor.AJUSTES.items():
-            card=box(l,True);card.setContentsMargins(11,7,11,7);card.setSpacing(9)
+            card=box(l,True);card.setContentsMargins(11,7,11,7);card.setSpacing(9);self.cartoes.append(card)
             card.addWidget(IconeLabel("settings" if not a.politica else "shield",24,"actionIcon",34))
             col=QVBoxLayout();col.setSpacing(2);card.addLayout(col,1)
             titulo=label(a.titulo,"section");titulo.setWordWrap(True);col.addWidget(titulo)
             descricao=label(a.descricao,"sub");descricao.setWordWrap(True);col.addWidget(descricao)
             status=label("Aguardando consulta","sub");status.setWordWrap(True);col.addWidget(status)
-            ctrl=QHBoxLayout();ctrl.setSpacing(7);card.addLayout(ctrl)
+            ctrl=QBoxLayout(QBoxLayout.LeftToRight);ctrl.setSpacing(7);card.addLayout(ctrl);self.controles.append(ctrl)
             tag=label("Recomendado" if a.recomendado else "Preferência","success" if a.recomendado else "sub")
-            ctrl.addWidget(tag,0,Qt.AlignVCenter)
+            tag.setWordWrap(True);ctrl.addWidget(tag,0,Qt.AlignVCenter)
             chk=Interruptor();chk.setAccessibleName(a.titulo)
             chk.setTristate(True);chk.setCheckState(Qt.PartiallyChecked)
             chk.checkStateChanged.connect(self.atualizar_estado);ctrl.addWidget(chk,0,Qt.AlignVCenter)
@@ -50,12 +50,22 @@ class PainelOtimizacoes(QWidget):
             ("Dicas e boas-vindas","Controle dicas, sugestões e notificações nas opções oficiais.","ms-settings:notifications"),
             ("Instalação automática de apps sugeridos","A política de bloqueio não é suportada no Windows Pro; nenhuma alteração automática.",None),
         ):
-            card=box(l,True);card.setContentsMargins(11,6,11,6)
+            card=box(l,True);card.setContentsMargins(11,6,11,6);self.cartoes.append(card)
             col=QVBoxLayout();col.setSpacing(2);card.addLayout(col,1)
-            col.addWidget(label(titulo,"section"));d=label(desc,"sub");d.setWordWrap(True);col.addWidget(d)
+            t=label(titulo,"section");t.setWordWrap(True);col.addWidget(t);d=label(desc,"sub");d.setWordWrap(True);col.addWidget(d)
             if url:card.addWidget(button("Configurações do Windows",lambda u=url:self.nativo(u)))
             self.nativos.append((card.parentWidget(),titulo+" "+desc))
         self.busca.textChanged.connect(self.filtrar);self.atualizar_estado()
+
+    def reflow(self,largura):
+        """Empilha controles em telas estreitas, sem recriar ou perder escolhas."""
+        for linha in (*self.controles,*self.linhas,*self.cartoes):
+            itens=[linha.itemAt(i) for i in range(linha.count()) if not linha.itemAt(i).isEmpty()]
+            minimo=sum(item.minimumSize().width() for item in itens)+max(0,len(itens)-1)*linha.spacing()
+            margens=linha.contentsMargins()
+            limite=largura-28 if linha in self.controles else largura
+            horizontal=(linha not in self.linhas or largura>=760) and minimo+margens.left()+margens.right()<=limite
+            linha.setDirection(QBoxLayout.LeftToRight if horizontal else QBoxLayout.TopToBottom)
 
     def nativo(self,url):
         """Abre somente a página oficial indicada; não simula estado de controles externos."""
@@ -127,6 +137,8 @@ class PainelOtimizacoes(QWidget):
         self.atualizar.setEnabled(not self.ocupado and not pendentes)
         self.fallback.setVisible(bool(self.estado) and any(self.estado[k][2] for k in ("tarefas","relogio","alinhamento")))
         self.apply.setText(f"Aplicar ({len(pendentes)})" if pendentes else "Aplicar alterações")
+        # A consulta pode revelar novos botões de restauração: reveja a largura.
+        self.reflow(max(1,self.janela.width()-279))
 
     def marcar(self):
         """A recomendação só altera os interruptores; nunca dispara a execução."""

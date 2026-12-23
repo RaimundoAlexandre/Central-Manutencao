@@ -4,7 +4,7 @@ from functools import partial
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QIcon, QKeySequence, QDesktopServices
 from PySide6.QtWidgets import (QComboBox, QGridLayout, QHBoxLayout, QLabel, QMessageBox,
-    QScrollArea, QSizePolicy, QStackedWidget, QTabWidget, QVBoxLayout, QWidget, QApplication, QLayout)
+    QScrollArea, QBoxLayout, QSizePolicy, QStackedWidget, QTabWidget, QVBoxLayout, QWidget, QApplication, QLayout)
 from componentes import label, box, button, IconeLabel, DescricaoCartao
 from dicas import DICAS, descricao_acao, icone_acao
 from idioma import tr, IDIOMAS, ESCOLHA, salvar as salvar_idioma
@@ -113,13 +113,13 @@ def montar_interface(self, live):
             card = box(l)
             pic = label("")
             pic.setPixmap(self.windowIcon().pixmap(84, 84))
-            top = QHBoxLayout()
+            top = QBoxLayout(QBoxLayout.LeftToRight);self.sobre_top=top
             top.addWidget(pic,0,Qt.AlignTop)
             top.addStretch()
             top.addWidget(button("Verificar atualizações", lambda: verificar_atualizacoes(self), style="blue"),0,Qt.AlignTop)
             card.addLayout(top)
-            card.addWidget(label(f"WinOptimus   •   {VERSION}", "heading"))
-            card.addWidget(label("Criador   •   Raimundo Alexandre"))
+            for texto,estilo in ((f"WinOptimus   •   {VERSION}","heading"),("Criador   •   Raimundo Alexandre","")):
+                titulo=label(texto,estilo);titulo.setWordWrap(True);card.addWidget(titulo)
             # Descrições podem ocupar mais de uma linha em telas compactas,
             # mesmo quando a fonte de fallback do Windows é mais larga.
             descricao = label("Manutenção, diagnóstico e gerenciamento de programas do Windows.", "sub")
@@ -285,13 +285,17 @@ def reflow(self):
             g.setColumnMinimumWidth(c, 0)
         for j, b in enumerate(bs):
             g.addWidget(b, j // cols, j % cols)
-    k = max(1, min(5, (largura + 6) // 154))
+    minimo_metricas=max(154,*(frame.minimumSizeHint().width() for frame,*_ in self.metrics))
+    k = max(1, min(5, (largura + 6) // (minimo_metricas+6)))
     for j, (frame, *_) in enumerate(self.metrics):
         self.stats.removeWidget(frame)
         self.stats.addWidget(frame, j // k, j % k)
     from dashboard import reflow_painel
     reflow_painel(self, largura)
     if hasattr(self,"painel_reversao"):self.painel_reversao.reflow(largura)
+    if hasattr(self,"painel_otimizacoes"):self.painel_otimizacoes.reflow(largura-30)
+    if hasattr(self,"sobre_top"):
+        self.sobre_top.setDirection(QBoxLayout.LeftToRight if largura>=800 else QBoxLayout.TopToBottom)
 
 # Abre o seletor de ferramentas e favoritos.
 def buscar(self):

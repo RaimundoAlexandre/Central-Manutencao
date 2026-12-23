@@ -1,7 +1,7 @@
 """Central de reversão: reúne os registros existentes, sem criar um segundo diário."""
 from dataclasses import dataclass
 from copy import deepcopy
-from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QGridLayout
+from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QBoxLayout,QGridLayout
 from componentes import box,label,button,cartao_grade,barra_progresso
 from consulta_componentes import resumo_cards,mostrar_resumo
 from visual import confirmar
@@ -107,7 +107,7 @@ class PainelReversao(QWidget):
         super().__init__(janela);self.janela=janela;self.ocupado=False;self.iniciado=False;self.dados={}
         l=QVBoxLayout(self);l.setContentsMargins(0,0,0,0);l.setSpacing(9)
         self.resumos=resumo_cards(l,("Disponíveis para revisão","Bloqueados / fontes indisponíveis"))
-        row=QHBoxLayout();l.addLayout(row)
+        row=QBoxLayout(QBoxLayout.LeftToRight);l.addLayout(row);self.acoes=row
         self.refresh=button("Atualizar registros",self.carregar,"refresh","blue");row.addWidget(self.refresh)
         row.addWidget(button("Consultar histórico",lambda:janela.go("historico"),"history"));row.addStretch()
         self.notice=label("Consulte as alterações registradas para restaurar os valores anteriores.","sub");self.notice.setWordWrap(True);l.addWidget(self.notice)
@@ -122,6 +122,7 @@ class PainelReversao(QWidget):
 
     def reflow(self,largura):
         """Preserva duas colunas no painel amplo e empilha cartões em telas estreitas."""
+        self.acoes.setDirection(QBoxLayout.LeftToRight if largura>=800 else QBoxLayout.TopToBottom)
         colunas=2 if largura>=800 else 1
         if self.colunas==colunas:return
         self.colunas=colunas

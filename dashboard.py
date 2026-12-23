@@ -52,7 +52,7 @@ def _cartao_atalho(self,titulo,icone,acao,pagina,descricao=None):
     nome.setMinimumWidth(0)
     if descricao is not None:
         col=QVBoxLayout();col.setSpacing(0);col.addWidget(nome)
-        texto=DescricaoCartao(descricao);col.addWidget(texto)
+        texto=DescricaoCartao(descricao);texto.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);col.addWidget(texto)
         texto.setAttribute(Qt.WA_TransparentForMouseEvents);l.addLayout(col,1)
         b.setToolTip(tr(descricao))
     else:l.addWidget(nome,1)
@@ -70,7 +70,7 @@ def dashboard(self,l):
     welcome=box(l,True);welcome.setContentsMargins(10,5,10,5)
     welcome.addWidget(IconeLabel("monitor",25,"actionIcon",36))
     col=QVBoxLayout();col.setSpacing(1)
-    col.addWidget(label("Bem-vindo ao WinOptimus","heading"))
+    titulo=label("Bem-vindo ao WinOptimus","heading");titulo.setWordWrap(True);col.addWidget(titulo)
     self.os=label("Informações do sistema","sub");self.os.setWordWrap(True);col.addWidget(self.os)
     welcome.addLayout(col,1)
     welcome.addWidget(self.action("Hardware","cpu"),0)
@@ -79,7 +79,7 @@ def dashboard(self,l):
                      ("Armazenamento","disk"),("Rede","network")):
         f=QFrame();f.setObjectName("card")
         v=QVBoxLayout(f);v.setContentsMargins(9,5,9,5);v.setSpacing(2)
-        top=QHBoxLayout();top.setSpacing(4);top.addWidget(IconeLabel(ico,16));top.addWidget(label(nome,"section"),1)
+        top=QHBoxLayout();top.setSpacing(4);top.addWidget(IconeLabel(ico,16));titulo=label(nome,"section");titulo.setWordWrap(True);top.addWidget(titulo,1)
         v.addLayout(top)
         a=label("—","metric");a.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
         d=RotuloElidido("Aguardando","sub")
@@ -90,7 +90,7 @@ def dashboard(self,l):
         self.metrics.append((f,a,d,c))
     self.central_painel=QBoxLayout(QBoxLayout.LeftToRight);self.central_painel.setSpacing(8);l.addLayout(self.central_painel)
     analise=box(self.central_painel,weight=1);analise.setSpacing(4)
-    header=QHBoxLayout();header.addWidget(IconeLabel("activity",22));header.addWidget(label("Análise rápida do sistema","section"),1);analise.addLayout(header)
+    header=QHBoxLayout();header.addWidget(IconeLabel("activity",22));titulo=label("Análise rápida do sistema","section");titulo.setWordWrap(True);header.addWidget(titulo,1);analise.addLayout(header)
     self.analise_linhas={}
     for chave,titulo in analise_rapida.ITENS:
         row=QHBoxLayout();row.setSpacing(5)
@@ -135,7 +135,7 @@ def _grade(grid,widgets,colunas):
 def reflow_painel(self,largura):
     """Ajusta os cartões ao espaço real; não recria widgets nem perde seleção."""
     if not hasattr(self,"central_painel"):return
-    horizontal=largura>=800
+    horizontal=largura>=800 and sum(self.central_painel.itemAt(i).minimumSize().width() for i in range(self.central_painel.count()))+8<=largura
     self.central_painel.setDirection(QBoxLayout.LeftToRight if horizontal else QBoxLayout.TopToBottom)
     _grade(self.atalhos_grid,self.atalhos_cards,4 if largura>=850 or not horizontal and largura>=510 else 2)
     _grade(self.categorias_grid,self.categorias_cards,4 if largura>=830 else 2 if largura>=380 else 1)
