@@ -44,6 +44,7 @@ def history(self, l):
     self.history_group.currentIndexChanged.connect(self.filtrar_historico)
     l.addWidget(label("Clique duas vezes para consultar os detalhes.", "sub"))
     l.addWidget(t)
+    t.setUpdatesEnabled(False)
     try:
         from collections import deque
 
@@ -56,11 +57,15 @@ def history(self, l):
                         and len(row) == 4
                         and all(isinstance(x, str) for x in row)
                     ):
-                        self.row(row)
+                        self.row(row, refiltrar=False)
                 except ValueError:
                     continue
     except OSError:
         pass
+    finally:
+        # Filtrar apenas uma vez, em vez de percorrer toda a tabela a cada linha.
+        self.filtrar_historico()
+        t.setUpdatesEnabled(True)
 
 # Aplica os filtros à tabela sem modificar o arquivo persistido.
 def filtrar_historico(self,*_):
@@ -73,7 +78,7 @@ def filtrar_historico(self,*_):
         self.table.setRowHidden(i,not(matches and (group is None or GRUPO_ACAO.get(items[1].text())==group)))
 
 # Insere o resultado no topo e limita a quantidade de linhas na interface.
-def row(self, row):
+def row(self, row, refiltrar=True):
     t = self.table
     t.insertRow(0)
     for j, v in enumerate(row[:3]):
@@ -84,7 +89,7 @@ def row(self, row):
         t.setItem(0, j, cell)
     if t.rowCount() > 500:
         t.removeRow(500)
-    self.filtrar_historico()
+    if refiltrar:self.filtrar_historico()
     # Apenas manutenção concluída (não mera consulta ou solicitação) alimenta o resumo.
     if hasattr(self,"ultima_manutencao") and row[2] in ("Concluído","Executado","Reparo concluído") and row[1] in (
             "Limpeza completa","Reparar Windows","Otimizar discos","Corrigir referências do registro","Reparar barra de tarefas","Atualizar ícones"):

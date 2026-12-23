@@ -1,7 +1,7 @@
 name: Validar visual WinOptimus
 on:
   push:
-    branches: [feature/melhorias-winoptimus]
+    branches: [feature/melhorias-winoptimus, feature/modernizacao-visual]
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,8 +23,13 @@ jobs:
       - name: Dependências da interface
         shell: pwsh
         run: |
-          python -m pip install -r requirements.txt
+          python -m venv .validate
+          if ($LASTEXITCODE -ne 0) { throw 'Falha no ambiente de validação' }
+          .\.validate\Scripts\python.exe -m pip install --upgrade pip
+          if ($LASTEXITCODE -ne 0) { throw 'Falha no pip' }
+          .\.validate\Scripts\python.exe -m pip install -r requirements.txt
           if ($LASTEXITCODE -ne 0) { throw 'Dependências indisponíveis' }
+          (Resolve-Path .validate/Scripts).Path >> $env:GITHUB_PATH
       - name: Capturar as janelas reais e verificar fluxos
         shell: pwsh
         env:
@@ -61,10 +66,31 @@ jobs:
       - name: Regressões pontuais
         shell: pwsh
         run: |
-          foreach ($t in @('testar.py','testar_novidades.py','testar_incremental.py','testar_consultas_windows.py')) {
+          $env:WINOPTIMUS_TEST_NTFS_NATIVE = '1'
+          foreach ($t in @('testar.py','testar_novidades.py','testar_incremental.py','testar_consultas_windows.py','testar_modularizacao.py','testar_manutencao_unificada.py','testar_ntfs.py','testar_auditoria.py','benchmark_busca.py')) {
             python -u $t
             if ($LASTEXITCODE -ne 0) { throw "Falha: $t" }
           }
+      - name: Auditar dependências sem empacotar
+        shell: pwsh
+        run: |
+          $site = (python -c "import sysconfig; print(sysconfig.get_paths()['purelib'])").Trim()
+          python -m pip freeze > dependencias-validadas.txt
+          python -m venv .auditor
+          if ($LASTEXITCODE -ne 0) { throw 'Falha no ambiente de auditoria' }
+          .\.auditor\Scripts\python.exe -m pip install pip-audit
+          if ($LASTEXITCODE -ne 0) { throw 'Auditor indisponível' }
+          .\.auditor\Scripts\python.exe -m pip_audit --path $site --strict --format json --output auditoria-dependencias.json
+          if ($LASTEXITCODE -ne 0) { throw 'Auditoria de dependências não aprovada' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: auditoria-dependencias
+          path: |
+            dependencias-validadas.txt
+            auditoria-dependencias.json
+          if-no-files-found: warn
+          retention-days: 3
       - name: Validar consultas reais em VM descartável
         shell: pwsh
         run: |

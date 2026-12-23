@@ -53,7 +53,7 @@ def safe_path(s):
     for p in parts:
         if not PART.fullmatch(p) or p in (".", "..") or p.endswith((" ", ".")):
             raise ValueError("Caminho inválido: " + s)
-        if p.split(".")[0].rstrip(" ").upper() in {"CON","PRN","AUX","NUL",*[f"{prefix}{i}" for prefix in ("COM","LPT") for i in "123456789¹²³"]}:
+        if p.split(".")[0].rstrip(" ").upper() in {"CON","CONIN$","CONOUT$","PRN","AUX","NUL",*[f"{prefix}{i}" for prefix in ("COM","LPT") for i in "123456789¹²³"]}:
             raise ValueError("Nome reservado")
     if parts[0] not in ("WinOptimus.exe", "_internal", "Licencas") or (parts[0]=="WinOptimus.exe" and len(parts)!=1):
         raise ValueError("Arquivo fora do aplicativo")
@@ -77,15 +77,20 @@ def checked(base, name):
 def parse(raw, tag=None):
     if len(raw) > MAX_MANIFEST: raise ValueError("Manifesto grande demais")
     d = json.loads(raw)
-    if not isinstance(d, dict) or d.get("protocol") != 1 or not isinstance(d.get("version"), str) or not re.fullmatch(r"\d{1,6}\.\d{1,6}\.\d{1,6}",d["version"]):
+    if not isinstance(d, dict) or type(d.get("protocol")) is not int or d["protocol"] != 1 or not isinstance(d.get("version"), str) or not re.fullmatch(r"\d{1,6}\.\d{1,6}\.\d{1,6}",d["version"]):
         raise ValueError("Manifesto incompatível")
     if tag and "v"+d["version"] != tag: raise ValueError("Versão do manifesto incompatível")
     files = d.get("files")
     if not isinstance(files, list) or not 1 <= len(files) <= 10000: raise ValueError("Lista inválida")
-    seen=set(); blobs={}; total=0
+    seen=set(); prefixes={}; blobs={}; total=0
     for f in files:
         if not isinstance(f,dict): raise ValueError("Entrada inválida")
-        name=f.get("path"); safe_path(name)
+        name=f.get("path"); parts=safe_path(name)
+        # Uma mesma pasta Windows não pode aparecer com duas grafias no manifesto.
+        for i in range(1,len(parts)):
+            prefix="/".join(parts[:i])
+            if prefixes.setdefault(prefix.casefold(),prefix)!=prefix:
+                raise ValueError("Grafia conflitante de diretórios")
         lower=name.casefold()
         if lower in seen: raise ValueError("Arquivos duplicados")
         seen.add(lower)
@@ -108,13 +113,26 @@ def valid(p,f):
 def active(root):
     app=root/"App"
     if reparse(root) or reparse(app) or reparse(app/"current.txt"): raise ValueError("Pasta da instalação redirecionada")
-    slot=(app/"current.txt").read_text("ascii").strip()
+    # O ponteiro contém somente A/B e uma eventual quebra de linha.
+    with (app/"current.txt").open("rb") as stream:
+        raw=stream.read(9)
+    if len(raw)>8:raise ValueError("Ponteiro de atualização inválido")
+    slot=raw.decode("ascii").strip()
     if slot not in ("A","B") or reparse(app/slot): raise ValueError("Instalação inválida")
     return app/slot
 
-def plan(root, d):
-    a=active(root)
-    return [f for f in d["files"] if not valid(checked(a,f["path"]),f)]
+def check_cancel(cancel):
+    """Interrompe a preparação antes de modificar ou entregar a geração inativa."""
+    if cancel is not None and cancel.is_set():raise InterruptedError("Atualização cancelada")
+
+def plan(root, d, cancel=None):
+    """Identifica arquivos ausentes/alterados, com cancelamento entre verificações."""
+    a=active(root); missing=[]
+    for f in d["files"]:
+        check_cancel(cancel)
+        if not valid(checked(a,f["path"]),f):missing.append(f)
+    check_cancel(cancel)
+    return missing
 
 def clean_slot(p):
     if reparse(p): raise ValueError("Pasta de atualização redirecionada")
@@ -151,21 +169,23 @@ def unpack(blob, dest, f):
 
 def stage(root, raw, fetch, progress, cancel):
     d=parse(raw); a=active(root); b=a.parent/("B" if a.name=="A" else "A")
-    missing=plan(root,d); missing_paths={f["path"] for f in missing}; needed=sum({f["blob"]:f["packed"] for f in missing}.values())
+    missing=plan(root,d,cancel); missing_paths={f["path"] for f in missing}; needed=sum({f["blob"]:f["packed"] for f in missing}.values())
     # Reserve espaço para uma geração independente, inclusive para os arquivos reutilizados.
     if shutil.disk_usage(a.parent).free < sum(f["size"] for f in d["files"])+32*1024**2:
         raise OSError("Espaço insuficiente para preparar uma atualização segura")
+    check_cancel(cancel)
     clean_slot(b); b.mkdir()
     done=0; reused={}
     try:
         for f in d["files"]:
-            if cancel.is_set(): raise InterruptedError("Atualização cancelada")
+            check_cancel(cancel)
             dest=checked(b,f["path"]); dest.parent.mkdir(parents=True,exist_ok=True)
             src=checked(a,f["path"])
             if f["path"] in missing_paths:
                 src=reused.get(f["blob"])
                 if src is None:
                     blob=fetch(f,lambda n: progress(done+n,max(1,needed)))
+                    check_cancel(cancel)
                     unpack(blob,dest,f)
                     done+=f["packed"]; progress(done, max(1,needed))
                 else:
@@ -177,7 +197,9 @@ def stage(root, raw, fetch, progress, cancel):
                 shutil.copyfile(src,dest)
             if not valid(dest,f): raise ValueError("Arquivo local alterado durante preparação")
             if f["path"] in missing_paths: reused[f["blob"]]=dest
+        check_cancel(cancel)
         atomic(b/MANIFEST,raw)
+        check_cancel(cancel)
         return b
     except BaseException:
         clean_slot(b)

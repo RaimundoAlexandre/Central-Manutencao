@@ -24,9 +24,24 @@ def _saved():
     except (OSError, ValueError):
         return {}
 
+def _nome_valido(key,path):
+    """Restringe inclusive caminhos já gravados às ferramentas reconhecidas."""
+    nome=path.name.casefold()
+    return nome in {n.casefold() for n in TOOLS[key][1]} or (key=="chip" and nome.startswith("3dp_chip") and nome.endswith(".exe"))
+
+def _local(path):
+    """Evita consultar ou executar binários em compartilhamentos de rede."""
+    if not path.is_absolute():return False
+    if os.name=="nt":
+        import ctypes
+        if path.drive.startswith("\\"):return False
+        return ctypes.windll.kernel32.GetDriveTypeW(path.anchor) in (2,3)
+    return True
+
 def _valid(path):
+    """Verifica o cabeçalho PE e a localização; isso não autentica o fornecedor."""
     try:
-        if not path.is_absolute() or not path.is_file():
+        if not _local(path) or not _local(path.resolve()) or not path.is_file():
             return False
         with path.open("rb") as f:
             header = f.read(64)
@@ -37,7 +52,7 @@ def _valid(path):
                 return False
             f.seek(offset)
             return f.read(4) == b"PE\0\0"
-    except (OSError, ValueError):
+    except (OSError, ValueError, RuntimeError):
         return False
 
 def _path_dirs():
@@ -76,7 +91,7 @@ def localizar(key):
     dirs += _path_dirs()
     candidates.extend(d/n for d in dirs if d.is_absolute() for n in names)
     for p in candidates:
-        if _valid(p):
+        if _nome_valido(key,p) and _valid(p):
             if key == "directx" and p.name.casefold() == "dxsetup.exe":
                 if not (p.parent / "dsetup.dll").is_file() or not any(p.parent.glob("*.cab")):
                     continue
@@ -91,7 +106,7 @@ def selecionar(parent, key):
     if not path:
         return None
     p = Path(path)
-    nome_valido = p.name.casefold() in {n.casefold() for n in names} or (key == "chip" and p.name.casefold().startswith("3dp_chip") and p.suffix.casefold() == ".exe")
+    nome_valido = _nome_valido(key,p)
     if not _valid(p) or not nome_valido:
         QMessageBox.warning(parent, name, "Selecione o executável original: " + ", ".join(names))
         return None
@@ -102,7 +117,8 @@ def selecionar(parent, key):
     data[key] = str(p.resolve())
     try:
         CONFIG.parent.mkdir(parents=True, exist_ok=True)
-        CONFIG.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf8")
+        from incremental import atomic
+        atomic(CONFIG,json.dumps(data,ensure_ascii=False,indent=2).encode("utf8"))
     except OSError as e:
         QMessageBox.warning(parent, name, "Não foi possível salvar o caminho: " + str(e))
     return p.resolve()

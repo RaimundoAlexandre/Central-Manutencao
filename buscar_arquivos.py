@@ -189,12 +189,23 @@ class TelaBusca(QDialog):
             return ((combined[:index.LIMIT],more or interim_more or preview_more or len(combined)>index.LIMIT,total+interim_total,skipped,date),
                     cached,len(paths),elapsed,stable_key,preview_rows,preview_more,mft_attempted,bool(missing))
         self.executar(run,"search")
+    def caminho_local(self,path):
+        """Valida um resultado do cache antes de consultar seu caminho ou ícone."""
+        if (not path.is_absolute() or path.anchor not in self.selected_volumes
+                or any(part in (".","..") or ":" in part for part in path.parts[1:])):
+            return False
+        try:
+            # Confere os pais antes de acessar o arquivo, inclusive caminhos redirecionados.
+            return ntfs.safe_parent(path.anchor,path.parent,{}) and ntfs.row_for(path)[0] is not None
+        except (OSError,ValueError,ntfs.Unsupported):
+            return False
+
     def icone(self,name,path):
         ext=Path(name).suffix.casefold()
         if ext not in self.icons:
             generic=self.provider.icon(QFileIconProvider.IconType.File)
             # Um ícone por extensão; evita consultas por arquivo em grandes resultados.
-            if ext and ext not in (".exe",".dll",".lnk",".ico") and len(self.icons)<64:
+            if ext and ext not in (".exe",".dll",".lnk",".ico") and len(self.icons)<64 and self.caminho_local(Path(path)):
                 generic=self.provider.icon(QFileInfo(path))
             if len(self.icons)<64:self.icons[ext]=generic
             return generic
@@ -265,8 +276,7 @@ class TelaBusca(QDialog):
             live=index.volumes()
             if any(live.get(p.anchor)!=self.selected_volumes.get(p.anchor) or p.anchor not in live for p in paths):raise OSError("A unidade mudou. Reabra a busca.")
             for p in paths:
-                row,_=ntfs.row_for(p)
-                if row is None or not ntfs.safe_parent(p.anchor,p.parent,{}):
+                if not self.caminho_local(p):
                     raise FileNotFoundError("Arquivo movido, redirecionado ou excluído. Atualize o índice.")
             if key=="copy":
                 mime=QMimeData();mime.setUrls([QUrl.fromLocalFile(str(p)) for p in paths])

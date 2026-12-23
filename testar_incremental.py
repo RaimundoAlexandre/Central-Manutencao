@@ -46,9 +46,26 @@ class Incremental(unittest.TestCase):
         with self.assertRaises(InterruptedError): stage(self.root,self.raw,lambda *_:b"x",lambda *_:None,e)
         self.assertEqual(active(self.root).name,"A")
     def test_paths(self):
-        for path in ("../Dados/prefs","_internal/../evil","_internal/COM1.dll","_internal/COM¹.dll","_internal/CON .dll","_internal/C:bad","Ferramentas/x.exe"):
+        for path in ("../Dados/prefs","_internal/../evil","_internal/COM1.dll","_internal/COM¹.dll","_internal/CONIN$.dll","_internal/CONOUT$","_internal/CON .dll","_internal/C:bad","Ferramentas/x.exe"):
             bad=dict(self.files[1],path=path)
             with self.assertRaises(ValueError): parse(json.dumps(dict(protocol=1,version="1.3.5",files=[self.files[0],bad])).encode())
+    def test_cancelamento_tardio_preserva_ativo(self):
+        e=Event()
+        def progress(*_):
+            # A última notificação chega depois do último arquivo recebido.
+            if calls[-1]=="_internal/add.dll":e.set()
+        calls=[]
+        def fetch(f,_):
+            calls.append(f["path"]);return self.blobs[f["blob"]]
+        with self.assertRaises(InterruptedError):stage(self.root,self.raw,fetch,progress,e)
+        self.assertEqual(active(self.root).name,"A")
+        self.assertFalse((self.root/"App/B").exists())
+        self.assertEqual((self.root/"App/A/WinOptimus.exe").read_bytes(),b"old")
+    def test_manifesto_ambiguo_e_ponteiro_excedente(self):
+        for protocol,files in [(True,self.files),(1,[self.files[0],dict(self.files[1],path="_internal/A/a.dll"),dict(self.files[2],path="_internal/a/b.dll")])]:
+            with self.assertRaises(ValueError):parse(json.dumps(dict(protocol=protocol,version="1.3.5",files=files)).encode())
+        (self.root/"App/current.txt").write_bytes(b"A"+b" "*100)
+        with self.assertRaises(ValueError):active(self.root)
     def test_generations_independent(self):
         b=stage(self.root,self.raw,lambda f,_:self.blobs[f["blob"]],lambda *_:None,Event())
         (b/"_internal/reuse.dll").write_bytes(b"changed")

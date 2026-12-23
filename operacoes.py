@@ -454,6 +454,9 @@ def dispatch(self, name, mode, fn):
     timer.start(1000)
     self.progress.show()
     self.pending = (name, mode)
+    if mode=="reversao":
+        # Evita escolhas durante a restauração que seriam perdidas na releitura.
+        self.painel_otimizacoes.setEnabled(False)
     self.worker(fn, self.handle)
 
 # Interpreta o resultado na thread da interface; confirma etapas destrutivas antes de despachá-las.
@@ -476,7 +479,7 @@ def _handle(self, r):
     self.status.setText("Pronto")
     if mode=="reversao":
         # Invalida a consulta dos ajustes: a próxima abertura lê os valores efetivos.
-        p=self.painel_otimizacoes;p.iniciado=False;p.estado={};p.repor()
+        p=self.painel_otimizacoes;p.iniciado=False;p.estado={};p.repor();p.setEnabled(True)
         if self.pagina_atual=="otimizacao":p.carregar()
         self.painel_reversao.carregar()
         self.complete(name,r,registrar_detalhes=False)

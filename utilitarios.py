@@ -146,6 +146,7 @@ def analisar_pasta(raiz, minimo, duplicados, cancelar, estruturado=False):
                     if len(vazias)<500:vazias.append(str(pasta))
         except OSError:
             ignorados += 1
+    caminhos_exibidos=0
     for tamanho, caminhos in grupos.items():
         if len(caminhos) < 2:
             continue
@@ -182,14 +183,17 @@ def analisar_pasta(raiz, minimo, duplicados, cancelar, estruturado=False):
                 economia += tamanho * (len(iguais)-1)
                 total_repetidos+=1
                 if len(repetidos)<500:
-                    repetidos.append(f"{tamanho} bytes por cópia • {len(iguais)} arquivos\n" + "\n".join(iguais[:500]) + ("\n…demais caminhos omitidos." if len(iguais)>500 else ""))
+                    # Limita a apresentação, não a contagem nem a economia calculada.
+                    limite=min(500,max(0,5000-caminhos_exibidos))
+                    caminhos_exibidos+=min(limite,len(iguais))
+                    repetidos.append(f"{tamanho} bytes por cópia • {len(iguais)} arquivos\n" + "\n".join(iguais[:limite]) + ("\n…demais caminhos omitidos." if len(iguais)>limite else ""))
     linhas = [f"Itens ignorados ou inacessíveis: {ignorados}", "Nenhum arquivo foi alterado."]
     if duplicados:
         linhas += [f"Cópias adicionais • tamanho lógico estimado: {economia} bytes",
                    f"Grupos com conteúdo igual: {total_repetidos}", *repetidos]
     linhas += [f"Arquivos grandes: {total_grandes}"]
     linhas.extend(f"{n/1048576:.1f} MiB • {p}" for n,p in sorted(grandes, reverse=True)[:500])
-    linhas += [f"Pastas vazias: {total_vazias}", *vazias, "Exibidos até 500 resultados por categoria."]
+    linhas += [f"Pastas vazias: {total_vazias}", *vazias, "Exibidos até 500 resultados por categoria e 5.000 caminhos de arquivos duplicados."]
     texto="\n\n".join(linhas)
     if estruturado:
         return {"raiz":str(raiz),"grandes":sorted(grandes,reverse=True)[:500],"vazias":vazias,"repetidos":repetidos,

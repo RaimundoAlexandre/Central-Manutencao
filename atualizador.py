@@ -214,11 +214,14 @@ def consultar_incremental(root):
     from incremental import MANIFEST, MAX_MANIFEST, parse, plan
     try:
         d=json.loads(_ler(API, 4*1024**2))
+        if not isinstance(d,dict):raise AtualizacaoErro("Resposta inválida do GitHub.")
         if d.get("draft") or d.get("prerelease"): raise AtualizacaoErro("Versão estável indisponível.")
         tag=d["tag_name"]
+        if not isinstance(tag,str) or not re.fullmatch(r"v\d{1,6}\.\d{1,6}\.\d{1,6}",tag):raise AtualizacaoErro("Identificador de versão inválido.")
         if versao_numerica(tag)<=versao_numerica(VERSION): return None
         base=f"https://github.com/{REPO}/releases/download/{quote(tag,safe='')}/"
-        a=next((a for a in d["assets"] if a.get("name")==MANIFEST and a.get("state")=="uploaded"),None)
+        if not isinstance(d.get("assets"),list):raise AtualizacaoErro("Lista de arquivos inválida.")
+        a=next((a for a in d["assets"] if isinstance(a,dict) and a.get("name")==MANIFEST and a.get("state")=="uploaded"),None)
         if not a or a.get("browser_download_url")!=base+MANIFEST:
             raise AtualizacaoErro("Não há manifesto incremental compatível. Nenhum arquivo foi alterado.")
         digest=a.get("digest") or ""

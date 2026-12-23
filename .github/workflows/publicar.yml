@@ -107,6 +107,11 @@ jobs:
           $env:WINOPTIMUS_TEST_NTFS_NATIVE = '1'
           .\.buildenv\Scripts\python.exe testar_ntfs.py
           if ($LASTEXITCODE -ne 0) { throw 'Falha no índice de arquivos NTFS' }
+          # As etapas da modernização são regressões obrigatórias do candidato final.
+          foreach ($t in @('testar_fundacao_visual.py','testar_painel.py','testar_otimizacoes.py','testar_programas.py','testar_consultas_visuais.py','testar_armazenamento_reversao.py','testar_visual.py','testar_auditoria.py')) {
+            .\.buildenv\Scripts\python.exe -u $t
+            if ($LASTEXITCODE -ne 0) { throw "Falha: $t" }
+          }
       - name: Verificar protocolo incremental
         if: steps.versao.outputs.existing == 'false'
         shell: pwsh

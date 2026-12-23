@@ -95,12 +95,19 @@ class Tela(QDialog):
 
     def finalizar(self):
         r = self.resultado_pendente
+        cancelada = self.worker.cancelar.is_set()
         self.worker.deleteLater()
         self.worker = None
         self.barra.hide()
         self.fechar.setEnabled(True)
         self.fechar.setText(tr("Fechar"))
         self.acao.setEnabled(True)
+        # Um clique recebido enquanto o resultado estava na fila Qt ainda cancela.
+        # Nunca aceitamos/ativamos uma geração após esse pedido.
+        if cancelada:
+            estado_visual(self.status,"info")
+            self.status.setText(tr("Atualização cancelada"))
+            return
         if isinstance(r, Exception):
             estado_visual(self.status,"erro")
             self.status.setText(str(r))

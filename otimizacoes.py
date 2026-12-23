@@ -164,7 +164,7 @@ def aplicar(sid,mudancas):
                 dados.pop(k);salvar(path,dados)
             ok.append(k)
         except Exception as e:
-            erros.append(AJUSTES[k].titulo+": "+str(e))
+            erros.append((AJUSTES[k].titulo if k in AJUSTES else "Ajuste desconhecido")+": "+str(e))
             # Releitura antes de prosseguir; nunca usa um diário apenas em memória.
             dados=diario(path)
     return consultar(ctx),ok,erros
