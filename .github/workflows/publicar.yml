@@ -118,6 +118,16 @@ jobs:
             .\.buildenv\Scripts\python.exe -u $t
             if ($LASTEXITCODE -ne 0) { throw "Falha: $t" }
           }
+      - name: Verificar recuperação integrada
+        if: steps.versao.outputs.existing == 'false'
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          .\.buildenv\Scripts\python.exe preparar_tsk.py
+          if ($LASTEXITCODE -ne 0) { throw 'Motor de recuperação indisponível' }
+          .\.buildenv\Scripts\python.exe testar_recuperacao.py
+          if ($LASTEXITCODE -ne 0) { throw 'Falha na recuperação integrada' }
       - name: Verificar protocolo incremental
         if: steps.versao.outputs.existing == 'false'
         shell: pwsh
@@ -140,6 +150,10 @@ jobs:
           if ((Get-FileHash $exe -Algorithm SHA256).Hash.ToLower() -ne $hash) { throw 'SHA-256 incompatível' }
           .\.buildenv\Scripts\python.exe -c "from pathlib import Path; from incremental import verify_slot; p=Path('dist/WinOptimus/App/A'); verify_slot(p,(p/'WinOptimus-manifest.json').read_bytes())"
           if ($LASTEXITCODE -ne 0) { throw 'Manifesto não corresponde à compilação' }
+          foreach ($exe in @('fls', 'icat', 'istat')) {
+            & "dist/WinOptimus/App/A/_internal/tsk/bin/$exe.exe" -V
+            if ($LASTEXITCODE -ne 0) { throw "Motor não funcional no pacote: $exe" }
+          }
       - name: Validar migração e ativação real no Windows
         if: steps.versao.outputs.existing == 'false'
         shell: pwsh

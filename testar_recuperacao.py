@@ -37,6 +37,7 @@ assert interpretar(b"0|/recuperar.txt (deleted)|38-128-1|-/rrwxrwxrwx|0|0|500|1|
 assert interpretar(b"0|/recuperar.txt ($FILE_NAME) (deleted)|38-48-2|-/rrwxrwxrwx|0|0|92|1|1|1|1\r\n") is None
 assert listar_destinos(volumes([disco(0), disco(1)])[1], [disco(0), disco(1)]) == [volumes([disco(0), disco(1)])[0]]
 assert registro("atual.txt", "") is None
+assert registro("$OrphanFiles/$EMPTY_VOLUME_LABEL") is None
 assert registro("a.txt:ads") is None
 assert nome_seguro("CON.txt").startswith("_")
 assert "/" not in nome_seguro("../teste.txt")

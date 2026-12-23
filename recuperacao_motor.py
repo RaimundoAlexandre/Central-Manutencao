@@ -112,6 +112,8 @@ def interpretar(linha):
     if not marca or not caminho.startswith("/") or not INODE.fullmatch(inode) or not re.match(r"^(?:r|-)\/(?:r|-)", modo):
         return None
     caminho = caminho[:-len(marca)]
+    if caminho == "/$OrphanFiles/$EMPTY_VOLUME_LABEL":
+        return None  # Entrada sintética exFAT, não é arquivo do usuário.
     if not caminho.rsplit("/", 1)[-1] or ":" in caminho or any(ord(c) < 32 for c in caminho):
         return None
     try:

@@ -1,3 +1,9 @@
+## WinOptimus 1.4.5
+
+- Recuperação integrada: busca de arquivos excluídos por metadados, seleção múltipla, filtros por nome, extensão e categoria, ícones por tipo e rolagem independente. Motor The Sleuth Kit 4.15.0 empacotado, sem console, Store ou instalação separada.
+- Origem somente para leitura; destino obrigatório em outro disco identificado, pasta exclusiva sem sobrescrita e revalidação de registros antes da extração. Status conservadores: possível não significa íntegro. Arquivos sobrescritos, eliminados pelo TRIM e registros reutilizados podem ser irrecuperáveis; esta versão não faz busca por assinaturas sem metadados. A busca é limitada a 250 mil registros.
+- Mantém os temas, funcionalidades e protocolo de atualização desde a 1.3.13. Distribuição sem assinatura Authenticode independente.
+
 ## WinOptimus 1.4.4
 
 - Análise rápida: resumo compacto com índice orientativo (OK=1, atenção=0,5, falha=0; consultas informativas ou inconclusivas não entram no cálculo), contagem de verificações e última análise. O índice não é um benchmark nem certifica a saúde do PC.

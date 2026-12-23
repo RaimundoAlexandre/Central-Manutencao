@@ -1,5 +1,6 @@
 """Tela integrada de busca e recuperação, com tabela virtualizada e trabalho assíncrono."""
 from threading import Event
+from pathlib import PureWindowsPath
 from PySide6.QtCore import Qt, QAbstractTableModel, QModelIndex, QSortFilterProxyModel, Signal, QThread
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QComboBox, QLineEdit,
                                QTableView, QHeaderView, QInputDialog, QAbstractItemView)
@@ -215,6 +216,7 @@ class TelaRecuperacao(QDialog):
         l.addWidget(self.aviso)
         self.status = label("Escolha uma unidade para iniciar.", "sub")
         self.status.setWordWrap(True)
+        self.status.setTextInteractionFlags(Qt.TextSelectableByMouse)
         l.addWidget(self.status)
         self.progresso = barra_progresso(9, texto=False)
         self.progresso.hide()
@@ -315,7 +317,7 @@ class TelaRecuperacao(QDialog):
         elif self.modo == "recuperacao":
             pasta, itens = resultado
             n = sum(s.startswith("Extraído") for _, s in itens)
-            self.status.setText(f"{n} extraído(s), {len(itens)-n} não recuperado(s). Destino: {pasta}")
+            self.status.setText(f"{n} extraído(s), {len(itens)-n} não recuperado(s). Destino: {self.destino_atual.letra}:\\{PureWindowsPath(pasta).name}")
 
     def terminar(self):
         modo, resultado = self.modo, self.ultimo
@@ -338,6 +340,7 @@ class TelaRecuperacao(QDialog):
                   f"Salvar {len(registros)} arquivo(s) em outro disco. Escolha o destino:", nomes, 0, False)
             if ok:
                 destino = destinos[nomes.index(nome)]
+                self.destino_atual = destino
                 self.status.setText("Revalidando os registros selecionados…")
                 self.trabalhar("recuperacao", lambda j: motor.recuperar_selecao(origem, destino, registros, j.cancelar, j.progresso.emit))
             else:
