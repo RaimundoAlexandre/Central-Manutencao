@@ -40,6 +40,9 @@ with patch("disco_operacoes.ps") as ps:
     recusa(lambda:editar_volume(ident,"letra","C"))
     recusa(lambda:criar_virtual({"BusType":"NVMe","Number":2},2**20))
     assert ps.call_count==1
+    criar_virtual(dict(BusType="File Backed Virtual",Number=2,UniqueId="teste"),2**20)
+    script=ps.call_args.args[0]
+    assert script.index("$atual=Get-Disk") < script.index("Format-Volume -Partition $q") and "$q.UniqueId -cne $p.UniqueId" in script
 
 app=QApplication([]);app.setStyle("Fusion");w=Window(False)
 dest=Path("capturas-correcoes");dest.mkdir(exist_ok=True)

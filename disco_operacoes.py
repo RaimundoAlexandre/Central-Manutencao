@@ -90,6 +90,11 @@ if(@($d).Count -ne 1 -or $d.UniqueId -cne {uid} -or $d.BusType.ToString() -ne 'F
   $d.IsBoot -ne $false -or $d.IsSystem -ne $false -or $d.IsOffline -ne $false -or $d.IsReadOnly -ne $false -or $d.PartitionStyle -ne 'GPT' -or $d.LargestFreeExtent -lt {tamanho}){{throw 'Disco alterado, protegido ou espaço insuficiente.'}}
 $p=New-Partition -DiskNumber $d.Number -Size {tamanho} -AssignDriveLetter
 if(@($p).Count -ne 1 -or $p.DiskNumber -ne $d.Number -or $p.IsBoot -ne $false -or $p.IsSystem -ne $false){{throw 'Partição recém-criada não confirmada.'}}
-Format-Volume -Partition $p -FileSystem NTFS -Confirm:$false | Out-String
+# Revalida o mesmo disco virtual e a partição criada antes de formatar.
+$atual=Get-Disk -Number $d.Number
+if(@($atual).Count -ne 1 -or $atual.UniqueId -cne {uid} -or $atual.BusType.ToString() -ne 'File Backed Virtual' -or $atual.IsBoot -ne $false -or $atual.IsSystem -ne $false -or $atual.IsOffline -ne $false -or $atual.IsReadOnly -ne $false -or $atual.PartitionStyle -ne 'GPT'){{throw 'Disco alterado após criação.'}}
+$q=Get-Partition -DiskNumber $atual.Number -PartitionNumber $p.PartitionNumber
+if(@($q).Count -ne 1 -or -not $p.UniqueId -or -not $p.Guid -or $q.UniqueId -cne $p.UniqueId -or $q.Guid -ne $p.Guid -or $q.Offset -ne $p.Offset -or $q.Size -ne $p.Size -or $q.IsBoot -ne $false -or $q.IsSystem -ne $false -or $q.GptType -ne '{{EBD0A0A2-B9E5-4433-87C0-68B6B72699C7}}'){{throw 'Identidade da nova partição não confirmada.'}}
+Format-Volume -Partition $q -FileSystem NTFS -Confirm:$false | Out-String
 """
     return ps(script,3600)
