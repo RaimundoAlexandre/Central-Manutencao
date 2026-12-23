@@ -381,6 +381,31 @@ def buscar_ntfs(origem, cancelar, lote, limite, escopo, lixeira):
     return completo
 
 
+def fat_inicio_livre(origem, r, cancelar):
+    """Confirma metadados e início recuperável em FAT, sem ler conteúdo.
+    
+    Uma entrada antiga de renomeação pode apontar para clusters ainda alocados.
+    O istat usa a análise de alocação do TSK e emite setores recuperáveis somente
+    se conseguir construir a extensão. Recusa resultado ausente ou ambíguo.
+    """
+    confirmado = False
+    def ler(saida):
+        nonlocal confirmado
+        livre = setores = False
+        for linha in linhas(saida):
+            texto = linha.strip()
+            if re.fullmatch(rb"(?i)Not Allocated(?: File)?", texto):
+                livre = True
+            elif texto == b"Sectors:":
+                setores = True
+            elif setores and texto:
+                confirmado = livre and bool(re.fullmatch(rb"[0-9]+(?:\s+[0-9]+)*", texto)) and int(texto.split()[0]) > 0
+                return False  # Basta o primeiro setor; encerra sem ler conteúdo.
+        return False
+    executar("istat.exe", [*argumentos(origem), r.inode], cancelar, ler, timeout=60)
+    return confirmado
+
+
 def buscar(origem, cancelar, lote, virtual=False, limite=LIMITE, escopo="", lixeira=False):
     """Busca excluídos na unidade ou somente na árvore do diretório selecionado."""
     validar(origem, virtual=virtual)
@@ -405,6 +430,8 @@ def buscar(origem, cancelar, lote, virtual=False, limite=LIMITE, escopo="", lixe
             if prefixo:
                 r = replace(r, caminho=prefixo + r.caminho)
             if not caminho_ausente(origem, r.caminho):
+                continue
+            if r.tamanho > 0 and not fat_inicio_livre(origem, r, cancelar):
                 continue
             if lixeira:
                 pai, nome = r.caminho.rsplit("/", 1)

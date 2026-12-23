@@ -1,7 +1,7 @@
 ## WinOptimus 1.4.7
 
 - Recuperação NTFS: leitura sequencial da MFT, selecionando somente registros base não alocados, sem percorrer conteúdo de arquivos ativos. Caminhos verificados pelas referências e sequências de diretórios; nomes existentes e registros reutilizados são descartados.
-- Mantém a seleção de pasta, Lixeira, filtros, temas e a proteção do destino. FAT32/exFAT também descartam registros reutilizados e caminhos existentes.
+- Mantém a seleção de pasta, Lixeira, filtros, temas e a proteção do destino. FAT32/exFAT também descartam registros reutilizados, caminhos existentes e entradas sem início recuperável identificado.
 - Registros sem caminho validável não são exibidos. Metadados ausentes, sobrescrita e TRIM limitam a recuperação; nenhum arquivo é declarado íntegro automaticamente.
 
 ## WinOptimus 1.4.6
