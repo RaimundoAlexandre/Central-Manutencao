@@ -56,3 +56,8 @@ Commit testado: 8cd499d7c5f314bfee0e829ba2df871fc21bfba6. Wheel CPython 3.12 x64
 | Pico de RSS reconciliação (MiB) | 44,390625 | 46,234375 |
 
 Redução total aproximada de 4,2% na criação e 13,3% na reconciliação; resultados não extrapoláveis a unidades reais. As etapas restantes da reconciliação (incluindo comparação e atualização SQLite) consumiram aproximadamente 0,507 s mesmo com Rust. Não promover automaticamente à main: otimizar o trabalho evitável da reconciliação e avaliar indexação NTFS direta com garantias de equivalência antes de distribuir um binário adicional. A versão 1.4.16 continua inalterada.
+
+## Segunda candidata: enumeração Win32 com buffer grande
+Após o primeiro benchmark, a prioridade permanece a indexação completa. A biblioteca padrão Rust já usa FindFirstFileExW no Windows, mas de forma conservadora (sem LARGE_FETCH). A segunda candidata utiliza a opção FIND_FIRST_EX_LARGE_FETCH e WIN32_FIND_DATAW diretamente; o buffer maior pode reduzir chamadas ao sistema. Sem acesso ao conteúdo, sem driver, sem MFT bruta. Mantém leitura somente de metadados, RAII para handles, exclusão de reparse points, prefixo de caminhos longos, fallback sem flag se o driver a rejeitar. Nova dependência windows-sys fixada em 0.59.0. Não alterar a busca/FTS ou as regras conservadoras do USN. Testar equivalência e comparar com Python usando 50 mil arquivos antes de qualquer distribuição.
+
+Fontes: https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-findfirstfileexw ; https://learn.microsoft.com/en-us/windows/win32/api/minwinbase/ns-minwinbase-win32_find_dataw ; https://doc.rust-lang.org/stable/std/fs/fn.read_dir.html ; https://rust.googlesource.com/rust/+/43ba58a79a834440c9604ce423e43085f60f2217/library/std/src/sys/fs/windows.rs

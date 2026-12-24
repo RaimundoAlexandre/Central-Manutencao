@@ -44,7 +44,7 @@ jobs:
       - name: Regressões e benchmark
         shell: pwsh
         env:
-          ARQUIVOS: ${{ inputs.arquivos || 20000 }}
+          ARQUIVOS: ${{ inputs.arquivos || 50000 }}
         run: |
           python -m unittest testar_indice_rust.py testar_ntfs.py
           if ($LASTEXITCODE -ne 0) { throw 'Falha de equivalência' }

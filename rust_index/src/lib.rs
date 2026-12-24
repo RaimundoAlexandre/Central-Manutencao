@@ -1,9 +1,15 @@
 //! Varredura de metadados em lotes. Não abre conteúdo, não grava banco ou volume.
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
+#[cfg(not(windows))]
 use std::fs::{self, Metadata, ReadDir};
+#[cfg(windows)]
+mod win32;
+#[cfg(windows)]
+use win32::Directory as ReadDir;
 use std::io;
 use std::path::{Path, PathBuf};
+#[cfg(not(windows))]
 use std::time::UNIX_EPOCH;
 
 type FileRow = (String, String, u64, f64);
@@ -17,6 +23,7 @@ fn path_text(path: &Path) -> io::Result<String> {
     })
 }
 
+#[cfg(not(windows))]
 fn timestamp(meta: &Metadata) -> io::Result<f64> {
     Ok(match meta.modified()?.duration_since(UNIX_EPOCH) {
         Ok(d) => d.as_secs_f64(),
@@ -24,17 +31,10 @@ fn timestamp(meta: &Metadata) -> io::Result<f64> {
     })
 }
 
-/// Reparse points incluem junctions e montagens; não percorremos nenhuma delas.
 #[cfg(windows)]
-fn redirected(meta: &Metadata) -> bool {
-    use std::os::windows::fs::MetadataExt;
-    meta.file_type().is_symlink() || (meta.file_attributes() & 0x400 != 0)
-}
-
+fn open_directory(path: &Path) -> io::Result<ReadDir> {win32::Directory::open(path)}
 #[cfg(not(windows))]
-fn redirected(meta: &Metadata) -> bool {
-    meta.file_type().is_symlink()
-}
+fn open_directory(path: &Path) -> io::Result<ReadDir> {fs::read_dir(path)}
 
 #[pyclass]
 struct Scanner {
@@ -60,7 +60,7 @@ impl Scanner {
                     let done = dirs.is_empty();
                     return Ok((files, dirs, skipped, done));
                 };
-                match fs::read_dir(&folder) {
+                match open_directory(&folder) {
                     Ok(it) => self.active = Some((folder, it)),
                     Err(e) if folder == self.root => return Err(e),
                     Err(_) => { skipped += 1; continue; }
@@ -81,26 +81,36 @@ impl Scanner {
                 }
                 Some(Ok(entry)) => entry,
             };
-            let meta = match entry.metadata() {
-                Ok(value) => value,
-                Err(_) => { skipped += 1; continue; }
+            #[cfg(windows)]
+            let (name_os, path, directory, regular, modified, size) = {
+                let folder = &self.active.as_ref().ok_or_else(|| io::Error::other("Iterador ausente"))?.0;
+                let path = folder.join(&entry.name);
+                (entry.name, path, entry.directory, entry.regular, entry.modified, entry.size)
             };
-            if redirected(&meta) { continue; }
-            let path = entry.path();
-            // Não perde informações de normalização de nomes; o Python decide exclusões.
-            if meta.is_dir() || meta.is_file() {
-                let name = entry.file_name().into_string().map_err(|_| {
+            #[cfg(not(windows))]
+            let (name_os, path, directory, regular, modified, size) = {
+                let meta=match entry.metadata() {
+                    Ok(value)=>value,
+                    Err(_)=>{skipped+=1;continue;}
+                };
+                if meta.file_type().is_symlink() {continue;}
+                let modified=match timestamp(&meta) {
+                    Ok(value)=>value,
+                    Err(_)=>{skipped+=1;continue;}
+                };
+                (entry.file_name(),entry.path(),meta.is_dir(),meta.is_file(),modified,meta.len())
+            };
+            // Normalização e exclusões Unicode ficam com Python.
+            if directory || regular {
+                let name=name_os.into_string().map_err(|_| {
                     io::Error::new(io::ErrorKind::InvalidData, "Nome não representável em Unicode")
                 })?;
-                let text = path_text(&path)?;
-                if meta.is_dir() {
+                let text=path_text(&path)?;
+                if directory {
                     self.offered.push(path);
-                    dirs.push((name, text));
+                    dirs.push((name,text));
                 } else {
-                    match timestamp(&meta) {
-                        Ok(modified) => files.push((name, text, meta.len(), modified)),
-                        Err(_) => skipped += 1,
-                    }
+                    files.push((name,text,size,modified));
                 }
             }
         }
