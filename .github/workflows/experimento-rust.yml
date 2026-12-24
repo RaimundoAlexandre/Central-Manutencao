@@ -1,5 +1,8 @@
 name: Experimento de indexação Rust (sem publicação)
 on:
+  push:
+    branches: ['experimento/indexacao-rust']
+    paths: ['rust_index/**', 'indice_rust.py', 'indice_arquivos.py', 'testar_indice_rust.py', 'benchmark_indice_rust.py', '.github/workflows/experimento-rust.yml']
   workflow_dispatch:
     inputs:
       arquivos:
@@ -26,12 +29,13 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal
           if ($LASTEXITCODE -ne 0) { throw 'Falha no toolchain Rust' }
-          python -m pip install 'maturin>=1.8,<2'
+          python -m pip install 'maturin>=1.8,<2' 'psutil>=6,<8'
           if ($LASTEXITCODE -ne 0) { throw 'Falha no Maturin' }
           rustup run stable cargo generate-lockfile --manifest-path rust_index/Cargo.toml
           if ($LASTEXITCODE -ne 0) { throw 'Falha no lockfile' }
           rustup run stable cargo tree --locked --manifest-path rust_index/Cargo.toml
           if ($LASTEXITCODE -ne 0) { throw 'Falha na árvore de dependências' }
+          $env:RUSTUP_TOOLCHAIN = "stable"
           maturin build --locked --release --manifest-path rust_index/Cargo.toml --interpreter python --out wheels
           if ($LASTEXITCODE -ne 0) { throw 'Falha na extensão Rust' }
           $wheel = Get-ChildItem wheels/*.whl | Select-Object -First 1
@@ -40,11 +44,11 @@ jobs:
       - name: Regressões e benchmark
         shell: pwsh
         env:
-          ARQUIVOS: ${{ inputs.arquivos }}
+          ARQUIVOS: ${{ inputs.arquivos || 20000 }}
         run: |
           python -m unittest testar_indice_rust.py testar_ntfs.py
           if ($LASTEXITCODE -ne 0) { throw 'Falha de equivalência' }
-          python benchmark_indice_rust.py --arquivos $env:ARQUIVOS | Out-File -Encoding utf8 benchmark-rust.json
+          python benchmark_indice_rust.py --arquivos $env:ARQUIVOS | Tee-Object -FilePath benchmark-rust.json
           if ($LASTEXITCODE -ne 0) { throw 'Falha no benchmark' }
       - uses: actions/upload-artifact@v4
         with:

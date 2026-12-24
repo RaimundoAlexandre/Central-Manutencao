@@ -35,7 +35,7 @@ Etapa seguinte, condicionada a resultados: avaliar leitura rápida da MFT para �
 - `indice_arquivos.montar(..., engine="rust")`: modo estrito para testes; `engine="auto"`: fallback; padrão Python. Também aceita WINOPTIMUS_INDEX_ENGINE na execução experimental.
 - `testar_indice_rust.py`: equivalência, filtros, exclusões, junctions, cancelamento, fallback, identidade e diagnóstico USN.
 - `benchmark_indice_rust.py --arquivos 5000 --repeticoes 3`: comparação alternada, tempo total e varredura+inserção, conferência de registros; não confundir com benchmark em unidades reais.
-- `.github/workflows/experimento-rust.yml`: validação manual e artefato, sem release. O workflow precisa existir na branch padrão para ficar disponível via workflow_dispatch; pode ser executado manualmente em ambiente Windows antes disso seguindo os comandos do YAML.
+- `.github/workflows/experimento-rust.yml`: validação e artefato sem release, acionada apenas por mudanças do experimento na branch isolada. Mede criação e reconciliação, CPU e RSS amostrada.
 - Antes de empacotar: congelar Cargo.lock e versão Maturin verificadas, auditar crates, confirmar wheel/arquivos .pyd no PyInstaller e manifesto incremental. Não alterar o pipeline de publicação estável nesta etapa.
 
 A captura do usuário mostra índice prévio com 480.656 arquivos e consulta de 0,003 s, enquanto uma nova varredura está ativa. Isso é compatível com reconciliação periódica; a captura não comprova a causa exata. O lote informa o motivo do fallback USN sem modificar frequência nem apagar o cache.
