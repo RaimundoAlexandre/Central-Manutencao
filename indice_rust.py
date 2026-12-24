@@ -27,6 +27,13 @@ def scan(root, db, table, stop, progress, snapshot=None):
         scanner = carregar()(str(Path(root)))
     except (OSError, RuntimeError, ValueError) as exc:
         raise MotorNativoIndisponivel(str(exc)) from exc
+    return gravar(scanner, db, table, stop, progress, snapshot)
+
+
+def gravar(scanner, db, table, stop, progress, snapshot=None):
+    """Ponte de lotes comum aos motores nativos; staging e Unicode idênticos."""
+    if table not in ("entries", "incoming"):
+        raise ValueError("Tabela de indexação inválida.")
     insert = f"INSERT INTO {table}(name,path,folded,ext,size,modified) VALUES(?,?,?,?,?,?)"
     batch = []
     count = skipped = 0

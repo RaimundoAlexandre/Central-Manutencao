@@ -213,16 +213,28 @@ def _refresh(root,dest,stop,progress,valid,checkpoint=None,scan=None):
         return result
 
 def montar(root,dest,stop,progress=lambda n:None,valid=lambda:True,*,auto=False,notice=lambda s:None,engine=None):
-    """Motor Python padrão; Rust opt-in. "auto" volta ao Python se a extensão falhar.
+    """Motor Python padrão; Rust/MFT opt-in. Modos automáticos voltam ao Python se falharem.
 
     A tentativa estrita "rust" propaga falhas para os testes e benchmark. A queda
     para Python reinicia toda a operação; transações e staging nativos são descartados.
     """
     if engine is None:
         engine=os.environ.get("WINOPTIMUS_INDEX_ENGINE","python")
-    if engine not in ("python","rust","auto"):
+    if engine not in ("python","rust","auto","mft","mft-auto","batch"):
         raise ValueError("Motor de indexação inválido.")
     scan=None
+    if engine in ("mft","mft-auto","batch"):
+        from indice_rust import MotorNativoIndisponivel
+        from indice_mft import scan as mft_scan
+        from functools import partial
+        try:
+            return _montar(root,dest,stop,progress,valid,auto=auto,notice=notice,
+                           scan=partial(mft_scan,batch_only=engine=="batch",notice=notice))
+        except MotorNativoIndisponivel as exc:
+            if engine!="mft-auto":raise
+            if stop.is_set():return None
+            notice(f"Motor MFT indisponível; reiniciando com Python ({exc}).")
+        return _montar(root,dest,stop,progress,valid,auto=auto,notice=notice)
     if engine!="python":
         from indice_rust import MotorNativoIndisponivel,scan as native_scan,carregar
         try:

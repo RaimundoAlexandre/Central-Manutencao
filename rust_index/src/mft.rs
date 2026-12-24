@@ -7,7 +7,7 @@ use windows_sys::Win32::{Foundation::HANDLE, System::IO::DeviceIoControl};
 
 const GET_RECORD: u32 = 0x00090068;
 const ORDINAL: u64 = 0x0000_ffff_ffff_ffff;
-type Metadata = (u64, u64, Vec<(u64, String)>);
+pub(crate) type Metadata = (u64, u64, Vec<(u64, String)>);
 type ResultRow = (u64, Option<Metadata>);
 
 fn u16_at(b: &[u8], n: usize) -> Option<u16> {
@@ -142,43 +142,54 @@ pub fn mft_walk_batch(py: Python<'_>, handle: usize, record_size: usize, cursor:
     Ok(py.allow_threads(move || -> io::Result<_> {
         use std::collections::HashSet;
         let wanted: HashSet<u64> = references.into_iter().collect();
-        let mut buffer = vec![0u8;record_size+16];
         let mut results = Vec::new();
-        let mut next = Some(cursor);
-        let mut count = 0;
         let mut parsed = 0;
-        for _ in 0..limit {
-            let Some(ordinal) = next else { break; };
-            let input = ordinal.to_le_bytes();
-            let mut used = 0u32;
-            // SAFETY: chamada síncrona, buffers dimensionados, handle emprestado.
-            if unsafe { DeviceIoControl(handle as HANDLE,GET_RECORD,input.as_ptr().cast(),8,
-                buffer.as_mut_ptr().cast(),buffer.len() as u32,&mut used,ptr::null_mut()) } == 0 {
-                return Err(io::Error::last_os_error());
-            }
-            let used = used as usize;
-            if used>buffer.len() || used<12 { return Err(io::Error::other("Resposta MFT inválida")); }
-            let output = &mut buffer[..used];
-            let returned = u64_at(output,0).unwrap();
-            let record = returned & ORDINAL;
-            let length = u32_at(output,8).unwrap() as usize;
-            if record>ordinal || length!=record_size || length>used-12 {
-                return Err(io::Error::other("Cursor/registro MFT inválido"));
-            }
-            let body = &mut output[12..12+length];
-            let seq = u16_at(body,16).ok_or_else(||io::Error::other("Sequência MFT ausente"))?;
-            let reference = ((seq as u64)<<48)|record;
-            if returned>>48 != 0 && returned>>48 != seq as u64 {
-                return Err(io::Error::other("Identidade MFT divergente"));
-            }
-            // Faz a leitura e o parsing dos metadados de todo o volume.
-            // Diretórios, extensões e casos não suportados são contabilizados, não tratados como arquivos.
-            let metadata = parse_record(body,reference);
-            count += 1;
+        let (next,count)=walk_records(handle,record_size,cursor,limit,|reference,metadata| {
             if metadata.is_some() { parsed += 1; }
             if wanted.contains(&reference) { results.push((reference,metadata)); }
-            next = record.checked_sub(1);
-        }
+            Ok(())
+        })?;
         Ok((next,count,parsed,results))
     })?)
+}
+
+/// Visitante nativo compartilha a leitura testada; não materializa a MFT no Python.
+pub(crate) fn walk_records(handle:usize,record_size:usize,cursor:u64,limit:usize,
+    mut visit:impl FnMut(u64,Option<Metadata>)->io::Result<()>)->io::Result<(Option<u64>,usize)> {
+    if handle==0 || handle==usize::MAX || !(512..=65536).contains(&record_size)
+        || record_size%512!=0 || cursor>ORDINAL || !(1..=8192).contains(&limit) {
+        return Err(io::Error::other("Parâmetros MFT inválidos"));
+    }
+    let mut buffer=vec![0u8;record_size+16];
+    let mut next=Some(cursor);
+    let mut count=0;
+    for _ in 0..limit {
+        let Some(ordinal)=next else {break};
+        let input=ordinal.to_le_bytes();
+        let mut used=0u32;
+        // SAFETY: IOCTL síncrono, buffers dimensionados, handle emprestado.
+        if unsafe {DeviceIoControl(handle as HANDLE,GET_RECORD,input.as_ptr().cast(),8,
+            buffer.as_mut_ptr().cast(),buffer.len() as u32,&mut used,ptr::null_mut())}==0 {
+            return Err(io::Error::last_os_error());
+        }
+        let used=used as usize;
+        if used>buffer.len() || used<12 {return Err(io::Error::other("Resposta MFT inválida"))}
+        let output=&mut buffer[..used];
+        let returned=u64_at(output,0).unwrap();
+        let record=returned&ORDINAL;
+        let length=u32_at(output,8).unwrap() as usize;
+        if record>ordinal || length!=record_size || length>used-12 {
+            return Err(io::Error::other("Cursor/registro MFT inválido"));
+        }
+        let body=&mut output[12..12+length];
+        let seq=u16_at(body,16).ok_or_else(||io::Error::other("Sequência MFT ausente"))?;
+        let reference=((seq as u64)<<48)|record;
+        if returned>>48!=0 && returned>>48!=seq as u64 {
+            return Err(io::Error::other("Identidade MFT divergente"));
+        }
+        visit(reference,parse_record(body,reference))?;
+        count+=1;
+        next=record.checked_sub(1);
+    }
+    Ok((next,count))
 }
