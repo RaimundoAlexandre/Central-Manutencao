@@ -6,8 +6,8 @@ import queue
 import subprocess
 import tempfile
 import threading
-import warnings
-from PIL import Image, ImageOps
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QImage, QImageReader, QImageWriter, QPainter
 
 FORMATOS = {"Imagens": ("JPG","PNG","WEBP","BMP","ICO"),
             "Áudio": ("MP3","WAV","FLAC","OGG","AAC"),
@@ -31,25 +31,45 @@ def destino_livre(origem, pasta, formato):
     return p
 
 def imagem(origem, temp, formato, qualidade):
-    """Preserva dimensões, corrige orientação EXIF e adapta transparência/ICO."""
-    with warnings.catch_warnings():
-        warnings.simplefilter("error",Image.DecompressionBombWarning)
-        with Image.open(origem,formats=["JPEG","PNG","WEBP","BMP","ICO"]) as im:
-            if getattr(im,"n_frames",1)>1:raise ValueError("Imagem animada não suportada; original preservado.")
-            im=ImageOps.exif_transpose(im)
-            if formato in ("JPG","BMP"):
-                rgba=im.convert("RGBA")
-                fundo=Image.new("RGB",rgba.size,"white")
-                fundo.paste(rgba,mask=rgba.getchannel("A"));im=fundo
-            elif formato=="ICO":
-                im=im.convert("RGBA");im.thumbnail((256,256),Image.Resampling.LANCZOS)
-                canvas=Image.new("RGBA",(256,256));canvas.paste(im,((256-im.width)//2,(256-im.height)//2));im=canvas
-            else:
-                im=im.convert("RGBA" if "A" in im.getbands() or "transparency" in im.info else "RGB")
-            opts={"quality":(95,82,60)[qualidade]} if formato in ("JPG","WEBP") else {}
-            if formato=="PNG":opts["compress_level"]=(3,6,9)[qualidade]
-            if formato=="WEBP" and qualidade==0:opts["lossless"]=True
-            im.save(temp,format="JPEG" if formato=="JPG" else formato,**opts)
+    """Usa os codecs Qt já distribuídos, com limite de alocação e orientação EXIF."""
+    ext=extensao(origem)
+    tipo=b"jpeg" if ext=="jpg" else ext.encode("ascii")
+    reader=QImageReader(str(origem),tipo);reader.setAutoTransform(True)
+    if not reader.canRead():raise ValueError(reader.errorString())
+    count=reader.imageCount()
+    if count>1 and ext!="ico":raise ValueError("Imagem animada não suportada; original preservado.")
+    # APNG nem sempre é exposto como animação pelo plugin PNG; acTL precede IDAT.
+    if ext=="png":
+        with origem.open("rb") as f:
+            f.read(8)
+            while True:
+                cab=f.read(8)
+                if len(cab)!=8 or cab[4:] in (b"IDAT",b"IEND"):break
+                if cab[4:]==b"acTL":raise ValueError("Imagem PNG animada não suportada.")
+                f.seek(int.from_bytes(cab[:4],"big")+4,1)
+    if ext=="ico" and count>1:
+        maior=0;escolhido=0
+        for i in range(min(count,64)):
+            if not reader.jumpToImage(i):break
+            size=reader.size();area=size.width()*size.height()
+            if area>maior:maior=area;escolhido=i
+        reader.jumpToImage(escolhido)
+    size=reader.size()
+    if not size.isValid() or size.width()*size.height()>48_000_000:raise ValueError("Imagem excede o limite de tamanho.")
+    im=reader.read()
+    if im.isNull():raise ValueError(reader.errorString())
+    if formato in ("JPG","BMP"):
+        fundo=QImage(im.size(),QImage.Format_RGB32);fundo.fill(Qt.white)
+        painter=QPainter(fundo);painter.drawImage(0,0,im);painter.end();im=fundo
+    elif formato=="ICO":
+        if im.width()>256 or im.height()>256:im=im.scaled(256,256,Qt.KeepAspectRatio,Qt.SmoothTransformation)
+        canvas=QImage(256,256,QImage.Format_ARGB32);canvas.fill(Qt.transparent)
+        painter=QPainter(canvas);painter.drawImage((256-im.width())//2,(256-im.height())//2,im);painter.end();im=canvas
+    writer=QImageWriter(str(temp),b"jpeg" if formato=="JPG" else formato.lower().encode("ascii"))
+    if formato=="JPG":writer.setQuality((95,82,60)[qualidade])
+    elif formato=="WEBP":writer.setQuality((100,82,60)[qualidade])
+    elif formato=="PNG":writer.setQuality((100,50,0)[qualidade])
+    if not writer.write(im):raise RuntimeError(writer.errorString())
 
 def argumentos(origem,temp,formato,qualidade):
     """Codificadores explícitos, primeira faixa de áudio/vídeo; nunca carrega URLs."""

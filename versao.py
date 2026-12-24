@@ -3,3 +3,4 @@ VERSION = "1.4.11"
 REPO = "RaimundoAlexandre/Central-Manutencao"
 SETUP_NAME = "WinOptimus-Setup.exe"
 APP_MUTEX = "Local\\WinOptimus.RaimundoAlexandre"
+# Revisão do candidato: conversão de imagens pelo Qt e auditoria preservada.

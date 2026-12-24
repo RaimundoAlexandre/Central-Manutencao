@@ -81,7 +81,7 @@ jobs:
           python -m pip install pip-audit
           if ($LASTEXITCODE -ne 0) { throw 'Auditor indisponível' }
           python -m pip_audit --path .buildenv/Lib/site-packages --strict --format json --output auditoria-dependencias.json
-          if ($LASTEXITCODE -ne 0) { throw 'Auditoria de dependências não aprovada' }
+          if ($LASTEXITCODE -ne 0) { if (Test-Path auditoria-dependencias.json) { Get-Content auditoria-dependencias.json }; throw 'Auditoria de dependências não aprovada' }
       - name: Verificar interface e regressões antes da compilação
         if: steps.versao.outputs.existing == 'false'
         shell: pwsh

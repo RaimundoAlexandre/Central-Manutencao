@@ -7,9 +7,8 @@ import wave
 from pathlib import Path
 from threading import Event
 from unittest.mock import patch
-from PIL import Image
 from PySide6.QtCore import Qt,QEvent,QCoreApplication
-from PySide6.QtGui import QKeyEvent
+from PySide6.QtGui import QKeyEvent,QImage,QImageReader,QImageWriter,QColor
 from PySide6.QtWidgets import QApplication
 from central import Window
 from tema import aplicar_tema
@@ -19,6 +18,8 @@ import descoberta_rede as dr
 from telas_utilitarios import TelaConversor,TelaRenomear,TelaRedeLocal
 from teste_perifericos import TelaPerifericos
 assert os.name=="nt","Validação exclusiva no Windows."
+app=QApplication([]);app.setStyle("Fusion")
+assert {b"jpeg",b"png",b"webp",b"bmp",b"ico"} <= {bytes(x) for x in QImageWriter.supportedImageFormats()}
 
 def recusa(fn):
     try:fn()
@@ -26,13 +27,12 @@ def recusa(fn):
     raise AssertionError("Operação deveria ser recusada.")
 
 with tempfile.TemporaryDirectory() as tmp:
-    p=Path(tmp);orig=p/"imagem.png";Image.new("RGBA",(35,27),(10,20,30,128)).save(orig);original=orig.read_bytes()
+    p=Path(tmp);orig=p/"imagem.png";img=QImage(35,27,QImage.Format_ARGB32);img.fill(QColor(10,20,30,128));assert img.save(str(orig));original=orig.read_bytes()
     for fmt in cv.FORMATOS["Imagens"]:
         r=cv.converter_lote([orig],p,"Imagens",fmt,0,Event(),lambda *_:None)
         assert len(r)==1 and not r[0][2],r
-        with Image.open(r[0][1]) as img:
-            assert img.format==("JPEG" if fmt=="JPG" else fmt)
-            assert img.size==((256,256) if fmt=="ICO" else (35,27))
+        reader=QImageReader(r[0][1]);assert bytes(reader.format())==(b"jpeg" if fmt=="JPG" else fmt.lower().encode())
+        img=reader.read();assert not img.isNull() and (img.width(),img.height())==((256,256) if fmt=="ICO" else (35,27))
     assert orig.read_bytes()==original and not list(p.glob(".winoptimus-*"))
     c=Event();c.set();assert cv.converter_lote([orig],p,"Imagens","JPG",1,c,lambda *_:None)==[]
     a=p/"a.txt";b=p/"b.txt";a.write_text("A");b.write_text("B")
@@ -69,7 +69,7 @@ with tempfile.TemporaryDirectory() as tmp:
     _,rows=dr.descobrir(d,Event(),lambda *_:None,lambda *_:"AA:BB:CC:DD:EE:FF");assert len(rows)==2 and rows[0][2]=="Gateway"
     assert len(dr.alvos(dict(d,prefixo=16))[1])==253
     stop=Event();stop.set();_,rows=dr.descobrir(d,stop,lambda *_:None,lambda *_:None);assert len(rows)==1
-    app=QApplication([]);app.setStyle("Fusion");w=Window(False)
+    w=Window(False)
     converter=TelaConversor(w);converter.incluir("Imagens",[str(orig)]);assert converter.iniciar.isEnabled()
     converter.tabs.setCurrentIndex(1);assert not converter.iniciar.isEnabled()
     converter.tabs.setCurrentIndex(0)
