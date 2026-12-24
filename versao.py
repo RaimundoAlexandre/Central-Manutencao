@@ -8,3 +8,4 @@ APP_MUTEX = "Local\\WinOptimus.RaimundoAlexandre"
 # Candidato 1.4.11: validação explícita da saída dos codecs Qt.
 # Candidato: teste independente de leitura pelo construtor Qt.
 # Ajusta Vorbis para qualidade VBR compatível com áudio mono.
+# Compacta os layouts dos utilitários conforme a validação Windows.

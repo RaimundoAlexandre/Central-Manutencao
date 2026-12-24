@@ -17,7 +17,7 @@ class TarefaDialogo(QDialog):
     progresso=Signal(object)
     def __init__(self,parent,titulo,sub,icone):
         super().__init__(parent);self.setWindowTitle(titulo);self.resize(900,545)
-        self.l=QVBoxLayout(self);self.l.setContentsMargins(16,14,16,14);self.l.setSpacing(10)
+        self.l=QVBoxLayout(self);self.l.setContentsMargins(14,10,14,10);self.l.setSpacing(6)
         painel(self.l,titulo,sub,icone)
         self.job=None;self.cancelar=Event();self.r=None;self.inicio=0
         self.timer=QTimer(self);self.timer.setInterval(500);self.timer.timeout.connect(self.tempo)
@@ -66,7 +66,7 @@ class ListaArquivos(QListWidget):
     novos=Signal(object)
     def __init__(self):
         super().__init__();self.setAcceptDrops(True);self.setSelectionMode(QAbstractItemView.ExtendedSelection)
-        self.setMinimumHeight(115)
+        self.setMinimumHeight(86)
     def dragEnterEvent(self,e):
         if e.mimeData().hasUrls() and all(u.isLocalFile() for u in e.mimeData().urls()):e.acceptProposedAction()
         else:e.ignore()
@@ -104,11 +104,11 @@ class TelaConversor(TarefaDialogo):
         super().__init__(parent,"Conversor de arquivos","Converta arquivos locais sem alterar os originais.","refresh")
         self.tabs=QTabWidget();self.l.addWidget(self.tabs,1);self.paginas={}
         for cat,formatos in cv.FORMATOS.items():
-            page=QWidget();col=QVBoxLayout(page);col.setContentsMargins(6,6,6,6)
-            card=box(col,weight=1)
-            head=QHBoxLayout();head.addWidget(label("Arquivos para conversão","section"));head.addStretch()
+            page=QWidget();col=QVBoxLayout(page);col.setContentsMargins(6,4,6,4);col.setSpacing(5)
+            card=box(col,weight=1);card.setContentsMargins(8,6,8,6);card.setSpacing(5)
+            head=QHBoxLayout();head.addWidget(label("Arquivos para conversão • arraste e solte","section"));head.addStretch()
             count=label("0 arquivos","sub");head.addWidget(count);card.addLayout(head)
-            lista=ListaArquivos();card.addWidget(lista,1);card.addWidget(label("Arraste os arquivos para a lista ou use Adicionar arquivos.","sub"))
+            lista=ListaArquivos();card.addWidget(lista,1);lista.setToolTip("Arraste os arquivos para a lista ou use Adicionar arquivos.")
             row=QHBoxLayout();row.addWidget(button("Adicionar arquivos",lambda c=cat:self.adicionar(c),"file"));row.addWidget(button("Remover seleção",lista.remover));row.addStretch();card.addLayout(row)
             opts=QHBoxLayout();formato=QComboBox();formato.addItems(formatos);qualidade=QComboBox();qualidade.addItems(["Alta","Equilibrada","Compacta"])
             opts.addWidget(label("Formato de saída"));opts.addWidget(formato,1);opts.addWidget(label("Qualidade"));opts.addWidget(qualidade,1);col.addLayout(opts)

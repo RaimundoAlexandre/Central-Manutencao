@@ -27,13 +27,13 @@ class Teclado(QWidget):
     def __init__(self):
         super().__init__();self.setFocusPolicy(Qt.StrongFocus)
         self.teclas={};self.testadas=set();self.ativas=set();self.repeticoes=0
-        l=QVBoxLayout(self);l.setContentsMargins(4,4,4,4)
+        l=QVBoxLayout(self);l.setContentsMargins(4,4,4,4);l.setSpacing(4)
         self.info=label("Clique nesta área e pressione as teclas. Atalhos reservados ao Windows podem não chegar ao app.","sub");self.info.setWordWrap(True);l.addWidget(self.info)
-        card=box(l)
+        card=box(l);card.setContentsMargins(6,5,6,5);card.setSpacing(3)
         for row in ROWS:
             r=QHBoxLayout();r.setSpacing(3);card.addLayout(r)
             for scan,nome in row:self.criar(r,scan,nome)
-        extra=box(l)
+        extra=box(l);extra.setContentsMargins(6,5,6,5);extra.setSpacing(3)
         for row in EXTRAS:
             r=QHBoxLayout();r.setSpacing(3);extra.addLayout(r)
             for scan,nome in row:self.criar(r,scan,nome)
