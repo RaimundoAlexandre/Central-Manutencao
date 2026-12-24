@@ -257,6 +257,7 @@ class TelaProgramas(QDialog):
                 # Uma falha não elimina inventários independentes, mas impede ações sobre leitura antiga.
                 self.tables[self.mode].setRowCount(0);self.carregadas.discard(self.mode)
                 self.identidades.pop(self.mode,None);self.resumos[self.mode].setText("—")
+                if self.integrado and self.mode=="inventario":self.resumos["espaco"].setText("—")
                 self.falhas[self.mode]="Consulta indisponível: "+(str(r).splitlines() or [type(r).__name__])[0][:220]
                 self.status.setToolTip(str(r));self.detalhar();self.estado_selecao()
             else:

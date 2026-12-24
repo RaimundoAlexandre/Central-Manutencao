@@ -45,7 +45,7 @@ for width, height in ((1280, 720), (1024, 650), (850, 600)):
                 assert seen[-1] == item.property("acao")
 from sistema import GROUPS
 integrados={"Gerenciar aplicativos","Instalar aplicativos","Aplicativos nativos"}
-assert set(seen) == {n for g in GROUPS.values() for n in g}-integrados
+assert set(seen) == {n for g in GROUPS.values() for n in g}-(integrados-{"Gerenciar aplicativos"})
 w.go("programas")
 for nome,idx in (("Gerenciar aplicativos",0),("Instalar aplicativos",4),("Aplicativos nativos",5)):
     w.painel_programas.mostrar_aba(nome)
