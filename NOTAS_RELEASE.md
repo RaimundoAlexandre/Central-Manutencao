@@ -1,3 +1,9 @@
+## WinOptimus 1.4.12
+
+- Início: acabamento grafite e azul com degradês, bordas iluminadas, cartões, gráficos e ícones refinados.
+- Menu lateral: novo fundo, destaque do item selecionado e estados de interação, sem mudar posições, ordem ou funções.
+- Temas claro e escuro preservados; atualização incremental pelo protocolo existente desde a 1.3.13.
+
 ## WinOptimus 1.4.11
 
 - Conversor de arquivos em lote: imagens (JPG/PNG/WEBP/BMP/ICO), áudio e vídeo; originais preservados, destino e qualidade. Áudio/vídeo reutilizam FFmpeg e FFprobe portáteis existentes; download oficial inicial se ausentes.
