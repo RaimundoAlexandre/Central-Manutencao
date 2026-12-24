@@ -161,11 +161,13 @@ def _folha_inicio(valor, icones):
 {raiz} QPushButton#action:pressed{{background:{hover};border-color:{foco}}}
 {raiz} QPushButton#action:focus{{border-color:{foco}}}
 {raiz} QPushButton#action:disabled{{background:{fundo};border-color:{PALETAS[valor]["borda"]};color:{PALETAS[valor]["desativado"]}}}
-{raiz} QPushButton#blue:enabled{{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #087fe2,stop:1 #154fae);border-color:#3299f0}}
-{raiz} QPushButton#blue:enabled:hover{{background:#246bc9;border-color:{foco}}}
-{raiz} QPushButton#blue:enabled:pressed{{background:#154fae;border-color:{foco}}}
+{raiz} QPushButton#blue:enabled{{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #087fe2,stop:1 #154fae);border-color:#3299f0;color:#ffffff;font-weight:600}}
+{raiz} QPushButton#blue:enabled:hover{{background:#246bc9;border-color:{foco};color:#ffffff}}
+{raiz} QPushButton#blue:enabled:pressed{{background:#154fae;border-color:{foco};color:#ffffff}}
 {raiz} QStackedWidget{{background:transparent}}
 """
+    if not escuro:
+        css = "\n".join(linha for linha in css.splitlines() if "QPushButton#blue" not in linha)
     for acento, (cor, contorno, tom_inicial) in _ACENTOS_INICIO[valor].items():
         css += f"""
 {raiz} QPushButton#action[acentoInicio="{acento}"]:enabled{{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {tom_inicial},stop:.5 {card},stop:1 {ultimo});border-color:{contorno}}}
