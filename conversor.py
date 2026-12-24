@@ -90,7 +90,8 @@ def argumentos(origem,temp,formato,qualidade):
     ac={"MP3":"libmp3lame","WAV":"pcm_s16le","FLAC":"flac","OGG":"libvorbis","AAC":"aac"}
     if formato in ac:
         args+=["-map","0:a:0","-vn","-c:a",ac[formato]]
-        if formato not in ("WAV","FLAC"):args+=["-b:a",bitrate]
+        if formato=="OGG":args+=["-q:a",str((8,5,2)[qualidade])]
+        elif formato not in ("WAV","FLAC"):args+=["-b:a",bitrate]
     else:
         args+=["-map","0:v:0","-map","0:a:0?","-sn","-dn"]
         if formato=="WEBM":

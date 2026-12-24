@@ -57,11 +57,13 @@ with tempfile.TemporaryDirectory() as tmp:
         for fmt in cv.FORMATOS["Áudio"]:
             r=cv.converter_lote([wav],p,"Áudio",fmt,1,Event(),lambda *_:None,ff,probe)
             assert r and not r[0][2],(fmt,r)
+            print(f"Áudio {fmt}: convertido")
         video=p/"teste.mp4"
-        subprocess.run([str(ff),"-hide_banner","-loglevel","error","-f","lavfi","-i","color=blue:s=64x64:d=0.3","-c:v","mpeg4",str(video)],check=True,timeout=30)
+        subprocess.run([str(ff),"-hide_banner","-loglevel","error","-f","lavfi","-i","color=blue:s=64x64:d=0.3","-i",str(wav),"-c:v","mpeg4","-c:a","aac",str(video)],check=True,timeout=30)
         for fmt in cv.FORMATOS["Vídeo"]:
             r=cv.converter_lote([video],p,"Vídeo",fmt,1,Event(),lambda *_:None,ff,probe)
             assert r and not r[0][2],(fmt,r)
+            print(f"Vídeo {fmt}: convertido")
         print("FFmpeg real: cinco formatos de áudio e cinco de vídeo aprovados.")
     else:
         raise RuntimeError("FFmpeg/FFprobe necessários à validação real dos formatos.")
