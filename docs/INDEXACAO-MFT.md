@@ -24,3 +24,5 @@ Pesquisa e desenho preparados; código de indexação MFT completa ainda não im
 
 ## Protótipo de leitura direta
 Implementado `mft_read_batch` em Rust: consulta somente leitura por IOCTL, valida ordinal e sequência, fixups, atributos e tamanho lógico; rejeita registros ambíguos ou com extensões. Benchmark Windows consulta apenas IDs de 5.001 caminhos temporários (5.000 IDs), incluindo hardlink, Unicode, dados residentes e não residentes. Enumeração MFT mede o volume real separadamente; nenhuma informação de terceiros é exportada. O benchmark não mede ainda construção SQLite completa, não é motor de produção e não demonstra ganho total. Continua faltando reconstrução com cobertura de ACLs e reconciliação completa. Não habilita diário, não lê setores diretamente, não altera volume, main ou versão.
+
+Primeira execução Windows: extensão compilada; 12 regressões passaram, uma ignorada. A amostra falhou antes da consulta MFT porque `DirEntry.stat()` zera `st_ino` no Windows. Corrigido para `os.stat()` fora da medição de enumeração; seleção de unidade com diário existente. Fonte: https://docs.python.org/3.12/library/os.html#os.DirEntry.stat.

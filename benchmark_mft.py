@@ -27,18 +27,28 @@ def measure(root):
         (folder / f"relatório-{i}.txt").write_bytes(b"x" * (31 if i % 2 else 8192))
     os.link(root / "0" / "relatório-0.txt", root / "1" / "alias.txt")
     expected = {}
+    listed = []
     t = perf_counter()
     for folder in root.iterdir():
-        parent = folder.stat().st_ino
         with os.scandir(folder) as entries:
             for entry in entries:
                 info = entry.stat(follow_symlinks=False)
-                ref = info.st_ino
-                if ref >> 64 or not ref >> 48 or not parent >> 48:
-                    raise RuntimeError("Identidade NTFS não representada em st_ino")
-                size, mtime, names = expected.setdefault(ref, (info.st_size, info.st_mtime_ns, set()))
-                names.add((parent, entry.name))
+                listed.append((Path(entry.path), info.st_size, info.st_mtime_ns))
     baseline = perf_counter() - t
+    # DirEntry.stat devolve st_ino=0 no Windows; os.stat é necessário
+    # para a referência de teste, não para a medição do scandir.
+    parents = {}
+    for path, size, mtime in listed:
+        if path.parent not in parents:
+            parents[path.parent] = path.parent.stat().st_ino
+        parent = parents[path.parent]
+        ref = path.stat().st_ino
+        if ref >> 64 or not ref >> 48 or not parent >> 48:
+            raise RuntimeError("Identidade NTFS não representada em os.stat")
+        old_size, old_mtime, names = expected.setdefault(ref, (size, mtime, set()))
+        if (size, mtime) != (old_size, old_mtime):
+            raise RuntimeError("Metadados de hardlink divergentes na referência")
+        names.add((parent, path.name))
     stop = Event()
     with ntfs.volume(root.anchor) as volume:
         data = volume.control(VOLUME_DATA)
@@ -92,9 +102,23 @@ def measure(root):
     }
 
 
+def test_location():
+    """Seleciona NTFS com diário existente, sem ativá-lo ou criar VHD."""
+    candidates = [Path.cwd(), Path(os.environ.get("SystemRoot", r"C:\Windows")) / "Temp"]
+    for folder in candidates:
+        if not folder.is_dir():
+            continue
+        try:
+            with ntfs.volume(folder.anchor) as v:
+                v.checkpoint()
+            return folder
+        except (OSError, ntfs.Unsupported):
+            continue
+    raise RuntimeError("Nenhum volume NTFS de teste possui diário acessível")
+
+
 if __name__ == "__main__":
-    # Usar a unidade real do workspace de CI em vez de criar VHD/diário.
-    with TemporaryDirectory(prefix="WinOptimus-MFT-", dir=os.getcwd()) as directory:
+    with TemporaryDirectory(prefix="WinOptimus-MFT-", dir=test_location()) as directory:
         report = measure(Path(directory))
     print(json.dumps(report, ensure_ascii=False, indent=2))
     if report["divergencias"] or report["metadados_rejeitados"] or not report["equivalencia_fixture"]:
