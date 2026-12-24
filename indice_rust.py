@@ -1,0 +1,59 @@
+"""Ponte experimental. Apenas a enumeração e metadados são executados em Rust."""
+from pathlib import Path
+
+
+class MotorNativoIndisponivel(RuntimeError):
+    """Falha da extensão ou contrato: permite reiniciar a indexação pelo Python."""
+
+
+def carregar():
+    """Importação opcional; a versão estável não depende do binário."""
+    try:
+        import winoptimus_index as native
+        if native.API_VERSION != 1:
+            raise ValueError("API nativa incompatível.")
+        return native.Scanner
+    except (ImportError, OSError, AttributeError, ValueError) as exc:
+        raise MotorNativoIndisponivel(str(exc)) from exc
+
+
+def scan(root, db, table, stop, progress, snapshot=None):
+    """Grava lotes no staging existente, sem alterar esquema ou normalização."""
+    if table not in ("entries", "incoming"):
+        raise ValueError("Tabela de indexação inválida.")
+    if stop.is_set():
+        return None
+    try:
+        scanner = carregar()(str(Path(root)))
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise MotorNativoIndisponivel(str(exc)) from exc
+    insert = f"INSERT INTO {table}(name,path,folded,ext,size,modified) VALUES(?,?,?,?,?,?)"
+    batch = []
+    count = skipped = 0
+    while not stop.is_set():
+        try:
+            rows, dirs, misses, done = scanner.next_batch(4096)
+            scanner.approve_dirs([name.casefold() not in ("system volume information", "$recycle.bin")
+                                  for name, _ in dirs])
+        except (OSError, RuntimeError, ValueError, UnicodeError) as exc:
+            raise MotorNativoIndisponivel(str(exc)) from exc
+        if stop.is_set():
+            return None
+        skipped += misses
+        batch.extend((name, path, name.casefold(), Path(name).suffix.casefold(), size, modified)
+                     for name, path, size, modified in rows)
+        while len(batch) >= 4096:
+            db.executemany(insert, batch[:4096])
+            del batch[:4096]
+            count += 4096
+            progress(count)
+            if stop.is_set():
+                return None
+            if snapshot and count % 16384 == 0:
+                snapshot(count, skipped)
+        if done:
+            if batch:
+                db.executemany(insert, batch)
+                count += len(batch)
+            return None if stop.is_set() else (count, skipped)
+    return None

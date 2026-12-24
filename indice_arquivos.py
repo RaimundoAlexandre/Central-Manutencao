@@ -180,14 +180,14 @@ def _scan(root,db,table,stop,progress,snapshot=None):
     if batch:db.executemany(insert,batch)
     return count,skipped
 
-def _refresh(root,dest,stop,progress,valid,checkpoint=None):
+def _refresh(root,dest,stop,progress,valid,checkpoint=None,scan=None):
     """Varre metadados em tabela temporária; modifica apenas registros alterados.
     Leitores continuam consultando a versão anterior até o commit."""
     with closing(_connect_write(dest)) as db:
         db.execute("PRAGMA temp_store=FILE")
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("CREATE TEMP TABLE incoming(name TEXT,path TEXT PRIMARY KEY,folded TEXT,ext TEXT,size INTEGER,modified REAL) WITHOUT ROWID")
-        result=_scan(root,db,"incoming",stop,progress)
+        result=(scan or _scan)(root,db,"incoming",stop,progress)
         if result is None or stop.is_set():return None
         db.commit() # staging não altera o índice persistente
         if not valid():raise RuntimeError("A unidade mudou durante a indexação.")
@@ -212,8 +212,31 @@ def _refresh(root,dest,stop,progress,valid,checkpoint=None):
         finally:db.set_progress_handler(None,0)
         return result
 
-def montar(root,dest,stop,progress=lambda n:None,valid=lambda:True,*,auto=False,notice=lambda s:None):
-    """Cria uma vez, depois faz sincronização incremental transacional."""
+def montar(root,dest,stop,progress=lambda n:None,valid=lambda:True,*,auto=False,notice=lambda s:None,engine=None):
+    """Motor Python padrão; Rust opt-in. "auto" volta ao Python se a extensão falhar.
+
+    A tentativa estrita "rust" propaga falhas para os testes e benchmark. A queda
+    para Python reinicia toda a operação; transações e staging nativos são descartados.
+    """
+    if engine is None:
+        engine=os.environ.get("WINOPTIMUS_INDEX_ENGINE","python")
+    if engine not in ("python","rust","auto"):
+        raise ValueError("Motor de indexação inválido.")
+    scan=None
+    if engine!="python":
+        from indice_rust import MotorNativoIndisponivel,scan as native_scan,carregar
+        try:
+            carregar()
+            return _montar(root,dest,stop,progress,valid,auto=auto,notice=notice,scan=native_scan)
+        except MotorNativoIndisponivel as exc:
+            if engine=="rust":raise
+            if stop.is_set():return None
+            notice(f"Motor Rust indisponível; reiniciando com Python ({exc}).")
+    return _montar(root,dest,stop,progress,valid,auto=auto,notice=notice)
+
+
+def _montar(root,dest,stop,progress,valid,*,auto=False,notice=lambda s:None,scan=None):
+    """O protocolo de atualização permanece idêntico para ambos os motores."""
     root=Path(root);dest=_safe_cache_path(dest);dest.parent.mkdir(parents=True,exist_ok=True)
     _safe_cache_path(dest)
     if stop.is_set():return None
@@ -222,13 +245,14 @@ def montar(root,dest,stop,progress=lambda n:None,valid=lambda:True,*,auto=False,
         try:
             return _journal_refresh(root,dest,stop,valid,notice)
         except InterruptedError:return None
-        except (OSError,ntfs.Unsupported,ValueError):
+        except (OSError,ntfs.Unsupported,ValueError) as exc:
             # Se o diário não garante equivalência, não afirmar um índice atualizado.
+            motivo=str(exc)[:220]
             if auto and time.time()-previous[0]<INTERVAL:
-                notice("USN indisponível ou alteração estrutural; reconciliação completa será feita no próximo intervalo.")
+                notice(f"USN: {motivo}. Reconciliação completa no próximo intervalo.")
                 return None
-            notice("Reconciliação convencional de arquivos")
-            return _refresh(root,dest,stop,progress,valid,_checkpoint(root))
+            notice(f"Reconciliação completa: {motivo}")
+            return _refresh(root,dest,stop,progress,valid,_checkpoint(root),scan)
     tmp=dest.with_suffix(".building")
     with _PREVIEW_LOCK:
         for p in (tmp,Path(str(tmp)+"-wal"),Path(str(tmp)+"-shm"),Path(str(tmp)+"-journal")):p.unlink(missing_ok=True)
@@ -242,7 +266,7 @@ def montar(root,dest,stop,progress=lambda n:None,valid=lambda:True,*,auto=False,
             db.execute("DELETE FROM meta")
             db.execute("INSERT INTO meta VALUES(?,?,?)",(time.time(),n,skipped))
             db.commit()
-        result=_scan(root,db,"entries",stop,progress,snapshot)
+        result=(scan or _scan)(root,db,"entries",stop,progress,snapshot)
         if result is None or stop.is_set():return None
         progress(result[0])
         db.set_progress_handler(lambda:1 if stop.is_set() else 0,10000)

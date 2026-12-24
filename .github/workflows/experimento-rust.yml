@@ -1,0 +1,56 @@
+name: Experimento de indexação Rust (sem publicação)
+on:
+  workflow_dispatch:
+    inputs:
+      arquivos:
+        description: Quantidade de arquivos do benchmark sintético
+        required: false
+        type: number
+        default: 5000
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Preparar extensão experimental
+        shell: pwsh
+        run: |
+          rustup toolchain install stable --profile minimal
+          if ($LASTEXITCODE -ne 0) { throw 'Falha no toolchain Rust' }
+          python -m pip install 'maturin>=1.8,<2'
+          if ($LASTEXITCODE -ne 0) { throw 'Falha no Maturin' }
+          rustup run stable cargo generate-lockfile --manifest-path rust_index/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw 'Falha no lockfile' }
+          rustup run stable cargo tree --locked --manifest-path rust_index/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw 'Falha na árvore de dependências' }
+          maturin build --locked --release --manifest-path rust_index/Cargo.toml --interpreter python --out wheels
+          if ($LASTEXITCODE -ne 0) { throw 'Falha na extensão Rust' }
+          $wheel = Get-ChildItem wheels/*.whl | Select-Object -First 1
+          python -m pip install $wheel.FullName
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao instalar wheel' }
+      - name: Regressões e benchmark
+        shell: pwsh
+        env:
+          ARQUIVOS: ${{ inputs.arquivos }}
+        run: |
+          python -m unittest testar_indice_rust.py testar_ntfs.py
+          if ($LASTEXITCODE -ne 0) { throw 'Falha de equivalência' }
+          python benchmark_indice_rust.py --arquivos $env:ARQUIVOS | Out-File -Encoding utf8 benchmark-rust.json
+          if ($LASTEXITCODE -ne 0) { throw 'Falha no benchmark' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimento-rust
+          path: |
+            benchmark-rust.json
+            rust_index/Cargo.lock
+            wheels/*.whl
+          retention-days: 7
