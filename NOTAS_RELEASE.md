@@ -1,3 +1,10 @@
+## WinOptimus 1.4.18
+
+- Busca de arquivos: enumeração Rust NTFS com até quatro leitores e buffers limitados, mantendo o SQLite e o fallback integral Python.
+- Atualização USN localizada trata mudanças de reparse quando os caminhos e a cobertura são verificáveis. Casos ambíguos continuam protegidos.
+- Exclui o cache do próprio índice e oculta atalhos .lnk/.url na busca. Índices anteriores recebem a exclusão por migração transacional, preservando o checkpoint USN.
+- Ganho de velocidade depende do disco e será medido no Windows; nenhum percentual é garantido.
+
 ## WinOptimus 1.4.17
 
 - Busca de arquivos: enumeração Rust em lotes no NTFS por padrão, com retorno automático e transacional ao Python se indisponível; outros sistemas mantêm o mecanismo convencional.

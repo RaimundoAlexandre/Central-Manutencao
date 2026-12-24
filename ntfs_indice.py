@@ -20,9 +20,11 @@ READ = 0x000900BB
 EOF = 38
 DIR = 0x10
 REPARSE = 0x400
-# Mudanças estruturais, de segurança e hardlinks exigem reconciliação integral.
+# Segurança e hardlinks continuam conservadores; reparse pode ser reconciliado por caminho.
 STRUCTURAL = 0x100 | 0x200 | 0x800 | 0x1000 | 0x2000 | 0x10000 | 0x100000
-UNSAFE_FILE = 0x800 | 0x10000 | 0x100000
+UNSAFE_FILE = 0x800 | 0x10000
+REPARSE_CHANGE = 0x100000
+SHORTCUT_EXTENSIONS = (".lnk", ".url")
 CLOSE = 0x80000000
 EXCLUDED = {"system volume information", "$recycle.bin"}
 INVALID = c.c_void_p(-1).value
@@ -187,19 +189,37 @@ def volume(root):
     try:yield v
     finally:v.close()
 
+def cache_directory():
+    """Pasta exata de metadados do WinOptimus; não exclui homônimos."""
+    base = os.environ.get("LOCALAPPDATA")
+    return Path(base).absolute() / "WinOptimus" / "IndiceArquivos" if base else None
+
+
+def excluded_directory(path, index_cache):
+    """Usa a identidade lexical do caminho Windows, sem seguir redirecionamentos."""
+    path = Path(path)
+    return path.name.casefold() in EXCLUDED or path == index_cache
+
+
+def shortcut(name):
+    """Atalhos ficam ocultos na busca, mas não são apagados."""
+    return Path(name).suffix.casefold() in SHORTCUT_EXTENSIONS
+
+
 def safe_parent(root,path,cache):
     """Não seguir junções, caminhos excluídos nem diretórios inacessíveis."""
     root=Path(root);path=Path(path)
     try:relative=path.relative_to(root)
     except ValueError:raise Unsupported("Diretório fora da unidade")
     current=root
+    index_cache=cache_directory()
     for part in relative.parts:
         current=current/part
         key=str(current)
         if key in cache:
             if not cache[key]:return False
             continue
-        if part.casefold() in EXCLUDED:
+        if excluded_directory(current,index_cache):
             cache[key]=False;return False
         info=current.lstat()
         if not stat.S_ISDIR(info.st_mode) or getattr(info,"st_file_attributes",0)&REPARSE or stat.S_ISLNK(info.st_mode):
@@ -272,7 +292,7 @@ def preview(root,query,filters,stop,limit=1000):
             if r.attrs&DIR:
                 if len(dirs)>=MAX_DIRS:raise Unsupported("Limite de diretórios MFT")
                 dirs[r.ref]=r
-            elif not r.attrs&REPARSE and query in r.name.casefold() and (not ext or Path(r.name).suffix.casefold()==ext):
+            elif not r.attrs&REPARSE and not shortcut(r.name) and query in r.name.casefold() and (not ext or Path(r.name).suffix.casefold()==ext):
                 if len(matches)<max(4096,limit*4):matches.append(r)
                 else:truncated=True
         if stop.is_set():return [],False,False
@@ -325,8 +345,9 @@ def structural_updates(v, changes, stop):
 
     O caminho antigo vem do evento, o atual da listagem do pai acessível.
     Pais que também mudaram são cobertos pela própria subárvore. Segurança,
-    reparses, hardlinks, pares de renomeação incompletos ou identidades
-    irresolvíveis continuam exigindo reconciliação integral.
+    hardlinks, pares de renomeação incompletos ou identidades
+    irresolvíveis continuam exigindo reconciliação integral. Reparse é
+    reconciliado pelo estado atual do caminho, nunca seguindo o destino.
     Retorna (subárvores com indicação de leitura, alterações simples).
     """
     dirs = {}
@@ -334,9 +355,9 @@ def structural_updates(v, changes, stop):
         if stop.is_set():
             raise InterruptedError()
         if r.attrs & DIR and r.reason & STRUCTURAL:
-            if r.reason & UNSAFE_FILE or r.attrs & REPARSE or r.name in (".", ".."):
+            if r.reason & UNSAFE_FILE or r.name in (".", ".."):
                 raise Unsupported("Alteração estrutural ambígua ou de segurança")
-            if r.reason & DIR_PATH_CHANGES:
+            if r.reason & (DIR_PATH_CHANGES | REPARSE_CHANGE):
                 dirs.setdefault(r.ref, []).append(r)
             else:
                 raise Unsupported("Alteração de diretório não suportada")
@@ -389,6 +410,7 @@ def structural_updates(v, changes, stop):
     # Listar cada pai uma vez, conservando a caixa real do nome.
     names_by_parent = {}
     subtrees = []
+    index_cache = cache_directory()
     for path in sorted(targets.values(), key=lambda p: len(str(p))):
         if stop.is_set():
             raise InterruptedError()
@@ -401,7 +423,7 @@ def structural_updates(v, changes, stop):
             with os.scandir(parent) as entries:
                 names_by_parent[parent] = {e.name for e in entries if e.name in wanted}
         scan = False
-        if path.name in names_by_parent[parent] and path.name.casefold() not in EXCLUDED:
+        if path.name in names_by_parent[parent] and not excluded_directory(path,index_cache):
             info = path.lstat()
             scan = stat.S_ISDIR(info.st_mode) and not stat.S_ISLNK(info.st_mode) and not getattr(info, "st_file_attributes", 0) & REPARSE
         subtrees.append((path, scan))

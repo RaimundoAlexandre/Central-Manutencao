@@ -15,10 +15,10 @@ VOLUME_DATA = 0x00090064
 
 
 def scan(root, db, table, stop, progress, snapshot=None, *, batch_only=False,
-         notice=lambda s: None, metrics=None):
+         notice=lambda s: None, metrics=None, threads=4):
     """Monta catálogo em memória, valida o volume e grava no staging comum.
 
-    batch_only usa somente metadados vivos em NTFS; é o padrão da versão estável. O modo MFT
+    batch_only usa metadados vivos em NTFS, com até quatro leitores; é o padrão. O modo MFT
     nunca ativa o diário ou usa acesso bruto a setores. Falha nativa aborta
     o staging; somente o modo automático permite reiniciar pelo Python.
     """
@@ -31,7 +31,8 @@ def scan(root, db, table, stop, progress, snapshot=None, *, batch_only=False,
         import winoptimus_index as native
         if native.API_VERSION != 1:
             raise ValueError("API MFT incompatível")
-        scanner = native.MftScanner(str(root), batch_only)
+        scanner = (native.ParallelScanner(str(root), threads) if batch_only else
+                   native.MftScanner(str(root), False))
         t = perf_counter()
         if not batch_only:
             notice("Lendo metadados da MFT (somente leitura)…")

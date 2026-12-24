@@ -116,6 +116,100 @@ class NTFS(unittest.TestCase):
             with self.assertRaises(ntfs.Unsupported):
                 ntfs.structural_updates(v,[ntfs.Record(9,5,11,ntfs.RENAME_OLD,ntfs.DIR,"antes")],Event())
 
+    def test_reparse_localizado(self):
+        """Reparse não resgata caminhos antigos nem obriga varredura de irmãos."""
+        with TemporaryDirectory() as d:
+            base=Path(d);root=base/"files";root.mkdir()
+            folder=root/"mudou";folder.mkdir();(folder/"antigo.txt").touch()
+            sibling=root/"intacto";sibling.mkdir();(sibling/"fixo.txt").touch()
+            dest=base/"index.sqlite"
+            cp=ntfs.Checkpoint(23,0,10,0)
+            with patch.object(index,"_checkpoint",return_value=cp):
+                index.montar(root,dest,Event(),engine="python")
+            (folder/"antigo.txt").unlink();folder.rmdir()
+            outside=base/"fora";outside.mkdir();(outside/"externo.txt").touch()
+            if os.name=="nt":
+                import subprocess
+                cmd=subprocess.run(["cmd","/c","mklink","/J",str(folder),str(outside)],capture_output=True)
+                if cmd.returncode:self.skipTest("Junction de teste indisponível")
+            else:
+                folder.symlink_to(outside,target_is_directory=True)
+            class Fake:
+                reparse=True
+                def changes(self,p,stop):
+                    return ntfs.Checkpoint(23,0,p.next+10,0),[
+                        ntfs.Record(9,5,p.next+1,ntfs.REPARSE_CHANGE,
+                                    ntfs.DIR | (ntfs.REPARSE if self.reparse else 0),"mudou")]
+                def parent_path(self,ref):
+                    if ref!=5:raise AssertionError("Pai inesperado")
+                    return root
+            v=Fake();v.root=root
+            @contextmanager
+            def vol(_):yield v
+            try:
+                with patch.object(ntfs,"volume",vol),patch.object(index,"_refresh",side_effect=AssertionError("Varredura integral")):
+                    self.assertEqual(index.montar(root,dest,Event(),engine="python"),(1,0))
+                    self.assertFalse(index.consultar([dest],"antigo")[0])
+                    self.assertFalse(index.consultar([dest],"externo")[0])
+                    self.assertTrue(index.consultar([dest],"fixo")[0])
+                    if os.name=="nt":os.rmdir(folder)
+                    else:folder.unlink()
+                    folder.mkdir();(folder/"novo.txt").touch();v.reparse=False
+                    self.assertEqual(index.montar(root,dest,Event(),engine="python"),(2,0))
+                    self.assertTrue(index.consultar([dest],"novo")[0])
+                for unsafe in (0x800,0x10000):
+                    with self.assertRaises(ntfs.Unsupported):
+                        ntfs.structural_updates(v,[ntfs.Record(9,5,31,unsafe,ntfs.DIR,"mudou")],Event())
+            finally:
+                if folder.is_symlink():folder.unlink()
+                elif os.name=="nt" and folder.is_junction():os.rmdir(folder)
+
+    def test_filtros_cache_atalhos(self):
+        """Exclui somente cache próprio; esconde atalhos também na consulta parcial."""
+        with TemporaryDirectory() as d:
+            base=Path(d);root=base/"arquivos";root.mkdir()
+            profile=root/"perfil"
+            with patch.dict(os.environ,{"LOCALAPPDATA":str(profile)}):
+                cache=index.cache();cache.mkdir(parents=True)
+                (cache/"segredo-cache.txt").touch()
+                other=root/"outro"/"IndiceArquivos";other.mkdir(parents=True)
+                (other/"visivel.txt").touch()
+                (root/"visivel.LNK").touch();(root/"visivel.url").touch()
+                dest=base/"index.sqlite"
+                self.assertEqual(index.montar(root,dest,Event(),engine="python"),(3,0))
+                self.assertEqual(index.consultar([dest],"visivel")[0],[("visivel.txt",str(other/"visivel.txt"))])
+                self.assertFalse(index.consultar([dest],"segredo-cache")[0])
+                self.assertFalse(index.consultar([dest],"",extension=".lnk")[0])
+                self.assertEqual(index.consultar([dest],"visivel",partial=True)[0],[("visivel.txt",str(other/"visivel.txt"))])
+                class Fake:
+                    def parent_path(self,ref):return cache
+                v=Fake();v.root=root
+                self.assertEqual(ntfs.updates(v,[ntfs.Record(6,5,11,1,0,"segredo-cache.txt")],Event()),[])
+
+    def test_migrar_politica_preserva_checkpoint(self):
+        """Índice 2 recebe a exclusão sem ler novamente a unidade inteira."""
+        with TemporaryDirectory() as d:
+            base=Path(d);root=base/"files";root.mkdir()
+            (root/"normal.txt").touch()
+            with patch.dict(os.environ,{"LOCALAPPDATA":str(root/"perfil")}):
+                folder=index.cache();folder.mkdir(parents=True)
+                dest=base/"index.sqlite"
+                cp=ntfs.Checkpoint(23,0,10,0)
+                with patch.object(index,"_checkpoint",return_value=cp):
+                    index.montar(root,dest,Event(),engine="python")
+                with closing(sqlite3.connect(dest)) as db, db:
+                    db.execute("INSERT INTO entries(name,path,folded,ext,size,modified) VALUES(?,?,?,?,?,?)",
+                               ("cache.txt",str(folder/"cache.txt"),"cache.txt",".txt",0,0))
+                    db.execute("UPDATE meta SET total=2")
+                    db.execute("PRAGMA user_version=2")
+                index._upgrade_policy(dest,Event(),lambda:True)
+                with closing(sqlite3.connect(dest)) as db:
+                    self.assertEqual(index._load_checkpoint(db).next,10)
+                    self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],3)
+                self.assertEqual(index.estado(dest)[1],1)
+                self.assertFalse(index.consultar([dest],"cache")[0])
+                self.assertTrue(index.consultar([dest],"normal")[0])
+
     def test_redirected_cache_refused(self):
         with TemporaryDirectory() as d:
             root=Path(d);files=root/"files";files.mkdir()

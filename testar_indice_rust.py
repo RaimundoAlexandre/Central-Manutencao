@@ -99,13 +99,35 @@ class RustIndex(unittest.TestCase):
                 self.assertFalse(any("reiniciando" in x for x in notices),notices)
         equivalentes(rows(self.python_db),rows(self.rust_db))
 
+    def test_quatro_leitores_e_cache(self):
+        """Paralelo e leitor único produzem os mesmos caminhos e metadados."""
+        from functools import partial
+        for i in range(12):
+            folder=self.root/f"pasta-{i}";folder.mkdir()
+            for j in range(8):(folder/f"relatório-{j}.txt").touch()
+        profile=self.root/"perfil"
+        with patch.dict(os.environ,{"LOCALAPPDATA":str(profile)}):
+            cache=index.cache();cache.mkdir(parents=True)
+            (cache/"excluido.sqlite").touch()
+            (self.root/"atalho.LNK").touch()
+            index.montar(self.root,self.python_db,Event(),engine="python")
+            one=self.base/"um-leitor.sqlite"
+            index._montar(self.root,one,Event(),lambda _:None,lambda:True,
+                          scan=partial(mft.scan,batch_only=True,threads=1))
+            index.montar(self.root,self.rust_db,Event(),engine="batch")
+            equivalentes(rows(self.python_db),rows(one))
+            equivalentes(rows(self.python_db),rows(self.rust_db))
+            self.assertFalse(index.consultar([self.rust_db],"atalho")[0])
+            self.assertFalse(index.consultar([self.rust_db],"excluido")[0])
+
     def test_cancelar_entre_lotes(self):
         for i in range(4100):
             (self.root/f"lote-{i}.txt").touch()
-        ev=Event()
-        self.assertIsNone(index.montar(self.root,self.rust_db,ev,progress=lambda _:ev.set(),engine="rust"))
-        self.assertFalse(self.rust_db.exists())
-        self.assertFalse(self.rust_db.with_suffix(".building").exists())
+        for engine in ("rust","batch"):
+            ev=Event()
+            self.assertIsNone(index.montar(self.root,self.rust_db,ev,progress=lambda _:ev.set(),engine=engine))
+            self.assertFalse(self.rust_db.exists())
+            self.assertFalse(self.rust_db.with_suffix(".building").exists())
 
     def test_junction_nao_percorrida(self):
         outside=self.base/"externo";outside.mkdir()

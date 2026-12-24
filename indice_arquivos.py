@@ -8,7 +8,7 @@ import ntfs_indice as ntfs
 from threading import RLock
 
 LIMIT=1000
-SCHEMA=2
+SCHEMA=3  # Revisão da política de cobertura: exclui o cache próprio.
 INTERVAL=900
 JOURNAL_INTERVAL=60
 # Consultas da prévia e a promoção do índice precisam coordenar handles no Windows.
@@ -31,9 +31,9 @@ def volumes():
     return result
 
 def cache():
-    base=os.environ.get("LOCALAPPDATA")
-    if not base:raise RuntimeError("Perfil local indisponível.")
-    return Path(base)/"WinOptimus"/"IndiceArquivos"
+    folder=ntfs.cache_directory()
+    if folder is None:raise RuntimeError("Perfil local indisponível.")
+    return folder
 
 def database(root,identity,folder=None):
     folder=Path(folder) if folder is not None else cache()
@@ -79,6 +79,39 @@ def estado(path):
             return db.execute("SELECT created,total,skipped FROM meta").fetchone()
     except (OSError,sqlite3.Error):
         return None
+
+def _upgrade_policy(dest,stop,valid):
+    """Migra a política 2→3 sem reconstruir o índice nem perder o checkpoint.
+
+    Remove apenas linhas do cache próprio, com os gatilhos FTS existentes.
+    Cancelamento ou troca de unidade deixa a transação anterior intacta.
+    """
+    if not dest.is_file():return
+    try:
+        with closing(_connect_read(dest)) as db:
+            if db.execute("PRAGMA user_version").fetchone()[0]!=2:return
+    except (OSError,sqlite3.Error):
+        return  # Índice ilegível segue a reconstrução convencional.
+    folder=ntfs.cache_directory()
+    if folder is None:raise RuntimeError("Perfil local indisponível para migrar índice.")
+    prefix=str(folder).lower().rstrip(os.sep)+os.sep
+    with closing(_connect_write(dest)) as db:
+        db.create_function("cache_proprio",1,lambda path:int(path.lower().startswith(prefix)))
+        db.set_progress_handler(lambda:1 if stop.is_set() else 0,10000)
+        try:
+            with db:
+                if stop.is_set():raise InterruptedError()
+                if not valid():raise RuntimeError("A unidade mudou durante atualização.")
+                removed=db.execute("DELETE FROM entries WHERE cache_proprio(path)").rowcount
+                db.execute("UPDATE meta SET total=total-?",(removed,))
+                db.execute("PRAGMA user_version=3")
+                if stop.is_set():raise InterruptedError()
+                if not valid():raise RuntimeError("A unidade mudou durante atualização.")
+        except sqlite3.OperationalError:
+            if stop.is_set():raise InterruptedError() from None
+            raise
+        finally:db.set_progress_handler(None,0)
+
 
 def _checkpoint(root):
     try:
@@ -196,11 +229,13 @@ def _schema(db):
       INSERT INTO files(rowid,folded) VALUES(new.id,new.folded);
     END;
     CREATE TABLE meta(created REAL,total INTEGER,skipped INTEGER);
-    PRAGMA user_version=2;
+    PRAGMA user_version=3;
     """)
 
 def _scan(root,db,table,stop,progress,snapshot=None):
+    """Enumera metadados sem seguir reparses nem entrar no cache do índice."""
     root=Path(root);stack=[root];batch=[];count=skipped=0
+    index_cache=ntfs.cache_directory()
     insert=f"INSERT INTO {table}(name,path,folded,ext,size,modified) VALUES(?,?,?,?,?,?)"
     while stack:
         if stop.is_set():return None
@@ -213,7 +248,7 @@ def _scan(root,db,table,stop,progress,snapshot=None):
                         info=entry.stat(follow_symlinks=False)
                         if stat.S_ISLNK(info.st_mode) or getattr(info,"st_file_attributes",0)&0x400:continue
                         if stat.S_ISDIR(info.st_mode):
-                            if entry.name.casefold() not in ("system volume information","$recycle.bin"):stack.append(entry.path)
+                            if not ntfs.excluded_directory(entry.path,index_cache):stack.append(entry.path)
                         elif stat.S_ISREG(info.st_mode):
                             batch.append((entry.name,entry.path,entry.name.casefold(),Path(entry.name).suffix.casefold(),info.st_size,info.st_mtime));count+=1
                             if len(batch)>=4096:
@@ -300,6 +335,10 @@ def _montar(root,dest,stop,progress,valid,*,auto=False,notice=lambda s:None,scan
     _safe_cache_path(dest)
     if stop.is_set():return None
     previous=estado(dest)
+    if previous is None and dest.is_file():
+        try:_upgrade_policy(dest,stop,valid)
+        except InterruptedError:return None
+        previous=estado(dest)
     if previous is not None:
         try:
             return _journal_refresh(root,dest,stop,valid,notice)
@@ -369,7 +408,7 @@ def consultar(databases,query,limit=LIMIT,*,extension="",min_size=None,max_size=
             dates.append(date);total+=n;skips+=skipped
             remaining=limit+1-len(result)
             if remaining<=0 or not (query or extension or min_size is not None or max_size is not None or since is not None):continue
-            clauses=[];params=[];source="entries"
+            clauses=["ext NOT IN (?,?)"];params=list(ntfs.SHORTCUT_EXTENSIONS);source="entries"
             if len(query)>=3 and not partial:
                 source="files JOIN entries ON entries.id=files.rowid"
                 clauses.append("files MATCH ?");params.append('"'+query.replace('"','""')+'"')

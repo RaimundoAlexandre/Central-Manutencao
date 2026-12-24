@@ -1,5 +1,6 @@
 """Ponte nativa. Apenas a enumeração e metadados são executados em Rust."""
 from pathlib import Path
+import ntfs_indice as ntfs
 
 
 class MotorNativoIndisponivel(RuntimeError):
@@ -37,11 +38,12 @@ def gravar(scanner, db, table, stop, progress, snapshot=None):
     insert = f"INSERT INTO {table}(name,path,folded,ext,size,modified) VALUES(?,?,?,?,?,?)"
     batch = []
     count = skipped = 0
+    index_cache = ntfs.cache_directory()
     while not stop.is_set():
         try:
             rows, dirs, misses, done = scanner.next_batch(4096)
-            scanner.approve_dirs([name.casefold() not in ("system volume information", "$recycle.bin")
-                                  for name, _ in dirs])
+            scanner.approve_dirs([not ntfs.excluded_directory(path,index_cache)
+                                  for _, path in dirs])
         except (OSError, RuntimeError, ValueError, UnicodeError) as exc:
             raise MotorNativoIndisponivel(str(exc)) from exc
         if stop.is_set():

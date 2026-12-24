@@ -28,4 +28,42 @@ def main():
               "consulta_mediana_ms":round(median(times),3),"consulta_p95_ms":round(times[28],3),
               "indice_bytes":db.stat().st_size,"observacao":"Dados sintéticos; não mede MFT/USN de uma unidade inteira."},ensure_ascii=False))
 
-if __name__=="__main__":main()
+def comparar_leitores():
+    """Benchmark opcional em NTFS, sem ler arquivos pessoais ou exigir novo build.
+
+    Alterna 1/4/4/1 para reduzir viés de cache e usa muitos diretórios pequenos,
+    mais próximos do gargalo observado. Não é teste de desempenho garantido.
+    """
+    from functools import partial
+    from contextlib import closing
+    import sqlite3
+    from indice_mft import scan
+    with TemporaryDirectory(prefix="WinOptimus-leitores-") as tmp:
+        base=Path(tmp);root=base/"files";root.mkdir()
+        for i in range(4000):
+            folder=root/str(i);folder.mkdir()
+            for j in range(8):(folder/f"arquivo-{j}.txt").touch()
+        times={1:[],4:[]}
+        baseline=None
+        for run,n in enumerate((1,4,4,1)):
+            db=base/f"index-{run}.sqlite"
+            start=perf_counter()
+            assert index._montar(root,db,Event(),lambda _:None,lambda:True,
+                                 scan=partial(scan,batch_only=True,threads=n))==(32000,0)
+            times[n].append(perf_counter()-start)
+            with closing(sqlite3.connect(db)) as conn:
+                rows=conn.execute("SELECT name,path,folded,ext,size,modified FROM entries ORDER BY path").fetchall()
+            if baseline is None:baseline=rows
+            else:assert rows==baseline, "Metadados diferentes entre leitores"
+        print(json.dumps({"diretorios":4000,"arquivos":32000,"leitor_1_s":times[1],
+                          "leitores_4_s":times[4],"mediana_1_s":median(times[1]),
+                          "mediana_4_s":median(times[4]),
+                          "observacao":"Fixture NTFS sintética; não representa o disco inteiro."},ensure_ascii=False))
+
+
+if __name__=="__main__":
+    import argparse
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--comparar-leitores",action="store_true")
+    args=parser.parse_args()
+    comparar_leitores() if args.comparar_leitores else main()
