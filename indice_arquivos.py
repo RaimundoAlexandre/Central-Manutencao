@@ -112,12 +112,19 @@ def _journal_refresh(root,dest,stop,valid,notice):
         with ntfs.volume(root) as v:
             checkpoint,changes=v.changes(previous,stop)
             # Limita número de caminhos tocados e revalida o volume antes de gravar.
-            touched=ntfs.updates(v,changes,stop)
+            subtrees,touched=ntfs.structural_updates(v,changes,stop)
+            if subtrees:
+                _stage_subtrees(db,subtrees,stop)
             if stop.is_set():raise InterruptedError()
             if not valid():raise RuntimeError("A unidade mudou durante a atualização.")
-            notice(f"Diário NTFS: {len(touched):,} caminhos alterados")
+            notice(f"Diário NTFS: {len(touched):,} arquivos e {len(subtrees):,} pastas alterados")
             with db:
                 total,skipped=db.execute("SELECT total,skipped FROM meta").fetchone()
+                if subtrees:
+                    # As alterações estruturais só atingem as faixas de caminho
+                    # preparadas. O restante do índice/FTS mantém seus IDs.
+                    _apply_subtrees(db,subtrees)
+                    total=db.execute("SELECT count(*) FROM entries").fetchone()[0]
                 for path,row in touched:
                     if stop.is_set():raise InterruptedError()
                     if row is None:
@@ -132,6 +139,45 @@ def _journal_refresh(root,dest,stop,valid,notice):
                 db.execute("UPDATE meta SET created=?,total=?",(time.time(),total))
                 _save_checkpoint(db,checkpoint)
             return total,skipped
+
+
+
+MAX_JOURNAL_SUBTREE_ROWS=50_000
+
+def _stage_subtrees(db,subtrees,stop):
+    """Prepara somente as pastas alteradas antes da transação persistente.
+
+    Não afirma cobertura em caso de acesso indisponível, volume instável ou
+    excesso de arquivos. Tabela temporária é descartada junto com a conexão.
+    """
+    db.execute("CREATE TEMP TABLE incoming(name TEXT,path TEXT PRIMARY KEY,folded TEXT,ext TEXT,size INTEGER,modified REAL) WITHOUT ROWID")
+    total=0
+    for folder,scan in subtrees:
+        if stop.is_set():raise InterruptedError()
+        if not scan:continue
+        def limit(count):
+            if total+count>MAX_JOURNAL_SUBTREE_ROWS:
+                raise ntfs.Unsupported("Subárvores grandes demais para atualização localizada")
+        result=_scan(folder,db,"incoming",stop,limit)
+        if result is None or stop.is_set():raise InterruptedError()
+        total+=result[0]
+        if result[1] or total>MAX_JOURNAL_SUBTREE_ROWS:
+            raise ntfs.Unsupported("Cobertura localizada indisponível")
+    db.commit() # somente tabela temporária
+
+def _apply_subtrees(db,subtrees):
+    """Remove linhas obsoletas por faixa BINARY indexada; mantém as demais."""
+    for folder,_ in subtrees:
+        prefix=str(folder)+os.sep
+        upper=prefix[:-1]+chr(ord(os.sep)+1)
+        db.execute("""DELETE FROM entries WHERE path>=? AND path<?
+            AND NOT EXISTS (SELECT 1 FROM incoming WHERE incoming.path=entries.path)""",(prefix,upper))
+    db.execute("""INSERT INTO entries(name,path,folded,ext,size,modified)
+        SELECT name,path,folded,ext,size,modified FROM incoming WHERE 1
+        ON CONFLICT(path) DO UPDATE SET name=excluded.name,folded=excluded.folded,
+        ext=excluded.ext,size=excluded.size,modified=excluded.modified
+        WHERE entries.name<>excluded.name OR entries.size<>excluded.size
+        OR entries.modified<>excluded.modified OR entries.ext<>excluded.ext""")
 
 
 def _schema(db):
@@ -180,14 +226,14 @@ def _scan(root,db,table,stop,progress,snapshot=None):
     if batch:db.executemany(insert,batch)
     return count,skipped
 
-def _refresh(root,dest,stop,progress,valid,checkpoint=None):
+def _refresh(root,dest,stop,progress,valid,checkpoint=None,scan=None):
     """Varre metadados em tabela temporária; modifica apenas registros alterados.
     Leitores continuam consultando a versão anterior até o commit."""
     with closing(_connect_write(dest)) as db:
         db.execute("PRAGMA temp_store=FILE")
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("CREATE TEMP TABLE incoming(name TEXT,path TEXT PRIMARY KEY,folded TEXT,ext TEXT,size INTEGER,modified REAL) WITHOUT ROWID")
-        result=_scan(root,db,"incoming",stop,progress)
+        result=(scan or _scan)(root,db,"incoming",stop,progress)
         if result is None or stop.is_set():return None
         db.commit() # staging não altera o índice persistente
         if not valid():raise RuntimeError("A unidade mudou durante a indexação.")
@@ -212,8 +258,44 @@ def _refresh(root,dest,stop,progress,valid,checkpoint=None):
         finally:db.set_progress_handler(None,0)
         return result
 
-def montar(root,dest,stop,progress=lambda n:None,valid=lambda:True,*,auto=False,notice=lambda s:None):
-    """Cria uma vez, depois faz sincronização incremental transacional."""
+def montar(root,dest,stop,progress=lambda n:None,valid=lambda:True,*,auto=False,notice=lambda s:None,engine=None):
+    """Rust em lotes padrão no Windows NTFS; MFT híbrida opt-in. Falhas nativas usam Python.
+
+    A tentativa estrita "rust" propaga falhas para os testes e benchmark. A queda
+    para Python reinicia toda a operação; transações e staging nativos são descartados.
+    """
+    if engine is None:
+        engine=os.environ.get("WINOPTIMUS_INDEX_ENGINE","batch-auto" if os.name=="nt" else "python")
+    if engine not in ("python","rust","auto","mft","mft-auto","batch","batch-auto"):
+        raise ValueError("Motor de indexação inválido.")
+    scan=None
+    if engine in ("mft","mft-auto","batch","batch-auto"):
+        from indice_rust import MotorNativoIndisponivel
+        from indice_mft import scan as mft_scan
+        from functools import partial
+        try:
+            return _montar(root,dest,stop,progress,valid,auto=auto,notice=notice,
+                           scan=partial(mft_scan,batch_only=engine in ("batch","batch-auto"),notice=notice))
+        except MotorNativoIndisponivel as exc:
+            if engine not in ("mft-auto","batch-auto"):raise
+            if stop.is_set():return None
+            label="Rust em lotes" if engine=="batch-auto" else "MFT"
+            notice(f"Motor {label} indisponível; reiniciando com Python ({exc}).")
+        return _montar(root,dest,stop,progress,valid,auto=auto,notice=notice)
+    if engine!="python":
+        from indice_rust import MotorNativoIndisponivel,scan as native_scan,carregar
+        try:
+            carregar()
+            return _montar(root,dest,stop,progress,valid,auto=auto,notice=notice,scan=native_scan)
+        except MotorNativoIndisponivel as exc:
+            if engine=="rust":raise
+            if stop.is_set():return None
+            notice(f"Motor Rust indisponível; reiniciando com Python ({exc}).")
+    return _montar(root,dest,stop,progress,valid,auto=auto,notice=notice)
+
+
+def _montar(root,dest,stop,progress,valid,*,auto=False,notice=lambda s:None,scan=None):
+    """O protocolo de atualização permanece idêntico para ambos os motores."""
     root=Path(root);dest=_safe_cache_path(dest);dest.parent.mkdir(parents=True,exist_ok=True)
     _safe_cache_path(dest)
     if stop.is_set():return None
@@ -222,13 +304,14 @@ def montar(root,dest,stop,progress=lambda n:None,valid=lambda:True,*,auto=False,
         try:
             return _journal_refresh(root,dest,stop,valid,notice)
         except InterruptedError:return None
-        except (OSError,ntfs.Unsupported,ValueError):
+        except (OSError,ntfs.Unsupported,ValueError) as exc:
             # Se o diário não garante equivalência, não afirmar um índice atualizado.
+            motivo=str(exc)[:220]
             if auto and time.time()-previous[0]<INTERVAL:
-                notice("USN indisponível ou alteração estrutural; reconciliação completa será feita no próximo intervalo.")
+                notice(f"USN: {motivo}. Reconciliação completa no próximo intervalo.")
                 return None
-            notice("Reconciliação convencional de arquivos")
-            return _refresh(root,dest,stop,progress,valid,_checkpoint(root))
+            notice(f"Reconciliação completa: {motivo}")
+            return _refresh(root,dest,stop,progress,valid,_checkpoint(root),scan)
     tmp=dest.with_suffix(".building")
     with _PREVIEW_LOCK:
         for p in (tmp,Path(str(tmp)+"-wal"),Path(str(tmp)+"-shm"),Path(str(tmp)+"-journal")):p.unlink(missing_ok=True)
@@ -242,7 +325,7 @@ def montar(root,dest,stop,progress=lambda n:None,valid=lambda:True,*,auto=False,
             db.execute("DELETE FROM meta")
             db.execute("INSERT INTO meta VALUES(?,?,?)",(time.time(),n,skipped))
             db.commit()
-        result=_scan(root,db,"entries",stop,progress,snapshot)
+        result=(scan or _scan)(root,db,"entries",stop,progress,snapshot)
         if result is None or stop.is_set():return None
         progress(result[0])
         db.set_progress_handler(lambda:1 if stop.is_set() else 0,10000)

@@ -1,3 +1,10 @@
+## WinOptimus 1.4.17
+
+- Busca de arquivos: enumeração Rust em lotes no NTFS por padrão, com retorno automático e transacional ao Python se indisponível; outros sistemas mantêm o mecanismo convencional.
+- Atualização localizada pelo diário USN existente após mudanças simples em pastas, evitando reconstruções completas quando a cobertura é verificável.
+- Em teste Windows isolado com cerca de 50 mil arquivos, a primeira indexação foi até 33% mais rápida; atualização localizada reduziu 84% do tempo comparado a construir um índice novo. O ganho efetivo varia por unidade.
+- Motor MFT híbrido permanece experimental e desativado por padrão; interface, dados, filtros e atualização incremental preservados.
+
 ## WinOptimus 1.4.16
 
 - Novo padrão grafite/azul nas demais áreas e ferramentas, em ambos os temas; Início e Programas preservados.

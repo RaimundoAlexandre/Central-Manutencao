@@ -29,12 +29,18 @@ echo [3/5] Gerando WinOptimus...
 "%P%" -c "from versao import VERSION; print(VERSION)" > .buildenv\winoptimus-version.txt || goto erro
 set /p APPVER=<.buildenv\winoptimus-version.txt
 if not defined APPVER goto erro
-"%P%" -m PyInstaller --noconfirm --clean --onedir --windowed --name WinOptimus --uac-admin --icon central.ico --add-data "central.ico;." --add-data "icones;icones" --add-data ".buildenv\tsk;tsk" central.py || goto erro
+set "RUST_HIDDEN="
+"%P%" -c "import winoptimus_index as n; assert n.API_VERSION == 1 and hasattr(n,'MftScanner')" >nul 2>&1 && set "RUST_HIDDEN=--hidden-import winoptimus_index"
+if defined WINOPTIMUS_CI if not defined RUST_HIDDEN goto erro
+"%P%" -m PyInstaller %RUST_HIDDEN% --noconfirm --clean --onedir --windowed --name WinOptimus --uac-admin --icon central.ico --add-data "central.ico;." --add-data "icones;icones" --add-data ".buildenv\tsk;tsk" central.py || goto erro
 echo [4/5] Incluindo ferramentas...
 if not exist dist\WinOptimus\Ferramentas mkdir dist\WinOptimus\Ferramentas
 copy /Y "Ferramentas\Leia.txt" "dist\WinOptimus\Ferramentas\Leia.txt" >nul || goto erro
 copy /Y "Ferramentas\Licencas\LICENCAS_TERCEIROS.txt" "dist\WinOptimus\Ferramentas\LICENCAS_TERCEIROS.txt" >nul || goto erro
 "%P%" licencas_build.py "dist\WinOptimus\Licencas" || goto erro
+if exist .buildenv\rust-licenses\COMPONENTES.txt (
+  xcopy /E /I /Y ".buildenv\rust-licenses" "dist\WinOptimus\Licencas\Rust" >nul || goto erro
+)
 echo [5/5] Preparando atualizacao incremental e instalador...
 if exist release\incremental rmdir /s /q release\incremental
 "%P%" organizar_build.py || goto erro

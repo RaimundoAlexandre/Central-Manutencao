@@ -82,6 +82,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Auditor indisponível' }
           python -m pip_audit --path .buildenv/Lib/site-packages --strict --format json --output auditoria-dependencias.json
           if ($LASTEXITCODE -ne 0) { if (Test-Path auditoria-dependencias.json) { Get-Content auditoria-dependencias.json }; throw 'Auditoria de dependências não aprovada' }
+      - name: Compilar motor Rust e registrar licenças
+        if: steps.versao.outputs.existing == 'false'
+        shell: pwsh
+        run: |
+          & .github/workflows/preparar-rust.ps1
       - name: Verificar interface e regressões antes da compilação
         if: steps.versao.outputs.existing == 'false'
         shell: pwsh
@@ -116,6 +121,8 @@ jobs:
           $env:WINOPTIMUS_TEST_NTFS_NATIVE = '1'
           .\.buildenv\Scripts\python.exe testar_ntfs.py
           if ($LASTEXITCODE -ne 0) { throw 'Falha no índice de arquivos NTFS' }
+          .\.buildenv\Scripts\python.exe testar_indice_rust.py
+          if ($LASTEXITCODE -ne 0) { throw 'Falha na equivalência do índice Rust' }
           # Usa a plataforma validada no Windows; o teste de painel seleciona offscreen
           # internamente para medir viewports exatos.
           $env:QT_QPA_PLATFORM = 'windows'
@@ -172,6 +179,11 @@ jobs:
           if ((Get-FileHash $exe -Algorithm SHA256).Hash.ToLower() -ne $hash) { throw 'SHA-256 incompatível' }
           .\.buildenv\Scripts\python.exe -c "from pathlib import Path; from incremental import verify_slot; p=Path('dist/WinOptimus/App/A'); verify_slot(p,(p/'WinOptimus-manifest.json').read_bytes())"
           if ($LASTEXITCODE -ne 0) { throw 'Manifesto não corresponde à compilação' }
+          $native = @(Get-ChildItem dist/WinOptimus/App/A/_internal -Recurse -Filter '*winoptimus_index*.pyd')
+          if ($native.Count -ne 1) { throw 'Extensão Rust ausente ou ambígua no pacote' }
+          .\.buildenv\Scripts\python.exe -I -c "import importlib.util,sys; s=importlib.util.spec_from_file_location('winoptimus_index',sys.argv[1]); n=importlib.util.module_from_spec(s); s.loader.exec_module(n); assert n.API_VERSION == 1 and hasattr(n,'MftScanner')" $native[0].FullName
+          if ($LASTEXITCODE -ne 0) { throw 'Binário Rust distribuído não carregou' }
+          if (!(Test-Path dist/WinOptimus/App/A/Licencas/Rust/COMPONENTES.txt)) { throw 'Licenças Rust ausentes' }
           foreach ($exe in @('fls', 'icat', 'istat')) {
             & "dist/WinOptimus/App/A/_internal/tsk/bin/$exe.exe" -V
             if ($LASTEXITCODE -ne 0) { throw "Motor não funcional no pacote: $exe" }

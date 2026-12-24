@@ -80,6 +80,42 @@ class NTFS(unittest.TestCase):
                 self.assertEqual(index.montar(root,db,Event()),(2,0))
             self.assertEqual(index.consultar([db],"extra")[0],[("extra.txt",str(root/"extra.txt"))])
 
+    def test_localized_directory_reconciliation(self):
+        """Renomear uma pasta não obriga a ler novamente irmãos intactos."""
+        with TemporaryDirectory() as d:
+            base=Path(d);root=base/"files";root.mkdir()
+            old=root/"antes";old.mkdir();(old/"arquivo.txt").touch()
+            other=root/"intacto";other.mkdir();(other/"fixo.txt").touch()
+            dest=base/"index.sqlite"
+            cp=ntfs.Checkpoint(23,0,10,0)
+            with patch.object(index,"_checkpoint",return_value=cp):index.montar(root,dest,Event())
+            new=root/"depois";old.rename(new)
+            (new/"extra.txt").touch()
+            class Fake:
+                def changes(self,p,stop):
+                    return ntfs.Checkpoint(23,0,20,0),[
+                        ntfs.Record(9,5,11,ntfs.RENAME_OLD,ntfs.DIR,"antes"),
+                        ntfs.Record(9,5,12,ntfs.RENAME_NEW,ntfs.DIR,"depois"),
+                        ntfs.Record(10,9,13,ntfs.DIR_CREATE,0,"extra.txt")]
+                def parent_path(self,ref):
+                    if ref!=5:raise AssertionError("Eventos internos não precisam resolver pai")
+                    return root
+            v=Fake();v.root=root
+            @contextmanager
+            def vol(_):yield v
+            original=index._scan
+            scanned=[]
+            def scan(folder,*args,**kwargs):
+                scanned.append(folder)
+                return original(folder,*args,**kwargs)
+            with patch.object(ntfs,"volume",vol),patch.object(index,"_scan",side_effect=scan),patch.object(index,"_refresh",side_effect=AssertionError("Varredura integral")):
+                self.assertEqual(index.montar(root,dest,Event()),(3,0))
+            self.assertEqual(scanned,[new])
+            self.assertFalse(index.consultar([dest],"arquivo",details=True)[0][0][1].startswith(str(old)))
+            self.assertEqual(index.consultar([dest],"fixo")[0],[("fixo.txt",str(other/"fixo.txt"))])
+            with self.assertRaises(ntfs.Unsupported):
+                ntfs.structural_updates(v,[ntfs.Record(9,5,11,ntfs.RENAME_OLD,ntfs.DIR,"antes")],Event())
+
     def test_redirected_cache_refused(self):
         with TemporaryDirectory() as d:
             root=Path(d);files=root/"files";files.mkdir()
