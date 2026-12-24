@@ -153,6 +153,8 @@ fn winoptimus_index(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Scanner>()?;
     #[cfg(windows)]
     m.add_function(wrap_pyfunction!(mft::mft_read_batch, m)?)?;
+    #[cfg(windows)]
+    m.add_function(wrap_pyfunction!(mft::mft_walk_batch, m)?)?;
     m.add("API_VERSION", 1)?;
     Ok(())
 }

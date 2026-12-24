@@ -78,10 +78,26 @@ def measure(root):
         for i in range(0, len(ids), 4096):
             result.update(native.mft_read_batch(volume.handle, record_size, ids[i:i+4096]))
         record_s = perf_counter() - t
+        # Candidato direto: visita registros em uso sem depender do catálogo USN.
+        if valid_length <= 0 or valid_length % record_size:
+            raise RuntimeError("Geometria MFT inválida")
+        cursor = valid_length // record_size - 1
+        direct = {}
+        walked = parsed = 0
+        t = perf_counter()
+        while cursor is not None:
+            cursor, n, m, batch = native.mft_walk_batch(volume.handle, record_size, cursor, 8192, ids)
+            walked += n
+            parsed += m
+            direct.update(batch)
+            if walked > ntfs.MAX_PREVIEW_RECORDS:
+                raise RuntimeError("Limite da leitura direta atingido")
+        direct_s = perf_counter() - t
         end = volume.checkpoint()
         if start.journal != end.journal or max(end.first, end.lowest) > start.next:
             raise RuntimeError("Diário mudou durante o teste")
     rejected = mismatch = 0
+    direct_mismatch = sum(direct.get(ref) != result.get(ref) or ref not in direct for ref in ids)
     for ref, (size, mtime, names) in expected.items():
         meta = result.get(ref)
         if meta is None:
@@ -97,7 +113,9 @@ def measure(root):
         "metadados_rejeitados": rejected, "divergencias": mismatch,
         "scandir_fixture_s": baseline, "enumeracao_volume_s": enum_s,
         "consultas_mft_fixture_s": record_s,
-        "equivalencia_fixture": rejected == mismatch == 0 and len(found) == len(ids),
+        "leitura_direta_volume_s": direct_s, "registros_diretos": walked,
+        "arquivos_parseados_diretos": parsed, "divergencias_diretas_fixture": direct_mismatch,
+        "equivalencia_fixture": rejected == mismatch == direct_mismatch == 0 and len(found) == len(ids),
         "limite": "Escopos distintos: enumeração do volume, metadados da fixture; não mede índice SQLite completo."
     }
 

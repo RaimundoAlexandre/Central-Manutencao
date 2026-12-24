@@ -127,3 +127,58 @@ pub fn mft_read_batch(py: Python<'_>, handle: usize, record_size: usize, referen
         Ok(results)
     })?)
 }
+
+/// Percorre a MFT em ordem decrescente, sem FSCTL_ENUM_USN_DATA intermediário.
+/// Cada lote tem orçamento de cancelamento. Apenas metadados dos IDs conhecidos
+/// pelo chamador saem da função; demais registros são analisados em memória.
+#[pyfunction]
+pub fn mft_walk_batch(py: Python<'_>, handle: usize, record_size: usize, cursor: u64,
+                      limit: usize, references: Vec<u64>) -> PyResult<(Option<u64>, usize, usize, Vec<ResultRow>)> {
+    if handle == 0 || handle == usize::MAX || !(512..=65536).contains(&record_size)
+        || record_size%512 != 0 || cursor > ORDINAL || !(1..=8192).contains(&limit)
+        || references.len()>100_000 {
+        return Err(PyValueError::new_err("Parâmetros MFT inválidos"));
+    }
+    Ok(py.allow_threads(move || -> io::Result<_> {
+        use std::collections::HashSet;
+        let wanted: HashSet<u64> = references.into_iter().collect();
+        let mut buffer = vec![0u8;record_size+16];
+        let mut results = Vec::new();
+        let mut next = Some(cursor);
+        let mut count = 0;
+        let mut parsed = 0;
+        for _ in 0..limit {
+            let Some(ordinal) = next else { break; };
+            let input = ordinal.to_le_bytes();
+            let mut used = 0u32;
+            // SAFETY: chamada síncrona, buffers dimensionados, handle emprestado.
+            if unsafe { DeviceIoControl(handle as HANDLE,GET_RECORD,input.as_ptr().cast(),8,
+                buffer.as_mut_ptr().cast(),buffer.len() as u32,&mut used,ptr::null_mut()) } == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            let used = used as usize;
+            if used>buffer.len() || used<12 { return Err(io::Error::other("Resposta MFT inválida")); }
+            let output = &mut buffer[..used];
+            let returned = u64_at(output,0).unwrap();
+            let record = returned & ORDINAL;
+            let length = u32_at(output,8).unwrap() as usize;
+            if record>ordinal || length!=record_size || length>used-12 {
+                return Err(io::Error::other("Cursor/registro MFT inválido"));
+            }
+            let body = &mut output[12..12+length];
+            let seq = u16_at(body,16).ok_or_else(||io::Error::other("Sequência MFT ausente"))?;
+            let reference = ((seq as u64)<<48)|record;
+            if returned>>48 != 0 && returned>>48 != seq as u64 {
+                return Err(io::Error::other("Identidade MFT divergente"));
+            }
+            // Faz a leitura e o parsing dos metadados de todo o volume.
+            // Diretórios, extensões e casos não suportados são contabilizados, não tratados como arquivos.
+            let metadata = parse_record(body,reference);
+            count += 1;
+            if metadata.is_some() { parsed += 1; }
+            if wanted.contains(&reference) { results.push((reference,metadata)); }
+            next = record.checked_sub(1);
+        }
+        Ok((next,count,parsed,results))
+    })?)
+}
