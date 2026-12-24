@@ -4,10 +4,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-os.environ["QT_QPA_PLATFORM"]="offscreen"
+os.environ["QT_QPA_PLATFORM"]="windows"
 import idioma
 idioma.IDIOMA="pt"
 from PySide6.QtWidgets import QApplication
+from PySide6.QtGui import QFontDatabase,QFont,QRawFont
 from PySide6.QtTest import QTest
 from central import Window
 from dashboard import ATALHOS,CATEGORIAS
@@ -18,6 +19,14 @@ import time
 
 app=QApplication([])
 app.setStyle("Fusion")
+# O runner pode não disponibilizar fontes pela sessão de serviço. Registra
+# explicitamente a família já utilizada pelo produto, só no teste.
+fontes=Path(os.environ.get("WINDIR",r"C:\Windows"))/"Fonts"
+for nome in ("segoeui.ttf","segoeuib.ttf","seguisb.ttf"):
+    origem=fontes/nome
+    if origem.exists():QFontDatabase.addApplicationFont(str(origem))
+fonte=QRawFont.fromFont(QFont("Segoe UI"))
+assert fonte.isValid() and fonte.supportsCharacter(ord("A")) and fonte.supportsCharacter(ord("ç")), "Fonte do Windows indisponível para captura"
 destino=Path("capturas-inicio");destino.mkdir(exist_ok=True)
 with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)):
     aplicar_tema(app,"escuro")
