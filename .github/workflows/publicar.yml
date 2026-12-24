@@ -111,10 +111,14 @@ jobs:
           # internamente para medir viewports exatos.
           $env:QT_QPA_PLATFORM = 'windows'
           # As etapas da modernização são regressões obrigatórias do candidato final.
-          foreach ($t in @('testar_fundacao_visual.py','testar_painel.py','testar_otimizacoes.py','testar_programas.py','testar_consultas_visuais.py','testar_armazenamento_reversao.py','testar_visual.py','testar_auditoria.py','testar_correcoes_141.py','testar_discos_142.py','testar_refinamentos_148.py','testar_refinamentos_149.py')) {
+          foreach ($t in @('testar_fundacao_visual.py','testar_painel.py','testar_otimizacoes.py','testar_programas.py','testar_consultas_visuais.py','testar_armazenamento_reversao.py','testar_visual.py','testar_auditoria.py','testar_correcoes_141.py','testar_discos_142.py','testar_refinamentos_148.py','testar_refinamentos_149.py','testar_utilitarios_1411.py')) {
             if ($t -in @('testar_auditoria.py','testar_correcoes_141.py')) { $env:QT_QPA_PLATFORM = 'offscreen' }
             # As dimensões do diálogo de discos são verificadas no renderizador Windows real.
             if ($t -eq 'testar_discos_142.py') { $env:QT_QPA_PLATFORM = 'windows' }
+            if ($t -eq 'testar_utilitarios_1411.py' -and (!(Get-Command ffmpeg -ErrorAction SilentlyContinue) -or !(Get-Command ffprobe -ErrorAction SilentlyContinue))) {
+              choco install ffmpeg --version=8.0.1 --yes --no-progress
+              if ($LASTEXITCODE -ne 0) { throw 'FFmpeg de teste indisponível' }
+            }
             .\.buildenv\Scripts\python.exe -u $t
             if ($LASTEXITCODE -ne 0) { throw "Falha: $t" }
           }

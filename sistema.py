@@ -291,6 +291,9 @@ GROUPS[2]["Limpeza completa"]="limpeza_completa"
 
 
 GROUPS[3].update({"Energia":"energia_painel","Jogos e gráficos":"jogos_painel","Reparar interface":"interface_painel"})
+GROUPS[6].update({"Conversor de arquivos":"conversor","Renomear arquivos em lote":"renomear_lote"})
+GROUPS[4]["Dispositivos da rede local"]="rede_local"
+GROUPS[1]["Testar teclado e mouse"]="testar_perifericos"
 ACTIONS = {k: v for g in GROUPS.values() for k, v in g.items()}
 GROUPS[5].pop("Buscar pacote")
 # Os comandos antigos permanecem no catálogo interno para compatibilidade de favoritos.

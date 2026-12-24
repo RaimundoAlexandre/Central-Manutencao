@@ -130,6 +130,7 @@ def icone_acao(nome,grupo):
         "Painel de Controle":"settings", "Propriedades do sistema":"monitor",
         "Som":"speaker", "Configurações do mouse":"mouse", "Políticas de grupo":"settings",
         "Privacidade do Windows e Office":"shield", "Gerar QR Code":"qr",
+        "Conversor de arquivos":"refresh", "Renomear arquivos em lote":"file", "Testar teclado e mouse":"mouse", "Dispositivos da rede local":"network",
         "Vídeos e áudios":"media", "Navegação privada com Tor":"network",
         "Atualizar DirectX":"refresh", "Limpeza completa":"clean",
         "Inicialização":"power", "Avaliar desempenho do computador":"activity",
@@ -191,3 +192,9 @@ DICAS.update({"Energia":"Gerencie planos, tempos da tela e suspensão, hibernaç
               "Reparar interface":"Reinicie o Explorer ou atualize os ícones após revisão."})
 DESCRICOES.update({"Energia":"Planos, tela e suspensão","Jogos e gráficos":"Modo de jogo e GPU",
                    "Reparar interface":"Explorer e ícones"})
+
+DICAS.update({"Conversor de arquivos":"Converta imagens, áudio e vídeo localmente, sem sobrescrever originais.",
+              "Renomear arquivos em lote":"Revise novos nomes e altere arquivos selecionados com opção de desfazer.",
+              "Dispositivos da rede local":"Detecte vizinhos IPv4 no segmento de rede escolhido.",
+              "Testar teclado e mouse":"Teste teclas, botões, rolagem e frequência observada de eventos."})
+DESCRICOES.update({"Conversor de arquivos":"Imagens, áudio e vídeo","Renomear arquivos em lote":"Prévia e desfazer","Dispositivos da rede local":"Identificar IP e MAC","Testar teclado e mouse":"Teclas, botões e movimento"})

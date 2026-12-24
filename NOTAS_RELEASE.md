@@ -1,3 +1,10 @@
+## WinOptimus 1.4.11
+
+- Conversor de arquivos em lote: imagens (JPG/PNG/WEBP/BMP/ICO), áudio e vídeo; originais preservados, destino e qualidade. Áudio/vídeo reutilizam FFmpeg e FFprobe portáteis existentes; download oficial inicial se ausentes.
+- Renomeação em lote com prévia, proteção contra sobrescrita e desfazer na sessão.
+- Descoberta IPv4 local por ARP, com escolha de adaptador e progresso. Teste interativo de teclado ABNT2 e mouse, incluindo taxa observada de eventos.
+- Atualização incremental preservada; identificação de rede e periféricos físicos requer conferência manual.
+
 ## WinOptimus 1.4.10
 
 - Retiradas as funções Gerenciar discos e Otimizar discos, incluindo seus comandos exclusivos, após falha de formatação em mídia USB real. Use o gerenciamento nativo do Windows quando necessário.

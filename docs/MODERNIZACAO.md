@@ -250,3 +250,5 @@ Comparação estática das chaves do mapa com ACTIONS e GROUPS da base: 77 de 77
 - Uma única publicação, sem novos intermediários: revisão visual e funcional integral, auditoria das dependências, geração do instalador/manifesto uma vez, migração real de até três versões estáveis elegíveis (base 1.3.13), validação de hashes e publicação atômica dos arquivos do atualizador. A release só se torna pública quando todos esses testes e verificações passam. Sem assinatura Authenticode independente; testes manuais no Windows 11 do proprietário após atualização.
 
 **1.4.10:** Gerenciar discos e Otimizar discos retirados por decisão do proprietário; inventário somente leitura, análise, reparo, saúde e autenticidade permanecem.
+
+**1.4.11:** novos utilitários: conversor e renomeação em lote em Ferramentas, vizinhos IPv4 em Rede e teste de teclado/mouse em Diagnóstico. Critérios e limites em PLANEJAMENTO-1411.md.

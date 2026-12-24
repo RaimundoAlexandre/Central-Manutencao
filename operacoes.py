@@ -127,6 +127,15 @@ def start(self, name):
     if getattr(getattr(self,"painel_otimizacoes",None),"escrita",False) and cmd not in ("qr","buscar_arquivos","info","arquivos_bloqueados"):
         self.status.setText("Aguarde a aplicação dos ajustes do Windows.");self.status.show()
         return
+    # Novas ferramentas são diálogos próprios: abrir não executa nenhuma alteração.
+    if cmd in ("conversor","renomear_lote","rede_local","testar_perifericos"):
+        if cmd=="testar_perifericos":
+            from teste_perifericos import TelaPerifericos
+            cls=TelaPerifericos
+        else:
+            from telas_utilitarios import TelaConversor,TelaRenomear,TelaRedeLocal
+            cls={"conversor":TelaConversor,"renomear_lote":TelaRenomear,"rede_local":TelaRedeLocal}[cmd]
+        dlg=cls(self);dlg.exec();dlg.deleteLater();return
     from integradas import CONSULTAS, TelaIntegrada
     if name=="Inicialização":
         if self.busy:

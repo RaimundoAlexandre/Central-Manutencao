@@ -22,8 +22,8 @@ from selecao import Seletor,ler_favoritos
 import analise_rapida as ar
 from dashboard import ATALHOS,CATEGORIAS
 
-assert set(ACTIONS)==set(GRUPO_ACAO) and len(ACTIONS)==75
-assert sum(map(len,GROUPS.values()))==64 and len(INTERNAS)==11
+assert set(ACTIONS)==set(GRUPO_ACAO) and len(ACTIONS)==79
+assert sum(map(len,GROUPS.values()))==68 and len(INTERNAS)==11
 assert set(GRUPO_ACAO.values()) <= set(INDICES)
 registros=registros_busca(DICAS)
 for removida in ("Gerenciar discos","Otimizar discos"):
@@ -31,7 +31,7 @@ for removida in ("Gerenciar discos","Otimizar discos"):
     assert all(x[2]!=removida for x in registros)
 for mantida in ("Analisar armazenamento","Saúde dos discos","Verificar disco","Reparar disco","Recuperar arquivos apagados"):
     assert mantida in ACTIONS
-assert len({x[2] for x in registros})==64
+assert len({x[2] for x in registros})==68
 for filhao,pai in INTERNAS.items():
     assert filhao in next(x[3] for x in registros if x[2]==pai)
 
@@ -200,4 +200,4 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
     consulta.assert_not_called()
     w2.close()
     cache.write_text('{"schema":1}',encoding="utf8");assert ar.ler_cache(cache) is None
-print("Painel: 75 ações, 13 páginas, 7 consultas, cache, favoritos, telemetria e responsividade aprovados.")
+print("Painel: 79 ações, 13 páginas, 7 consultas, cache, favoritos, telemetria e responsividade aprovados.")

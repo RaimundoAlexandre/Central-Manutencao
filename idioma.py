@@ -120,6 +120,10 @@ Somente rede local (sem internet)|Local network only (no internet)|Solo red loca
 Rede local e internet|Local network and internet|Red local e internet|Réseau local et Internet|Lokales Netzwerk und Internet
 Restaurar configurações originais|Restore original settings|Restaurar configuración original|Rétablir les paramètres d'origine|Originaleinstellungen wiederherstellen
 Editor completo|Full editor|Editor completo|Éditeur complet|Vollständiger Editor
+Conversor de arquivos|File converter|Conversor de archivos|Convertisseur de fichiers|Dateikonverter
+Renomear arquivos em lote|Batch rename files|Renombrar archivos por lotes|Renommer les fichiers par lots|Dateien stapelweise umbenennen
+Dispositivos da rede local|Local network devices|Dispositivos de red local|Appareils du réseau local|Lokale Netzwerkgeräte
+Testar teclado e mouse|Test keyboard and mouse|Probar teclado y ratón|Tester le clavier et la souris|Tastatur und Maus testen
 Gerar QR Code|Create QR code|Generar código QR|Créer un code QR|QR-Code erstellen
 Vídeos e áudios|Video and audio|Vídeos y audio|Vidéo et audio|Video und Audio
 Navegação privada com Tor|Tor Browser|Navegación Tor|Navigation Tor|Tor-Browser
