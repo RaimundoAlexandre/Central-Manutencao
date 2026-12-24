@@ -4,7 +4,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-os.environ["QT_QPA_PLATFORM"]="windows"
+# Offscreen preserva a resolução lógica mesmo quando o desktop do runner é menor.
+os.environ["QT_QPA_PLATFORM"]="offscreen"
 import idioma
 idioma.IDIOMA="pt"
 from PySide6.QtWidgets import QApplication
