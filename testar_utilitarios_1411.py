@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert len(r)==1 and not r[0][2],r
         tipo=b"jpeg" if fmt=="JPG" else fmt.lower().encode()
         assert bytes(QImageReader.imageFormat(r[0][1]))==tipo, (fmt,r)
-        img=QImage.fromData(Path(r[0][1]).read_bytes(),tipo)
+        img=QImage(r[0][1])
         assert not img.isNull() and (img.width(),img.height())==((256,256) if fmt=="ICO" else (35,27)),(fmt,img.size())
         print(f"Imagem {fmt}: {img.width()}x{img.height()}")
     assert orig.read_bytes()==original and not list(p.glob(".winoptimus-*"))

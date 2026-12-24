@@ -6,3 +6,4 @@ APP_MUTEX = "Local\\WinOptimus.RaimundoAlexandre"
 # Revisão do candidato: conversão de imagens pelo Qt e auditoria preservada.
 
 # Candidato 1.4.11: validação explícita da saída dos codecs Qt.
+# Candidato: teste independente de leitura pelo construtor Qt.
