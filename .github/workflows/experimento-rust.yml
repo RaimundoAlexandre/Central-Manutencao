@@ -2,7 +2,7 @@ name: Experimento de indexação Rust (sem publicação)
 on:
   push:
     branches: ['experimento/indexacao-rust']
-    paths: ['rust_index/**', 'indice_rust.py', 'indice_arquivos.py', 'testar_indice_rust.py', 'benchmark_indice_rust.py', '.github/workflows/experimento-rust.yml']
+    paths: ['rust_index/**', 'indice_rust.py', 'indice_arquivos.py', 'testar_indice_rust.py', 'benchmark_indice_rust.py', 'benchmark_mft.py', '.github/workflows/experimento-rust.yml']
   workflow_dispatch:
     inputs:
       arquivos:
@@ -48,13 +48,14 @@ jobs:
         run: |
           python -m unittest testar_indice_rust.py testar_ntfs.py
           if ($LASTEXITCODE -ne 0) { throw 'Falha de equivalência' }
-          python benchmark_indice_rust.py --arquivos $env:ARQUIVOS | Tee-Object -FilePath benchmark-rust.json
-          if ($LASTEXITCODE -ne 0) { throw 'Falha no benchmark' }
+          python benchmark_mft.py | Tee-Object -FilePath benchmark-mft.json
+          if ($LASTEXITCODE -ne 0) { throw 'MFT não demonstrou equivalência' }
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: experimento-rust
           path: |
-            benchmark-rust.json
+            benchmark-mft.json
             rust_index/Cargo.lock
             wheels/*.whl
           retention-days: 7

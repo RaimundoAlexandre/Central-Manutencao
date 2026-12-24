@@ -6,6 +6,8 @@ use std::fs::{self, Metadata, ReadDir};
 #[cfg(windows)]
 mod win32;
 #[cfg(windows)]
+mod mft;
+#[cfg(windows)]
 use win32::Directory as ReadDir;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -149,6 +151,8 @@ impl Scanner {
 #[pymodule]
 fn winoptimus_index(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Scanner>()?;
+    #[cfg(windows)]
+    m.add_function(wrap_pyfunction!(mft::mft_read_batch, m)?)?;
     m.add("API_VERSION", 1)?;
     Ok(())
 }
