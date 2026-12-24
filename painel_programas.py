@@ -5,7 +5,9 @@ from PySide6.QtCore import Qt, QSignalBlocker, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QHeaderView, QComboBox, QSizePolicy, QTableWidgetItem
 from componentes import button, label, icone
-from gerenciar_apps import TelaProgramas, consultar
+from gerenciar_apps import TelaProgramas, consultar, formatar_tamanho, formatar_data
+from desinstalacao import comando
+from desinstalacao_ui import JanelaDesinstalacao
 from selecao import Seletor, CATALOGO, CATALOGO_EXTRA
 from apps_nativos import TelaAppsNativos
 from residuos import PreviaResiduos, analisar_detalhado, remover
@@ -68,7 +70,11 @@ class PainelProgramas(TelaProgramas):
         t.horizontalHeader().setSectionResizeMode(6,QHeaderView.Fixed);t.setColumnWidth(6,146)
         for modo,tabela in self.tables.items():
             tabela.setMinimumWidth(0)
-        self.vinculos={};self.atualizaveis={}
+        self.vinculos={};self.atualizaveis={};self.alvos={};self.registros=[]
+        self.selecionar.setText("Marcar todos");self.selecionar.setToolTip("Marca todos os programas elegíveis visíveis no filtro")
+        # As tabelas WinGet continuam como fontes internas, não como abas redundantes.
+        with QSignalBlocker(self.tabs):
+            for idx in (2,1):self.tabs.removeTab(idx)
         self.filtro=QComboBox();self.filtro.addItems(["Todos os programas","Identificados pelo WinGet","Com atualização"])
         self.filtro.currentIndexChanged.connect(self.filtrar)
         self.ordem=QComboBox();self.ordem.addItems(["Nome (A–Z)","Nome (Z–A)","Versão"])
@@ -85,7 +91,7 @@ class PainelProgramas(TelaProgramas):
         rodape.insertWidget(1,self.lote_instalados)
         self.lote_instalados.setEnabled(False)
         self.extras={}
-        for nome in ("Resíduos","Instalar aplicativos","Aplicativos nativos"):
+        for nome in ("Instalar aplicativos","Aplicativos nativos","Resíduos"):
             pagina=QWidget();l=QVBoxLayout(pagina);l.setContentsMargins(6,6,6,6)
             self.tabs.addTab(pagina,nome);self.extras[nome]=l
         self.residuos_btn=button("Analisar resíduos",lambda:self.executar(analisar_detalhado,"residuos"),"clean","blue")
@@ -95,8 +101,9 @@ class PainelProgramas(TelaProgramas):
         self.extras["Resíduos"].addStretch()
         # O catálogo e os nativos só são construídos quando visitados, sem consultas na inicialização.
         self.tabs.setTabIcon(0,icone("monitor"))
-        self.tabs.setTabIcon(1,icone("refresh"))
-        self.tabs.setTabIcon(2,icone("package"))
+        self.tabs.setTabIcon(1,icone("package"))
+        self.tabs.setTabIcon(2,icone("monitor"))
+        self.tabs.setTabIcon(3,icone("clean"))
         self.aba()
 
     def ocupado(self):
@@ -106,12 +113,12 @@ class PainelProgramas(TelaProgramas):
 
     def mostrar_aba(self,nome):
         """Atalhos e favoritos apontam para o destino integrado."""
-        idx={"Gerenciar aplicativos":0,"Instalar aplicativos":4,"Aplicativos nativos":5}[nome]
+        idx={"Gerenciar aplicativos":0,"Instalar aplicativos":1,"Aplicativos nativos":2}[nome]
         if not self.ocupado():self.tabs.setCurrentIndex(idx)
 
     def aba(self,*args):
         idx=self.tabs.currentIndex()
-        if idx<3:
+        if idx==0:
             anterior=self.primeira
             if not self.owner.live:self.primeira=True
             try:super().aba(*args)
@@ -120,14 +127,14 @@ class PainelProgramas(TelaProgramas):
             for b in self.controls:b.hide()
             self.search.hide();self.selecionar.hide();self.limpar.hide()
             self.status.setText("")
-            if self.owner.live and idx==4 and self.catalogo_ui is None:
+            if self.owner.live and idx==1 and self.catalogo_ui is None:
                 self.catalogo_ui=CatalogoIntegrado(self);self.extras["Instalar aplicativos"].addWidget(self.catalogo_ui)
                 if "list" in self.carregadas:self.catalogo_ui.marcar_instalados(list(self.identidades.get("list",{}).values()))
-            if self.owner.live and idx==5 and self.nativos_ui is None:
+            if self.owner.live and idx==2 and self.nativos_ui is None:
                 if self.ocupado():return
                 self.nativos_ui=NativosIntegrados(self);self.extras["Aplicativos nativos"].addWidget(self.nativos_ui)
         if hasattr(self,"filtro"):
-            self.search.setVisible(idx<3);self.filtro.setVisible(idx==0);self.ordem.setVisible(idx==0)
+            self.search.setVisible(idx==0);self.filtro.setVisible(idx==0);self.ordem.setVisible(idx==0)
             self.lote_instalados.setVisible(idx==0)
             if idx==0:
                 self.selecionar.show();self.limpar.show()
@@ -146,7 +153,8 @@ class PainelProgramas(TelaProgramas):
     def load(self,mode):
         if self.ocupado():return
         if mode=="inventario" and self.owner.live:self.pendentes=["list","upgrade"]
-        super().load(mode)
+        if mode=="inventario":super().load(mode)
+        else:self.executar(lambda:consultar(mode,self.locais is None),mode)
 
     def executar(self,fn,mode):
         if self.ocupado():return
@@ -179,6 +187,10 @@ class PainelProgramas(TelaProgramas):
             self.resumos["residuos"].setText("—")
             if self.previa:self.previa.deleteLater();self.previa=None
             resultado(self,"Resíduos","Erro",str(r));return
+        if self.mode=="inventario":
+            self.registros=[] if isinstance(r,Exception) else (r[0] if isinstance(r,tuple) else r)
+        if self.mode=="acao":
+            self.registros=[];self.pendentes=["list","upgrade"] if self.owner.live else []
         if self.mode in ("inventario","acao"):self.limpar_widgets_acoes()
         super().receber(r)
         if self.mode in ("inventario","list","upgrade"):
@@ -202,28 +214,32 @@ class PainelProgramas(TelaProgramas):
         else:self.estado_selecao()
 
     def detalhar(self,*args):
-        if self.tabs.currentIndex() in range(3):super().detalhar(*args)
+        if self.tabs.currentIndex()==0:super().detalhar(*args)
     def atualizar_status(self):
-        if self.tabs.currentIndex() in range(3):super().atualizar_status()
+        if self.tabs.currentIndex()==0:super().atualizar_status()
     def estado_selecao(self,*args):
-        if self.tabs.currentIndex() not in range(3):return
+        if self.tabs.currentIndex()!=0:return
         super().estado_selecao(*args)
         if hasattr(self,"lote_instalados") and self.tabs.currentIndex()==0:
-            n=len(self.ids_instalados())
+            n=len(self.alvos_selecionados())
             self.lote_instalados.setText(f"Desinstalar selecionados ({n})")
             self.lote_instalados.setEnabled(not self.ocupado() and n>0)
-            self.selecionar.setEnabled(not self.ocupado() and bool(self.vinculos))
+            self.selecionar.setEnabled(not self.ocupado() and bool(self.alvos))
             self.limpar.setEnabled(not self.ocupado() and n>0)
 
     def ids_instalados(self):
         t=self.tables["inventario"]
         return [ident for i,ident in self.vinculos.items() if t.item(i,0) and t.item(i,0).checkState()==Qt.Checked]
+    def alvos_selecionados(self):
+        """Retorna registros elegíveis marcados, inclusive fora do filtro atual."""
+        t=self.tables["inventario"]
+        return [alvo for i,alvo in self.alvos.items() if t.item(i,0) and t.item(i,0).checkState()==Qt.Checked]
     def marcar_visiveis(self):
         if self.tabs.currentIndex()!=0:return super().marcar_visiveis()
         if self.ocupado():return
         t=self.tables["inventario"]
         with QSignalBlocker(t):
-            for i in self.vinculos:
+            for i in self.alvos:
                 if not t.isRowHidden(i):t.item(i,0).setCheckState(Qt.Checked)
         self.estado_selecao()
     def limpar_selecao(self):
@@ -231,10 +247,15 @@ class PainelProgramas(TelaProgramas):
         if self.ocupado():return
         t=self.tables["inventario"]
         with QSignalBlocker(t):
-            for i in self.vinculos:t.item(i,0).setCheckState(Qt.Unchecked)
+            for i in self.alvos:t.item(i,0).setCheckState(Qt.Unchecked)
         self.estado_selecao()
     def desinstalar_instalados(self):
-        if not self.ocupado():self.acao("list",ids_explicitos=self.ids_instalados())
+        self.abrir_desinstalacao(self.alvos_selecionados())
+    def abrir_desinstalacao(self,alvos):
+        """Uma revisão para a ação individual ou lote; atualiza as fontes após a operação."""
+        if self.ocupado() or not alvos:return
+        dlg=JanelaDesinstalacao(self,alvos);dlg.exec();alterado=dlg.alterado;dlg.deleteLater()
+        if alterado:self.load("inventario")
     def acao(self,*args,**kwargs):
         if not self.ocupado():super().acao(*args,**kwargs)
     def abrir_pasta(self,local):
@@ -254,7 +275,13 @@ class PainelProgramas(TelaProgramas):
         if not hasattr(self,"vinculos"):return
         t=self.tables["inventario"]
         nomes=[(t.item(i,0).data(Qt.UserRole+1) or t.item(i,0).text(),t.item(i,1).text()) for i in range(t.rowCount())]
-        marcados={ident for i,ident in self.vinculos.items() if i<t.rowCount() and t.item(i,0).data(Qt.UserRole)==ident and t.item(i,0).checkState()==Qt.Checked}
+        marcados={t.item(i,0).data(Qt.UserRole+2) for i in range(t.rowCount()) if t.item(i,0).checkState()==Qt.Checked}
+        self.alvos={}
+        def fmt(v):return str(v) if v not in (None,"") else "Não informado"
+        registros=defaultdict(list)
+        for r in self.registros:
+            chave=tuple(fmt(v) for v in (r.get("DisplayName"),r.get("DisplayVersion"),r.get("Publisher"),formatar_tamanho(r.get("EstimatedSize")),formatar_data(r.get("InstallDate")),r.get("InstallLocation")))
+            registros[chave].append(r)
         self.vinculos=vinculos_exatos(nomes,self.identidades.get("list",{}))
         upgrades=vinculos_exatos(nomes,self.identidades.get("upgrade",{}))
         self.atualizaveis={i:k for i,k in upgrades.items() if self.vinculos.get(i)==k}
@@ -268,15 +295,21 @@ class PainelProgramas(TelaProgramas):
                 t.item(i,6).setText("")
                 t.item(i,6).setToolTip("")
                 item.setData(Qt.UserRole,ident)
-                if ident:item.setFlags(item.flags()|Qt.ItemIsUserCheckable);item.setCheckState(Qt.Checked if ident in marcados else Qt.Unchecked)
+                matches=registros.get((nome,*(t.item(i,j).text() for j in range(1,6))),[])
+                alvo=None
+                if len(matches)==1 and matches[0].get("PSPath") and (ident or comando(matches[0])):
+                    alvo=(matches[0],self.identidades.get("list",{}).get(ident));self.alvos[i]=alvo
+                key=alvo[0]["PSPath"] if alvo else None
+                item.setData(Qt.UserRole+2,key)
+                if alvo:item.setFlags(item.flags()|Qt.ItemIsUserCheckable);item.setCheckState(Qt.Checked if key in marcados else Qt.Unchecked)
                 else:item.setData(Qt.CheckStateRole,None);item.setFlags(item.flags()&~Qt.ItemIsUserCheckable)
-                item.setToolTip(item.text()+"\n"+t.item(i,2).text()+"\n"+(ident or "Sem vínculo inequívoco no WinGet; use Desinstalação ou Windows."))
+                item.setToolTip(item.text()+"\n"+(ident or ("Desinstalador registrado no Windows" if alvo else "Comando não confirmado; use o desinstalador clássico.")))
                 local=t.item(i,5).text()
                 w=QWidget();l=QHBoxLayout(w);l.setContentsMargins(2,0,2,0);l.setSpacing(3)
                 for titulo,ico,fn,ok,estilo in (
                     ("Atualizar","refresh",lambda x=up:self.acao("upgrade",ids_explicitos=[x]),bool(up),"blue"),
                     ("Abrir pasta","file",lambda x=local:self.abrir_pasta(x),local!="Não informado",""),
-                    ("Desinstalar","clean",lambda x=ident:self.acao("list",ids_explicitos=[x]),bool(ident),"danger")):
+                    ("Desinstalar","clean",lambda x=alvo:self.abrir_desinstalacao([x] if x else []),bool(alvo),"danger")):
                     b=button("",fn,ico,estilo);b.setFixedWidth(40);b.setToolTip(titulo);b.setAccessibleName(titulo);b.setEnabled(ok and not self.ocupado());l.addWidget(b)
                 t.setCellWidget(i,6,w)
         t.setColumnWidth(6,146);t.setColumnWidth(3,104);t.setColumnWidth(4,116)

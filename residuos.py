@@ -15,7 +15,8 @@ def inventario():
     rows=read_json(r"""
     $paths=@('HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
              'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall',
-             'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall')
+             'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
+             'HKCU:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall')
     $p=@(foreach($path in $paths){
       if(Test-Path -LiteralPath $path -ErrorAction Stop){
         Get-ChildItem -LiteralPath $path -ErrorAction Stop | ForEach-Object {
@@ -45,12 +46,17 @@ def desinstalar(ident):
     depois=inventario()
     chaves={x.get("PSPath") for x in depois}
     removidos=[x for x in antes if x.get("PSPath") and x["PSPath"] not in chaves]
+    registrar_removidos(removidos)
+    return estado, saida+f"\nAplicativos removidos do inventário: {len(removidos)}. Revise resíduos na próxima etapa."
+
+
+def registrar_removidos(removidos):
+    """Persiste somente registros de desinstalação confirmados pelo chamador."""
     if removidos:
         DATA.mkdir(exist_ok=True)
         temp=HIST.with_suffix(".tmp")
         temp.write_text(json.dumps((_historico()+removidos)[-500:],ensure_ascii=False),encoding="utf8")
         temp.replace(HIST)
-    return estado, saida+f"\nAplicativos removidos do inventário: {len(removidos)}. Revise resíduos na próxima etapa."
 
 
 def _nomes_eventos():
@@ -96,11 +102,12 @@ def _path_seguro(p,raizes):
         return False
 
 
-def analisar():
+def analisar(registros_alvo=None):
+    """Restringe a análise profunda a registros removidos confirmados, se fornecidos."""
     atuais=inventario()
     instalados={n for x in atuais for n in _aliases(x.get("DisplayName") or "") if n}
     locais=[Path(os.path.expandvars(str(x.get("InstallLocation") or ""))) for x in atuais if x.get("InstallLocation")]
-    registros=_historico()+[{"DisplayName":n} for n in _nomes_eventos() if isinstance(n,str)]
+    registros=registros_alvo if registros_alvo is not None else _historico()+[{"DisplayName":n} for n in _nomes_eventos() if isinstance(n,str)]
     raizes=_raizes(); encontrados={}
     indice={}
     for raiz in raizes:
@@ -156,8 +163,9 @@ def _medir(p,deadline):
         except OSError:partial=True
     return total,partial
 
-def analisar_detalhado():
-    itens,evidencias=analisar()
+def analisar_detalhado(registros_alvo=None):
+    """Mede somente candidatos do escopo indicado."""
+    itens,evidencias=analisar() if registros_alvo is None else analisar(registros_alvo)
     limite=time.monotonic()+12
     tamanhos={}
     for _,p in itens:
@@ -173,9 +181,10 @@ def identidade_pasta(p):
     except OSError:return None
 
 
-def remover(itens,identidades):
+def remover(itens,identidades,registros_alvo=None):
+    """Revalida elegibilidade e identidade antes de enviar à Lixeira."""
     from send2trash import send2trash
-    atuais,_=analisar()
+    atuais,_=analisar() if registros_alvo is None else analisar(registros_alvo)
     permitidos={str(p) for _,p in atuais}
     removidos=0
     for _,p in itens:

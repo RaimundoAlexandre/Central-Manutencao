@@ -47,7 +47,7 @@ from sistema import GROUPS
 integrados={"Gerenciar aplicativos","Instalar aplicativos","Aplicativos nativos"}
 assert set(seen) == {n for g in GROUPS.values() for n in g}-(integrados-{"Gerenciar aplicativos"})
 w.go("programas")
-for nome,idx in (("Gerenciar aplicativos",0),("Instalar aplicativos",4),("Aplicativos nativos",5)):
+for nome,idx in (("Gerenciar aplicativos",0),("Instalar aplicativos",1),("Aplicativos nativos",2)):
     w.painel_programas.mostrar_aba(nome)
     assert w.painel_programas.tabs.currentIndex()==idx
 print(len(ACTIONS), "ações verificadas sem executar comandos.")

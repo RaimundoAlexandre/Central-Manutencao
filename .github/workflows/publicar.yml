@@ -131,7 +131,9 @@ jobs:
         if: always() && steps.versao.outputs.existing == 'false'
         with:
           name: capturas-programas
-          path: capturas-programas/pagina-programas-*.png
+          path: |
+            capturas-programas/pagina-programas-*.png
+            capturas-programas/desinstalacao-integrada-*.png
           if-no-files-found: warn
           retention-days: 3
       - name: Verificar recuperação integrada

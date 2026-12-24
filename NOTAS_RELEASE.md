@@ -1,3 +1,8 @@
+## WinOptimus 1.4.14
+
+- Programas: quatro abas na ordem aprovada, ações existentes de atualização e desinstalação integradas, seleção filtrada e rolagem interna.
+- Desinstalação normal por WinGet ou desinstalador registrado inequívoco; opção profunda revisa resíduos confirmados na mesma janela. Pastas recuperáveis pela Lixeira e chaves individuais corroboradas com backup; componentes compartilhados são preservados.
+
 ## WinOptimus 1.4.13
 
 - Programas: painel integrado com inventário, atualizações, espaço estimado, resíduos identificados, filtros, ações individuais e seleção múltipla. Catálogo e aplicativos nativos em abas, usando os fluxos existentes.

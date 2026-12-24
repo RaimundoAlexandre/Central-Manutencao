@@ -117,8 +117,8 @@ with TemporaryDirectory() as tmp:
 from painel_programas import vinculos_exatos
 p=w.painel_programas
 p.mode="inventario"
-p.receber([{"DisplayName":"7-Zip","DisplayVersion":"26.04","Publisher":"Igor Pavlov","EstimatedSize":33000},
-           {"DisplayName":"Sem vínculo","DisplayVersion":"1.0","EstimatedSize":None}])
+p.receber([{"DisplayName":"7-Zip","DisplayVersion":"26.04","Publisher":"Igor Pavlov","EstimatedSize":33000,"PSPath":"registro-7zip"},
+           {"DisplayName":"Sem vínculo","DisplayVersion":"1.0","EstimatedSize":None,"PSPath":"registro-sem-vinculo"}])
 p.mode="list";p.receber([["7-Zip","7zip.7zip","26.04","winget"]])
 p.mode="upgrade";p.receber([["7-Zip","7zip.7zip","26.04","27.00","winget"]])
 assert p.vinculos=={0:"7zip.7zip"} and p.atualizaveis==p.vinculos
@@ -129,8 +129,33 @@ anterior=p.tables["inventario"].cellWidget(0,6)
 p.reconstruir_acoes()
 assert anterior.isHidden() and p.tables["inventario"].item(0,6).text()==""
 p.marcar_visiveis();assert p.ids_instalados()==["7zip.7zip"]
-with patch("gerenciar_apps.confirmar",return_value=False) as c,patch.object(p,"executar") as ex:
-    p.desinstalar_instalados();c.assert_called_once();ex.assert_not_called()
+with patch("painel_programas.JanelaDesinstalacao") as dlg,patch.object(p,"executar") as ex:
+    dlg.return_value.alterado=False
+    p.desinstalar_instalados();dlg.assert_called_once();ex.assert_not_called()
+assert [p.tabs.tabText(i) for i in range(p.tabs.count())]==["Programas instalados","Instalar aplicativos","Aplicativos nativos","Resíduos"]
+assert p.selecionar.text()=="Marcar todos"
+with patch("painel_programas.comando",return_value=["C:/Exemplo/uninstall.exe"]):
+    p.reconstruir_acoes();assert len(p.alvos)==2 and p.alvos[1][1] is None
+    p.marcar_visiveis();assert len(p.alvos_selecionados())==2
+    p.limpar_selecao()
+p.reconstruir_acoes()
+from desinstalacao import comando,desinstalar_alvos
+from desinstalacao_ui import JanelaDesinstalacao
+registro={"DisplayName":"Exemplo","PSPath":"registro-exemplo","UninstallString":r'"C:\Program Files\Exemplo\uninstall.exe" /remove'}
+with patch("desinstalacao._exe_seguro",return_value=True):
+    assert comando(registro)[1:]==["/remove"]
+    assert comando({**registro,"UninstallString":"cmd.exe /c echo teste"}) is None
+with patch("desinstalacao.inventario_completo",side_effect=[[registro],[]]),patch("desinstalacao.comando",return_value=["C:/Exemplo/uninstall.exe"]),patch("desinstalacao.subprocess.run") as proc,patch("desinstalacao.registrar_removidos"),patch("desinstalacao.analisar_detalhado",return_value=([],0,{})),patch("desinstalacao.chaves_residuais",return_value=[]):
+    proc.return_value.returncode=0
+    assert desinstalar_alvos([(registro,None)],True)[1]==[registro]
+    assert proc.call_args.kwargs["shell"] is False
+with patch("desinstalacao.inventario_completo",return_value=[{**registro,"DisplayName":"Outro"}]),patch("desinstalacao.subprocess.run") as proc:
+    assert not desinstalar_alvos([(registro,None)],True)[1];proc.assert_not_called()
+with patch("desinstalacao.inventario_completo",return_value=[registro]),patch("desinstalacao.comando",return_value=["C:/Exemplo/uninstall.exe"]),patch("desinstalacao.subprocess.run") as proc,patch("desinstalacao.analisar_detalhado") as analisar:
+    proc.return_value.returncode=3010
+    assert not desinstalar_alvos([(registro,None)],True)[1];analisar.assert_not_called()
+for tema in ("escuro","claro"):
+    aplicar_tema(app,tema);dlg=JanelaDesinstalacao(p,[(registro,None)]);captura(dlg,f"desinstalacao-integrada-{tema}");dlg.reject()
 p.limpar_selecao()
 for tema in ("escuro","claro"):
     aplicar_tema(app,tema);w.go("programas")

@@ -110,7 +110,10 @@ def montar_interface(self, live):
             from painel_programas import PainelProgramas
             self.painel_programas=PainelProgramas(self)
             l.addWidget(self.painel_programas,1)
+            # Somente as listas internas rolam na seção Programas.
             scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            w.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Ignored)
             continue
         elif chave == "sobre":
             card = box(l)

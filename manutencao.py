@@ -5,11 +5,13 @@ from sistema import SYS, run, read_json, ps
 
 def programas():
     return read_json(r"""
-    $paths=@('HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
-             'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
-             'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*')
-    $p=@(Get-ItemProperty $paths -ErrorAction SilentlyContinue | Where-Object {$_.DisplayName -and -not $_.SystemComponent} |
-      Sort-Object DisplayName | Select-Object DisplayName,DisplayVersion,Publisher,EstimatedSize,InstallDate,InstallLocation)
+    $ErrorActionPreference='Stop'
+    $paths=@('HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
+             'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall',
+             'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
+             'HKCU:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall')
+    $p=@(foreach($path in $paths){if(Test-Path -LiteralPath $path){Get-ChildItem -LiteralPath $path | ForEach-Object {Get-ItemProperty -LiteralPath $_.PSPath} | Where-Object {$_.DisplayName -and -not $_.SystemComponent} | Select-Object DisplayName,DisplayVersion,Publisher,EstimatedSize,InstallDate,InstallLocation,PSPath,PSChildName,UninstallString,WindowsInstaller}})
+    $p=@($p | Sort-Object DisplayName)
     ConvertTo-Json -InputObject $p -Compress
     """)
 
