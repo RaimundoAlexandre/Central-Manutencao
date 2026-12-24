@@ -67,9 +67,18 @@ def imagem(origem, temp, formato, qualidade):
         painter=QPainter(canvas);painter.drawImage((256-im.width())//2,(256-im.height())//2,im);painter.end();im=canvas
     writer=QImageWriter(str(temp),b"jpeg" if formato=="JPG" else formato.lower().encode("ascii"))
     if formato=="JPG":writer.setQuality((95,82,60)[qualidade])
-    elif formato=="WEBP":writer.setQuality((100,82,60)[qualidade])
+    elif formato=="WEBP":writer.setQuality((95,82,60)[qualidade])
     elif formato=="PNG":writer.setQuality((100,50,0)[qualidade])
     if not writer.write(im):raise RuntimeError(writer.errorString())
+    del writer
+    # Confere o arquivo codificado antes de publicar, usando um novo leitor.
+    verificador=QImageReader(str(temp),b"jpeg" if formato=="JPG" else formato.lower().encode("ascii"))
+    try:
+        resultado=verificador.read()
+        if resultado.isNull() or resultado.size()!=im.size():
+            raise RuntimeError(f"Saída {formato} inválida: {verificador.errorString()} ({resultado.width()}×{resultado.height()}).")
+    finally:
+        del verificador
 
 def argumentos(origem,temp,formato,qualidade):
     """Codificadores explícitos, primeira faixa de áudio/vídeo; nunca carrega URLs."""
