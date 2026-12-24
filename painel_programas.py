@@ -179,6 +179,7 @@ class PainelProgramas(TelaProgramas):
             self.resumos["residuos"].setText("—")
             if self.previa:self.previa.deleteLater();self.previa=None
             resultado(self,"Resíduos","Erro",str(r));return
+        if self.mode in ("inventario","acao"):self.limpar_widgets_acoes()
         super().receber(r)
         if self.mode in ("inventario","list","upgrade"):
             self.reconstruir_acoes()
@@ -241,17 +242,31 @@ class PainelProgramas(TelaProgramas):
         p=Path(local)
         if p.is_absolute() and not str(p).startswith("\\\\") and p.is_dir():QDesktopServices.openUrl(QUrl.fromLocalFile(str(p)))
 
+    def limpar_widgets_acoes(self):
+        """Oculta widgets antigos imediatamente; Qt os destrói em evento posterior."""
+        t=self.tables["inventario"]
+        for i in range(t.rowCount()):
+            antigo=t.cellWidget(i,6)
+            if antigo is not None:
+                antigo.hide();t.removeCellWidget(i,6)
+
     def reconstruir_acoes(self):
         if not hasattr(self,"vinculos"):return
         t=self.tables["inventario"]
-        nomes=[(t.item(i,0).text(),t.item(i,1).text()) for i in range(t.rowCount())]
+        nomes=[(t.item(i,0).data(Qt.UserRole+1) or t.item(i,0).text(),t.item(i,1).text()) for i in range(t.rowCount())]
         marcados={ident for i,ident in self.vinculos.items() if i<t.rowCount() and t.item(i,0).data(Qt.UserRole)==ident and t.item(i,0).checkState()==Qt.Checked}
         self.vinculos=vinculos_exatos(nomes,self.identidades.get("list",{}))
         upgrades=vinculos_exatos(nomes,self.identidades.get("upgrade",{}))
         self.atualizaveis={i:k for i,k in upgrades.items() if self.vinculos.get(i)==k}
+        self.limpar_widgets_acoes()
         with QSignalBlocker(t):
             for i in range(t.rowCount()):
                 item=t.item(i,0);ident=self.vinculos.get(i);up=self.atualizaveis.get(i)
+                nome=nomes[i][0];fabricante=t.item(i,2).text()
+                item.setData(Qt.UserRole+1,nome)
+                item.setText(nome+("\n"+fabricante if fabricante!="Não informado" else ""))
+                t.item(i,6).setText("")
+                t.item(i,6).setToolTip("")
                 item.setData(Qt.UserRole,ident)
                 if ident:item.setFlags(item.flags()|Qt.ItemIsUserCheckable);item.setCheckState(Qt.Checked if ident in marcados else Qt.Unchecked)
                 else:item.setData(Qt.CheckStateRole,None);item.setFlags(item.flags()&~Qt.ItemIsUserCheckable)
@@ -264,7 +279,7 @@ class PainelProgramas(TelaProgramas):
                     ("Desinstalar","clean",lambda x=ident:self.acao("list",ids_explicitos=[x]),bool(ident),"danger")):
                     b=button("",fn,ico,estilo);b.setFixedWidth(40);b.setToolTip(titulo);b.setAccessibleName(titulo);b.setEnabled(ok and not self.ocupado());l.addWidget(b)
                 t.setCellWidget(i,6,w)
-        t.setColumnWidth(6,146)
+        t.setColumnWidth(6,146);t.setColumnWidth(3,104);t.setColumnWidth(4,116)
         self.filtrar()
 
     def ordenar(self,*_):

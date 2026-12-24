@@ -11,3 +11,5 @@ APP_MUTEX = "Local\\WinOptimus.RaimundoAlexandre"
 # Compacta os layouts dos utilitários conforme a validação Windows.
 
 # Integração Programas: preserva o atalho Gerenciar aplicativos do Início.
+
+# Evita sobreposição transitória dos widgets de ação ao atualizar a tabela.

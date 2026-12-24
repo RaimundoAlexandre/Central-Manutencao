@@ -6,6 +6,8 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM","windows" if os.name=="nt" else "offscreen")
 from PySide6.QtWidgets import QApplication
 from PySide6.QtCore import Qt
+import idioma
+idioma.IDIOMA="pt"
 from central import Window
 from tema import aplicar_tema
 from gerenciar_apps import TelaProgramas,identidades_win_get,formatar_tamanho,formatar_data
@@ -123,6 +125,9 @@ assert p.vinculos=={0:"7zip.7zip"} and p.atualizaveis==p.vinculos
 assert not vinculos_exatos([("7-Zip","26.04"),("7-Zip","26.04")],p.identidades["list"])
 assert p.resumos["espaco"].text().startswith("≥")
 assert p.tables["inventario"].cellWidget(0,6) is not None
+anterior=p.tables["inventario"].cellWidget(0,6)
+p.reconstruir_acoes()
+assert anterior.isHidden() and p.tables["inventario"].item(0,6).text()==""
 p.marcar_visiveis();assert p.ids_instalados()==["7zip.7zip"]
 with patch("gerenciar_apps.confirmar",return_value=False) as c,patch.object(p,"executar") as ex:
     p.desinstalar_instalados();c.assert_called_once();ex.assert_not_called()
