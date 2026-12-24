@@ -112,12 +112,19 @@ def _journal_refresh(root,dest,stop,valid,notice):
         with ntfs.volume(root) as v:
             checkpoint,changes=v.changes(previous,stop)
             # Limita número de caminhos tocados e revalida o volume antes de gravar.
-            touched=ntfs.updates(v,changes,stop)
+            subtrees,touched=ntfs.structural_updates(v,changes,stop)
+            if subtrees:
+                _stage_subtrees(db,subtrees,stop)
             if stop.is_set():raise InterruptedError()
             if not valid():raise RuntimeError("A unidade mudou durante a atualização.")
-            notice(f"Diário NTFS: {len(touched):,} caminhos alterados")
+            notice(f"Diário NTFS: {len(touched):,} arquivos e {len(subtrees):,} pastas alterados")
             with db:
                 total,skipped=db.execute("SELECT total,skipped FROM meta").fetchone()
+                if subtrees:
+                    # As alterações estruturais só atingem as faixas de caminho
+                    # preparadas. O restante do índice/FTS mantém seus IDs.
+                    _apply_subtrees(db,subtrees)
+                    total=db.execute("SELECT count(*) FROM entries").fetchone()[0]
                 for path,row in touched:
                     if stop.is_set():raise InterruptedError()
                     if row is None:
@@ -132,6 +139,45 @@ def _journal_refresh(root,dest,stop,valid,notice):
                 db.execute("UPDATE meta SET created=?,total=?",(time.time(),total))
                 _save_checkpoint(db,checkpoint)
             return total,skipped
+
+
+
+MAX_JOURNAL_SUBTREE_ROWS=50_000
+
+def _stage_subtrees(db,subtrees,stop):
+    """Prepara somente as pastas alteradas antes da transação persistente.
+
+    Não afirma cobertura em caso de acesso indisponível, volume instável ou
+    excesso de arquivos. Tabela temporária é descartada junto com a conexão.
+    """
+    db.execute("CREATE TEMP TABLE incoming(name TEXT,path TEXT PRIMARY KEY,folded TEXT,ext TEXT,size INTEGER,modified REAL) WITHOUT ROWID")
+    total=0
+    for folder,scan in subtrees:
+        if stop.is_set():raise InterruptedError()
+        if not scan:continue
+        def limit(count):
+            if total+count>MAX_JOURNAL_SUBTREE_ROWS:
+                raise ntfs.Unsupported("Subárvores grandes demais para atualização localizada")
+        result=_scan(folder,db,"incoming",stop,limit)
+        if result is None or stop.is_set():raise InterruptedError()
+        total+=result[0]
+        if result[1] or total>MAX_JOURNAL_SUBTREE_ROWS:
+            raise ntfs.Unsupported("Cobertura localizada indisponível")
+    db.commit() # somente tabela temporária
+
+def _apply_subtrees(db,subtrees):
+    """Remove linhas obsoletas por faixa BINARY indexada; mantém as demais."""
+    for folder,_ in subtrees:
+        prefix=str(folder)+os.sep
+        upper=prefix[:-1]+chr(ord(os.sep)+1)
+        db.execute("""DELETE FROM entries WHERE path>=? AND path<?
+            AND NOT EXISTS (SELECT 1 FROM incoming WHERE incoming.path=entries.path)""",(prefix,upper))
+    db.execute("""INSERT INTO entries(name,path,folded,ext,size,modified)
+        SELECT name,path,folded,ext,size,modified FROM incoming WHERE 1
+        ON CONFLICT(path) DO UPDATE SET name=excluded.name,folded=excluded.folded,
+        ext=excluded.ext,size=excluded.size,modified=excluded.modified
+        WHERE entries.name<>excluded.name OR entries.size<>excluded.size
+        OR entries.modified<>excluded.modified OR entries.ext<>excluded.ext""")
 
 
 def _schema(db):

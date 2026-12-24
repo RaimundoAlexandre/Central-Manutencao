@@ -303,3 +303,113 @@ def preview(root,query,filters,stop,limit=1000):
             if len(out)>=limit:truncated=True;break
             out.append((row[0],row[1],size,modified))
         return out,truncated,True
+
+# Alterações de estrutura que podem ser cobertas pelo caminho antigo e atual.
+DIR_CREATE = 0x100
+DIR_DELETE = 0x200
+RENAME_OLD = 0x1000
+RENAME_NEW = 0x2000
+DIR_PATH_CHANGES = DIR_CREATE | DIR_DELETE | RENAME_OLD | RENAME_NEW
+MAX_SUBTREES = 256
+
+
+def structural_updates(v, changes, stop):
+    """Planeja reconciliação localizada de pastas alteradas de maneira inequívoca.
+
+    O caminho antigo vem do evento, o atual da listagem do pai acessível.
+    Pais que também mudaram são cobertos pela própria subárvore. Segurança,
+    reparses, hardlinks, pares de renomeação incompletos ou identidades
+    irresolvíveis continuam exigindo reconciliação integral.
+    Retorna (subárvores com indicação de leitura, alterações simples).
+    """
+    dirs = {}
+    for r in changes:
+        if stop.is_set():
+            raise InterruptedError()
+        if r.attrs & DIR and r.reason & STRUCTURAL:
+            if r.reason & UNSAFE_FILE or r.attrs & REPARSE or r.name in (".", ".."):
+                raise Unsupported("Alteração estrutural ambígua ou de segurança")
+            if r.reason & DIR_PATH_CHANGES:
+                dirs.setdefault(r.ref, []).append(r)
+            else:
+                raise Unsupported("Alteração de diretório não suportada")
+    if not dirs:
+        return [], updates(v, changes, stop)
+    if len(dirs) > MAX_SUBTREES:
+        raise Unsupported("Muitas subárvores alteradas")
+    # Não aceitar apenas metade de uma renomeação (o outro lado pode ter
+    # saído do intervalo do diário ou não estar registrado).
+    for records_ in dirs.values():
+        reason = 0
+        for r in records_:
+            reason |= r.reason
+        if bool(reason & RENAME_OLD) != bool(reason & RENAME_NEW):
+            raise Unsupported("Renomeação de diretório incompleta")
+    # A cadeia de pais alterados deve terminar em um evento com pai estável.
+    # Isso evita ignorar todos os eventos de um ciclo/inconsistência.
+    covered = set()
+    for ref, records_ in dirs.items():
+        if any(r.parent not in dirs for r in records_):
+            covered.add(ref)
+    pending = set(dirs) - covered
+    while pending:
+        next_covered = {ref for ref in pending if all(r.parent in covered for r in dirs[ref])}
+        if not next_covered:
+            raise Unsupported("Pais de diretórios alterados não resolvidos")
+        covered.update(next_covered)
+        pending.difference_update(next_covered)
+    parents = {}
+    checked = {}
+    targets = {}
+    for records_ in dirs.values():
+        for r in records_:
+            if stop.is_set():
+                raise InterruptedError()
+            if r.parent in dirs:
+                continue
+            if r.parent not in parents:
+                parents[r.parent] = v.parent_path(r.parent)
+            parent = parents[r.parent]
+            if not safe_parent(v.root, parent, checked):
+                # Área excluída já não participa do índice.
+                continue
+            path = parent / r.name
+            if path == Path(v.root):
+                raise Unsupported("Alteração da raiz da unidade")
+            targets[str(path)] = path
+    if len(targets) > MAX_SUBTREES:
+        raise Unsupported("Muitos caminhos estruturais")
+    # Listar cada pai uma vez, conservando a caixa real do nome.
+    names_by_parent = {}
+    subtrees = []
+    for path in sorted(targets.values(), key=lambda p: len(str(p))):
+        if stop.is_set():
+            raise InterruptedError()
+        text = str(path)
+        if any(text.startswith(str(p) + os.sep) for p, _ in subtrees):
+            continue
+        parent = str(path.parent)
+        if parent not in names_by_parent:
+            wanted = {x.name for x in targets.values() if str(x.parent)==parent}
+            with os.scandir(parent) as entries:
+                names_by_parent[parent] = {e.name for e in entries if e.name in wanted}
+        scan = False
+        if path.name in names_by_parent[parent] and path.name.casefold() not in EXCLUDED:
+            info = path.lstat()
+            scan = stat.S_ISDIR(info.st_mode) and not stat.S_ISLNK(info.st_mode) and not getattr(info, "st_file_attributes", 0) & REPARSE
+        subtrees.append((path, scan))
+    # Eventos internos de pastas alteradas estão cobertos pelos caminhos
+    # antigos/atuais. Hardlinks ou permissões ainda exigem tratamento global:
+    # uma alteração pode afetar um nome fora da subárvore.
+    remaining = []
+    for r in changes:
+        if r.attrs & DIR:
+            continue
+        if r.reason & UNSAFE_FILE:
+            raise Unsupported("Links ou permissões alterados")
+        if r.parent not in dirs:
+            remaining.append(r)
+    touched = updates(v, remaining, stop)
+    touched = [(path,row) for path,row in touched
+               if not any(path.startswith(str(folder)+os.sep) for folder,_ in subtrees)]
+    return subtrees, touched
