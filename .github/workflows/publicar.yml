@@ -134,6 +134,10 @@ jobs:
           path: |
             capturas-programas/pagina-programas-*.png
             capturas-programas/desinstalacao-integrada-*.png
+            capturas-painel/modernizado-*.png
+            capturas-armazenamento/*.png
+            capturas-otimizacoes/*.png
+            capturas-refinamentos-149/*.png
           if-no-files-found: warn
           retention-days: 3
       - name: Verificar recuperação integrada

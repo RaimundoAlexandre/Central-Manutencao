@@ -7,7 +7,7 @@ import indice_arquivos as index
 import ntfs_indice as ntfs
 from desempenho import Tarefa
 from visual import texto
-from componentes import painel,barra_progresso
+from componentes import painel,barra_progresso,box
 from idioma import tr
 from PySide6.QtCore import Qt,QTimer,QMimeData,QUrl,Signal,QFileInfo
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QPushButton,QComboBox,QLineEdit,
@@ -31,12 +31,13 @@ class TelaBusca(QDialog):
         self.retry_after={}
         layout=QVBoxLayout(self);layout.setContentsMargins(18,16,18,16);layout.setSpacing(10)
         painel(layout,"Buscar arquivos","Pesquise por nome, unidade e filtros; índice local.","search")
-        row=QHBoxLayout();layout.addLayout(row)
+        filtros_card=box(layout);filtros_card.setContentsMargins(10,8,10,8);filtros_card.setSpacing(6)
+        row=QHBoxLayout();filtros_card.addLayout(row)
         self.scope=QComboBox();row.addWidget(self.scope)
         self.query=QLineEdit();self.query.setPlaceholderText("Nome completo ou parcial do arquivo…");row.addWidget(self.query,1)
-        self.refresh=QPushButton(tr("Atualizar índice"));self.refresh.clicked.connect(lambda:self.indexar());row.addWidget(self.refresh)
+        self.refresh=QPushButton(tr("Atualizar índice"));self.refresh.setObjectName("blue");self.refresh.clicked.connect(lambda:self.indexar());row.addWidget(self.refresh)
         self.cancel=QPushButton(tr("Cancelar"));self.cancel.clicked.connect(self.cancelar_indexacao);self.cancel.hide();row.addWidget(self.cancel)
-        filters=QHBoxLayout();layout.addLayout(filters)
+        filters=QHBoxLayout();filtros_card.addLayout(filters)
         self.extension=QComboBox();self.extension.setEditable(True);self.extension.setInsertPolicy(QComboBox.NoInsert)
         self.extension.addItems(["Todas",".pdf",".docx",".xlsx",".txt",".jpg",".png",".mp4",".mp3",".zip",".exe"])
         self.size_filter=QComboBox()
@@ -62,7 +63,7 @@ class TelaBusca(QDialog):
         self.buttons={}
         for key,label in (("open","Abrir"),("folder","Mostrar na pasta"),("copy","Copiar arquivo(s)"),("path","Copiar caminho")):
             b=QPushButton(tr(label));b.clicked.connect(lambda _,k=key:self.acao(k));row.addWidget(b);self.buttons[key]=b
-        row.addStretch();self.close_button=QPushButton(tr("Fechar"));self.close_button.clicked.connect(self.reject);row.addWidget(self.close_button)
+        row.addStretch();self.close_button=QPushButton(tr("Fechar"));self.close_button.setObjectName("blue");self.close_button.clicked.connect(self.reject);row.addWidget(self.close_button)
         self.timer=QTimer(self);self.timer.setSingleShot(True);self.timer.setInterval(200);self.timer.timeout.connect(self.buscar)
         self.auto_timer=QTimer(self);self.auto_timer.setInterval(60000);self.auto_timer.timeout.connect(lambda:self.indexar(auto=True))
         self.preview_timer=QTimer(self);self.preview_timer.setInterval(2500);self.preview_timer.timeout.connect(self.atualizar_resultados)

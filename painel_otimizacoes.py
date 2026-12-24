@@ -1,7 +1,7 @@
 """Ajustes do Windows, seleção pendente e reversão explícita na página Otimização."""
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QBoxLayout,QLineEdit
-from componentes import box,label,button,Interruptor,IconeLabel
+from componentes import box,label,button,Interruptor,IconeLabel,area_interna
 from tema import estado_visual
 from visual import confirmar
 from sistema import launch
@@ -24,6 +24,9 @@ class PainelOtimizacoes(QWidget):
         self.notice=label("Consulte os ajustes para editar.","sub");self.notice.setWordWrap(True);acoes.addWidget(self.notice,1)
         self.descartar=button("Descartar",self.repor);acoes.addWidget(self.descartar)
         self.apply=button("Aplicar alterações",self.aplicar,style="blue");acoes.addWidget(self.apply)
+        # O filtro e as ações permanecem fixos; apenas a lista de ajustes rola.
+        corpo=QWidget();l.addWidget(area_interna(corpo),1)
+        l=QVBoxLayout(corpo);l.setContentsMargins(0,0,5,0);l.setSpacing(7)
         l.addWidget(label("Barra de tarefas e privacidade","section"))
         for k,a in motor.AJUSTES.items():
             card=box(l,True);card.setContentsMargins(11,7,11,7);card.setSpacing(9);self.cartoes.append(card)

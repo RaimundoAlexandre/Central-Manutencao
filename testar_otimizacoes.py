@@ -73,7 +73,9 @@ for tema in ("escuro","claro"):
     aplicar_tema(app,tema)
     for tamanho in ((1280,720),(850,600)):
         w.resize(*tamanho);app.processEvents()
-        assert w.stack.currentWidget().horizontalScrollBar().maximum()==0
+        from PySide6.QtWidgets import QScrollArea
+        areas=[a for a in w.stack.currentWidget().findChildren(QScrollArea,"conteudoModerno") if a.isVisible()]
+        assert len(areas)==1 and areas[0].horizontalScrollBar().maximum()==0
         assert w.grab().save(str(dest/f"ajustes-{tema}-{tamanho[0]}.png"))
 
 # O inventário simulado não consulta nem executa comandos reais.

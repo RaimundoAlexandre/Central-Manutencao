@@ -71,7 +71,7 @@ with patch("painel_rede.servidores") as locate,patch("painel_rede.diagnosticar")
     w.go("rede");w.show();app.processEvents();locate.assert_not_called();diag.assert_not_called()
 p=w.painel_rede
 assert w.rede_tabs.count()==2
-assert w.stack.currentWidget().horizontalScrollBar().maximum()==0
+assert w.rede_area.horizontalScrollBar().maximum()==0
 p.receber_diag(dados);assert p.btn_opt.isEnabled()
 p.receber_amostra("download",592.,12.);p.receber_teste(dict(machine=server,download=592.,upload=290.,ping=12.))
 assert "592.0" in p.medidas["download"].text()

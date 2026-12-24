@@ -1,7 +1,7 @@
 """Componentes reutilizáveis da interface e execução em segundo plano."""
 from PySide6.QtCore import Qt, QThread, Signal, QPointF, QRectF, QSize, QEvent, QObject
 from PySide6.QtGui import QIcon, QPainter, QColor, QPen, QPolygonF, QPixmap, QFontMetrics, QLinearGradient, QPainterPath
-from PySide6.QtWidgets import QLabel, QFrame, QHBoxLayout, QVBoxLayout, QPushButton, QWidget, QStyledItemDelegate, QProgressBar, QCheckBox
+from PySide6.QtWidgets import QLabel, QFrame, QHBoxLayout, QVBoxLayout, QPushButton, QWidget, QStyledItemDelegate, QProgressBar, QCheckBox, QScrollArea, QSizePolicy, QDialog
 from sistema import ASSETS
 from idioma import tr
 from functools import lru_cache
@@ -288,15 +288,37 @@ class Gauge(QWidget):
             p.drawArc(rect,90*16,-round(max(0,min(100,self.value))*360*16/100))
         p.end()
 
+def area_interna(conteudo):
+    """Área única de conteúdo, mantendo cabeçalhos e abas externos fixos."""
+    area=QScrollArea();area.setObjectName("conteudoModerno")
+    area.setWidgetResizable(True)
+    area.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Ignored)
+    area.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+    area.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+    area.setWidget(conteudo)
+    return area
+
+
 def painel(layout, titulo, subtitulo="", icone=None):
     """Cabeçalho compacto usado pelas ferramentas, respeitando a paleta global."""
-    row=QHBoxLayout();row.setSpacing(12)
+    # Diálogos de ferramentas recebem o mesmo cabeçalho destacado dos painéis.
+    # Em Programas e Início o cabeçalho aprovado permanece intacto.
+    dono=layout.parentWidget()
+    if (isinstance(dono,QDialog) and not dono.property("visualProgramas")
+            and type(dono).__name__ not in ("PainelProgramas","CatalogoIntegrado","NativosIntegrados")):
+        dono.setProperty("visualModerno",True)
+        row=box(layout,True,"cabecalhoModerno")
+        row.setContentsMargins(12,8,12,8)
+    else:
+        row=QHBoxLayout()
+        layout.addLayout(row)
+    row.setSpacing(12)
     if icone:
         marca=IconeLabel(icone,30,"actionIcon",46);row.addWidget(marca)
     col=QVBoxLayout();col.setSpacing(3);col.addWidget(label(titulo,"heading"))
     if subtitulo:
         sub=label(subtitulo,"sub");sub.setWordWrap(True);col.addWidget(sub)
-    row.addLayout(col,1);layout.addLayout(row)
+    row.addLayout(col,1)
 
 class _CartoesDelegate(QStyledItemDelegate):
     """Ocupa a célula inteira, inclusive quando o texto da aplicação é curto."""

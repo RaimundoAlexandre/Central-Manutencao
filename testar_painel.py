@@ -10,7 +10,7 @@ os.environ["QT_QPA_PLATFORM"]="offscreen"
 import idioma
 idioma.IDIOMA="pt"
 
-from PySide6.QtWidgets import QApplication,QWidget
+from PySide6.QtWidgets import QApplication,QWidget,QScrollArea
 from PySide6.QtTest import QTest
 from central import Window
 from catalogo_acoes import PAGINAS,GRUPO_ACAO,INTERNAS,INDICES,registros_busca
@@ -159,10 +159,15 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
                     falhas_layout.append((tema,chave,tamanho,"janela",w.size(),w.minimumSizeHint()))
                 if chave=="reversao" and w.painel_reversao.colunas!=(2 if tamanho[0]==1280 else 1):
                     falhas_layout.append((tema,chave,tamanho,"colunas",w.painel_reversao.colunas))
-                if chave not in ("historico","programas"):
-                    pagina=w.stack.currentWidget()
-                    if pagina.horizontalScrollBar().maximum():
-                        falhas_layout.append((tema,chave,tamanho,"rolagem horizontal",pagina.horizontalScrollBar().maximum(),pagina.viewport().width(),pagina.widget().minimumSizeHint().width(),limites(pagina)))
+                pagina=w.stack.currentWidget()
+                assert isinstance(pagina,QScrollArea)==(chave=="inicio")
+                areas=([pagina] if isinstance(pagina,QScrollArea) else
+                       [a for a in pagina.findChildren(QScrollArea,"conteudoModerno") if a.isVisible()])
+                for area in areas:
+                    if area.horizontalScrollBar().maximum():
+                        falhas_layout.append((tema,chave,tamanho,"rolagem horizontal",area.horizontalScrollBar().maximum(),limites(area)))
+                if tamanho==(1280,720) and chave not in ("inicio","programas"):
+                    assert w.grab().save(str(destino/f"modernizado-{chave}-{tema}.png"))
             w.go("inicio");app.processEvents()
             altura=w.analise_stack.height();w.analise_detalhes.click();app.processEvents()
             assert w.analise_stack.height()==altura and w.analise_scroll.verticalScrollBar().maximum()>0
@@ -190,8 +195,12 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
                 pagina=w.stack.currentWidget()
                 if (w.width(),w.height())!=tamanho:
                     falhas_layout.append((tema,chave,tamanho,"fonte ampliada/janela",w.size()))
-                if chave not in ("historico","programas") and pagina.horizontalScrollBar().maximum():
-                    falhas_layout.append((tema,chave,tamanho,"fonte ampliada/rolagem",pagina.horizontalScrollBar().maximum(),limites(pagina)))
+                assert isinstance(pagina,QScrollArea)==(chave=="inicio")
+                areas=([pagina] if isinstance(pagina,QScrollArea) else
+                       [a for a in pagina.findChildren(QScrollArea,"conteudoModerno") if a.isVisible()])
+                for area in areas:
+                    if area.horizontalScrollBar().maximum():
+                        falhas_layout.append((tema,chave,tamanho,"fonte ampliada/rolagem",area.horizontalScrollBar().maximum(),limites(area)))
         w.setStyleSheet("")
     assert not falhas_layout, falhas_layout
     w.close()

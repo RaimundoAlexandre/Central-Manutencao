@@ -9,7 +9,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM","windows" if os.name=="nt" else "offscreen")
 if os.name!="nt":
     sys.modules.setdefault("winreg",SimpleNamespace(HKEY_LOCAL_MACHINE=1,HKEY_CURRENT_USER=2,KEY_WOW64_64KEY=256,REG_DWORD=4,REG_BINARY=3,REG_SZ=1,REG_EXPAND_SZ=2))
-from PySide6.QtWidgets import QApplication,QDialog
+from PySide6.QtWidgets import QApplication,QDialog,QScrollArea
 from central import Window
 from tema import aplicar_tema
 from armazenamento import TelaArmazenamento,TelaResultadoArmazenamento,TelaSaudeDiscos
@@ -75,6 +75,17 @@ with patch.object(w,"dispatch") as dispatch,patch("reversao.confirmar",return_va
 a=TelaArmazenamento(w);a.first=False
 volumes=[("C:/","Windows","SSD • NTFS",512*2**30,250*2**30),("D:/","Dados","HDD • NTFS",2*2**40,2**40)]
 a.receber(volumes);assert not a.iniciar.isEnabled()
+cap=w.painel_capacidade
+with patch.object(w,"worker") as worker:
+    w.go("armazenamento");worker.assert_not_called()
+    cap.refresh.click();worker.assert_called_once()
+cap.receber(volumes)
+assert cap.volumes.count()==2 and cap.barra.value()==50
+assert "1274.0 GiB livres" in cap.info.text()
+cap.receber(RuntimeError("Indisponível"))
+assert cap.volumes.count()==0 and "indisponível" in cap.info.text()
+cap.receber(volumes)
+w.go("reversao")
 next(b for b in a.group.buttons() if b.property("path")=="D:/").click()
 assert a.selecao()[0]=="D:/" and a.iniciar.isEnabled()
 a.receber(volumes);assert not a.iniciar.isEnabled() and len(a.group.buttons())==3
@@ -98,7 +109,8 @@ with patch("ferramentas.localizar",return_value=Path("smartctl.exe")),patch("fer
     saude.consultar_smart();obter.assert_called_once();executar.assert_not_called()
 for tema in ("escuro","claro"):
     aplicar_tema(app,tema);w.resize(1280,720) if tema=="escuro" else w.resize(850,600);app.processEvents()
-    assert w.stack.currentWidget().horizontalScrollBar().maximum()==0
+    areas=w.stack.currentWidget().findChildren(QScrollArea,"conteudoModerno")
+    assert len(areas)==1 and areas[0].horizontalScrollBar().maximum()==0
     assert w.grab().save(str(dest/("reversao-"+tema+".png")))
     for name,dlg in (("unidades",a),("analise",resultado),("qr",q),("busca",b),("bloqueios",bloq),("saude",saude)):
         dlg.resize(960 if tema=="escuro" else 850,560 if tema=="escuro" else 545)
@@ -108,7 +120,7 @@ a.receber(RuntimeError("consulta indisponível"));assert not a.iniciar.isEnabled
 import midia,privacidade,ferramentas
 def capturar_opcional(dlg):
     dlg.show();app.processEvents()
-    nome={"Baixar vídeos e áudios":"midia","Navegação com Tor Browser":"tor"}.get(dlg.windowTitle(),"ferramenta-opcional")
+    nome={"YouTube MP3/MP4":"midia","Navegação com Tor Browser":"tor"}.get(dlg.windowTitle(),"ferramenta-opcional")
     assert dlg.grab().save(str(dest/(nome+"-escuro.png")))
     dlg.hide();return QDialog.Rejected
 aplicar_tema(app,"escuro")

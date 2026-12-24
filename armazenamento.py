@@ -2,7 +2,7 @@
 import os
 import psutil
 from consultas_windows import volumes_locais
-from componentes import painel, cartao_grade, label, button, Job, barra_progresso
+from componentes import painel, cartao_grade, label, button, Job, barra_progresso, box
 from consulta_componentes import resumo_cards,mostrar_resumo
 from consultas_windows import formatar
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QScrollArea,QWidget,
@@ -28,6 +28,50 @@ def unidades():
         d=info.get(os.path.splitdrive(p.mountpoint)[0].upper(),{})
         items.append((p.mountpoint,d.get("FileSystemLabel") or "Unidade",(str(d.get("MediaType") or "Mídia não identificada")+" • "+(p.fstype or "Formato não informado")),u.total,u.free))
     return items
+
+
+class PainelCapacidade(QWidget):
+    """Resumo de volumes locais: consulta somente leitura, com os workers existentes."""
+    def __init__(self,janela):
+        super().__init__(janela);self.janela=janela;self.iniciado=False
+        l=QVBoxLayout(self);l.setContentsMargins(0,0,0,0);l.setSpacing(8)
+        card=box(l);card.setContentsMargins(12,9,12,9)
+        topo=QHBoxLayout();card.addLayout(topo)
+        topo.addWidget(label("Capacidade de armazenamento","section"),1)
+        self.refresh=button("Atualizar",self.carregar,"refresh");topo.addWidget(self.refresh)
+        self.info=label("Capacidade ainda não consultada.","sub");self.info.setWordWrap(True);card.addWidget(self.info)
+        self.barra=barra_progresso(8,False,False);self.barra.hide();card.addWidget(self.barra)
+        self.volumes=QVBoxLayout();self.volumes.setSpacing(6);card.addLayout(self.volumes)
+
+    def carregar(self):
+        """Não bloqueia a navegação nem acessa compartilhamentos de rede."""
+        if not self.refresh.isEnabled():return
+        self.iniciado=True;self.refresh.setEnabled(False)
+        self.info.setText("Consultando unidades locais…")
+        self.janela.worker(unidades,self.receber)
+
+    def receber(self,dados):
+        """Mostra somente capacidades confirmadas, sem estimar saúde ou mídia."""
+        self.refresh.setEnabled(True)
+        while self.volumes.count():
+            item=self.volumes.takeAt(0)
+            if item.widget():item.widget().hide();item.widget().deleteLater()
+        if isinstance(dados,Exception) or not dados:
+            self.info.setText("Nenhuma unidade acessível ou consulta indisponível.");self.barra.hide();return
+        validos=[(p,n,t,f) for p,n,_,t,f in dados if type(t) is int and type(f) is int and t>0 and 0<=f<=t]
+        total=sum(t for _,_,t,_ in validos);livre=sum(f for _,_,_,f in validos)
+        if total:
+            self.info.setText(f"{len(validos)} unidades com capacidade confirmada • {livre/2**30:.1f} GiB livres de {total/2**30:.1f} GiB"+(" • Dados parciais" if len(validos)!=len(dados) else ""))
+            self.barra.setValue(round(100*(total-livre)/total));self.barra.show()
+        else:
+            self.info.setText("Capacidade não informada.");self.barra.hide()
+        for caminho,nome,_,t,f in dados:
+            linha=box(self.volumes);linha.setContentsMargins(9,6,9,6);linha.setSpacing(3)
+            titulo=label(f"{nome} ({caminho})","section");titulo.setWordWrap(True);linha.addWidget(titulo)
+            if type(t) is int and type(f) is int and t>0 and 0<=f<=t:
+                b=barra_progresso(7,False,False);b.setValue(round(100*(t-f)/t));linha.addWidget(b)
+                detalhe=label(f"{(t-f)/2**30:.1f} GiB usados • {f/2**30:.1f} GiB livres • {t/2**30:.1f} GiB total","sub");detalhe.setWordWrap(True);linha.addWidget(detalhe)
+            else:linha.addWidget(label("Capacidade não informada","sub"))
 
 
 class TelaArmazenamento(QDialog):

@@ -219,6 +219,30 @@ def _folha_programas(valor, icones):
     return css
 
 
+def _folha_modernizada(valor):
+    """Reutiliza a identidade azul/grafite em páginas novas e diálogos, sem vazar para as aprovadas."""
+    p=PALETAS[valor]
+    escuro=valor=="escuro"
+    brilho,card,fundo,borda,cab=("#153958","#0e2337","#081a2a","#285777","#12436b") if escuro else ("#e7f2ff","#ffffff","#f0f6fd","#b4cee5","#dceeff")
+    raiz='QWidget[visualModerno="true"]'
+    grad=f"qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {brilho},stop:.48 {card},stop:1 {fundo})"
+    return f"""
+{raiz} QFrame#card{{background:{grad};border:1px solid {borda};border-radius:10px}}
+{raiz} QFrame#cabecalhoModerno{{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {cab},stop:1 {fundo});border:1px solid {borda};border-radius:10px}}
+{raiz} QPushButton#action:enabled{{background:{grad};border:1px solid {borda};border-radius:9px}}
+{raiz} QPushButton#action:enabled:hover{{background:{p["hover"]};border-color:{p["foco"]}}}
+{raiz} QPushButton#action:enabled:pressed{{background:{p["selecao"]};border-color:{p["foco"]}}}
+{raiz} QPushButton#action:enabled:focus{{border-color:{p["foco"]}}}
+{raiz} QLabel#actionIcon{{background:{cab};border:1px solid {borda};border-radius:8px}}
+{raiz} QTabWidget::pane{{background:{fundo};border:1px solid {borda};border-radius:8px}}
+{raiz} QTabBar::tab{{background:{card};border:1px solid {borda};padding:7px 9px}}
+{raiz} QTabBar::tab:selected{{background:{cab};border-color:{p["foco"]}}}
+{raiz} QHeaderView::section{{background:{cab};border:0;padding:5px;font-weight:600}}
+{raiz} QTableWidget,{raiz} QTreeWidget,{raiz} QListWidget,{raiz} QPlainTextEdit{{background:{fundo};alternate-background-color:{card};border:1px solid {borda};border-radius:7px}}
+{raiz} QScrollArea#conteudoModerno{{background:transparent;border:0}}
+"""
+
+
 def folha(valor):
     """Gera CSS a partir de tokens; recursos locais também funcionam empacotados."""
     if valor not in PALETAS:
@@ -227,7 +251,7 @@ def folha(valor):
     tokens = dict(PALETAS[valor], check='"'+(icones/"check.svg").as_posix()+'"',
                   mixed='"'+(icones/"mixed.svg").as_posix()+'"',
                   **{k:'"'+(icones/(k+".svg")).as_posix()+'"' for k in ("switch_off","switch_on","switch_unknown")})
-    return re.sub(r"@([a-z_]+)@", lambda m: tokens[m.group(1)], _MODELO) + _folha_inicio(valor, icones) + _folha_lateral(valor) + _folha_programas(valor, icones)
+    return re.sub(r"@([a-z_]+)@", lambda m: tokens[m.group(1)], _MODELO) + _folha_inicio(valor, icones) + _folha_lateral(valor) + _folha_modernizada(valor) + _folha_programas(valor, icones)
 
 
 STYLE = folha("escuro")  # API legada dos testes e do ponto de entrada.

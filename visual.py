@@ -115,6 +115,7 @@ def showtext(self, name, s, export=False):
     dlg = QDialog(self)
     dlg.setWindowTitle(tr(name))
     l = QVBoxLayout(dlg)
+    painel(l,name,"","activity")
     area = QPlainTextEdit()
     area.setReadOnly(True)
     area.setPlainText(s)

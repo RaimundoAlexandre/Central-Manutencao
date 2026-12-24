@@ -96,7 +96,7 @@ class PainelRede(QWidget):
         self.layout_principal.setDirection(QBoxLayout.LeftToRight if lado_a_lado else QBoxLayout.TopToBottom)
         area=getattr(self.janela,"rede_area",None)
         if area is not None:
-            area.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff if lado_a_lado else Qt.ScrollBarAsNeeded)
+            area.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
     def atualizar_tempo(self):
         """Tempo real decorrido; nunca inventa percentual de uma consulta."""
         self.barra.setToolTip(f"{self.fase} · {int(time.monotonic()-self.inicio)} s")

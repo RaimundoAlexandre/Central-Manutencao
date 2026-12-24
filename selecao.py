@@ -151,6 +151,9 @@ class Seletor(QDialog):
         if pacotes and remoto:
             from componentes import painel
             painel(layout,titulo,"Selecione aplicativos e revise antes de instalar.","package")
+        elif favoritos is not None:
+            from componentes import painel
+            painel(layout,titulo,"Encontre ferramentas e gerencie favoritos.","search")
         filtros = QHBoxLayout()
         layout.addLayout(filtros)
         self.busca = QLineEdit()

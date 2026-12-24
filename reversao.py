@@ -118,7 +118,10 @@ class PainelReversao(QWidget):
         row.addWidget(button("Consultar histórico",lambda:janela.go("historico"),"history"));row.addStretch()
         self.notice=label("Consulte as alterações registradas para restaurar os valores anteriores.","sub");self.notice.setWordWrap(True);l.addWidget(self.notice)
         self.progresso=barra_progresso(12,True,False);self.progresso.hide();l.addWidget(self.progresso)
-        self.grid=QGridLayout();self.grid.setContentsMargins(0,0,0,0);l.addLayout(self.grid)
+        # Os registros rolam independentemente do resumo e das ações.
+        from componentes import area_interna
+        corpo=QWidget();self.grid=QGridLayout(corpo)
+        self.grid.setContentsMargins(0,0,5,0);l.addWidget(area_interna(corpo),1)
         self.cards={};self.colunas=2
         for i,(fonte,(titulo,desc,icone)) in enumerate(FONTES.items()):
             c=cartao_grade(self.grid,i,titulo,icone);d=label(desc,"sub");d.setWordWrap(True);c.addWidget(d)

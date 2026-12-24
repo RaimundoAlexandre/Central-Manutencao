@@ -44,10 +44,11 @@ for tema in ("escuro","claro"):
     aplicar_tema(app,tema)
     for largura,altura in ((850,545),(1280,720)):
         w.resize(largura,altura);app.processEvents()
-        assert w.stack.currentWidget().verticalScrollBar().maximum()==0
-        assert w.stack.currentWidget().horizontalScrollBar().maximum()==0
+        assert w.rede_area.horizontalScrollBar().maximum()==0
+        if largura==1280:assert w.rede_area.verticalScrollBar().maximum()==0
         assert painel.vel.height()>=112
-        assert painel.width()<=w.rede_tabs.width() and painel.height()<=w.rede_tabs.height()
+        assert painel.width()<=w.rede_area.viewport().width()
+        assert w.rede_area.height()<=w.rede_tabs.height()
         assert w.grab().save(str(out/f"rede-{tema}-{largura}.png"))
 w.close()
 print("Refinamentos 1.4.9: fases, proteção e layout validados.")

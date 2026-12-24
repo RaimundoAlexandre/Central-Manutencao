@@ -23,10 +23,10 @@ def youtube_valido(url):
 
 def midia(parent):
     dlg = QDialog(parent)
-    dlg.setWindowTitle("Baixar vídeos e áudios")
+    dlg.setWindowTitle("YouTube MP3/MP4")
     dlg.resize(850, 540)
     l = QVBoxLayout(dlg)
-    painel(l,"Vídeos e áudios","Conversão local e downloads autorizados.","file")
+    painel(l,"YouTube MP3/MP4","Baixar vídeos e músicas do YouTube","media")
     aviso = label("Use apenas conteúdos que você tem autorização para baixar. "
                    "As ferramentas portáteis ficam na pasta Ferramentas.","sub")
     aviso.setWordWrap(True)

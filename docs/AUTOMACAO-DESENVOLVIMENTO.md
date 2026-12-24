@@ -41,4 +41,11 @@ Todas as páginas, subseções, ferramentas internas (inclusive Buscar arquivos 
 - https://docs.github.com/en/actions/writing-workflows/workflow-syntax-for-github-actions
 - https://docs.github.com/en/actions/using-workflows/caching-dependencies-to-speed-up-workflows
 
-Estado: pesquisa e estratégia consolidadas; patches de implementação ainda não preparados nem validados. A economia de créditos não foi medida.
+## Implementação 1.4.16
+- Base fixada: cfc5afe382f66e0ed88cc02711e829a798a5c8b0.
+- Estilo: propriedade visualModerno, degradês leves e componentes Qt compartilhados. Início, menu e Programas conservam os seletores existentes.
+- Geometria: página raiz fixa; conteúdo rolável de forma independente, abas e filtros fora da região de rolagem quando aplicável. Não ocultar rolagem horizontal para simular ajuste.
+- Armazenamento: enumera volumes locais acessíveis, em worker existente, no primeiro acesso ou atualização explícita. Não consulta rede nem altera dados; capacidade indisponível não é estimada.
+- Reversão: remove atalhos duplicados preservando as ações nas suas páginas originais. Nenhum comando ou desinstalador modificado.
+- YT: somente alterações de apresentação e nome; mantém restrição de downloads autorizados e a conversão local existente.
+- Validação prevista no fluxo de publicação: regressões, capturas Qt dos setores e utilitários, temas claro/escuro, dimensões compactas e fonte ampliada. A economia de créditos não foi medida.

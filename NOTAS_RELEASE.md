@@ -1,3 +1,11 @@
+## WinOptimus 1.4.16
+
+- Novo padrão grafite/azul nas demais áreas e ferramentas, em ambos os temas; Início e Programas preservados.
+- Páginas fixas com rolagem interna de conteúdo; abas de Rede e Otimização e registros de Reversão independentes.
+- Armazenamento: capacidade real de volumes locais e agrupamento das quatro ações existentes.
+- YouTube MP3/MP4: nome e descrições mais claros; mecanismos e limites de uso autorizado preservados.
+- Busca, cabeçalhos, tabelas e diálogos com acabamento compartilhado; atualização incremental mantida.
+
 ## WinOptimus 1.4.15
 
 - Programas: página fixa, sem área de rolagem externa. A tabela usa o espaço disponível e mantém sua própria rolagem; cabeçalho, cartões, filtros e ações permanecem no lugar.

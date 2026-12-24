@@ -125,7 +125,8 @@ Renomear arquivos em lote|Batch rename files|Renombrar archivos por lotes|Renomm
 Dispositivos da rede local|Local network devices|Dispositivos de red local|Appareils du réseau local|Lokale Netzwerkgeräte
 Testar teclado e mouse|Test keyboard and mouse|Probar teclado y ratón|Tester le clavier et la souris|Tastatur und Maus testen
 Gerar QR Code|Create QR code|Generar código QR|Créer un code QR|QR-Code erstellen
-Vídeos e áudios|Video and audio|Vídeos y audio|Vidéo et audio|Video und Audio
+Vídeos e áudios|YouTube MP3/MP4|YouTube MP3/MP4|YouTube MP3/MP4|YouTube MP3/MP4
+Baixar vídeos e músicas do YouTube|Download YouTube videos and music|Descargar vídeos y música de YouTube|Télécharger des vidéos et de la musique YouTube|YouTube-Videos und Musik herunterladen
 Navegação privada com Tor|Tor Browser|Navegación Tor|Navigation Tor|Tor-Browser
 Recuperar arquivos apagados|Recover deleted files|Recuperar archivos|Récupérer les fichiers|Gelöschte Dateien wiederherstellen
 Pasta do aplicativo|App folder|Carpeta de programa|Dossier de l’application|Programmordner
@@ -174,6 +175,9 @@ Instalação e atualizações|Installation and updates|Instalación y actualizac
 Aplicativos e desinstalação|Apps and uninstall|Aplicaciones y desinstalación|Applications et désinstallation|Apps und Deinstallation
 Administração do Windows|Windows administration|Administración de Windows|Administration Windows|Windows-Verwaltung
 Drivers e desligamento|Drivers and shutdown|Controladores y apagado|Pilotes et arrêt|Treiber und Herunterfahren
+Análise e saúde|Analysis and health|Análisis y salud|Analyse et santé|Analyse und Zustand
+Verificação e reparo|Check and repair|Verificación y reparación|Vérification et réparation|Prüfung und Reparatur
+Capacidade de armazenamento|Storage capacity|Capacidad de almacenamiento|Capacité de stockage|Speicherkapazität
 Utilitários|Utilities|Utilidades|Utilitaires|Dienstprogramme
 Outras ferramentas|Other tools|Otras herramientas|Autres outils|Weitere Werkzeuge
 Confirmar operação|Confirm operation|Confirmar operación|Confirmer l’opération|Vorgang bestätigen
@@ -313,7 +317,7 @@ Restaure ajustes nos painéis que já oferecem reversão. Limpeza e exclusões n
 
 def tr(s):
     if IDIOMA=="pt":
-        return {"Políticas de grupo":"Políticas do Windows", "Verificar DISM":"Verificar imagem do Windows","Reparar DISM":"Reparar imagem do Windows","Verificar SFC":"Verificar arquivos do sistema","Reparar SFC":"Reparar arquivos do sistema","Gráficos e HAGS":"Configurações gráficas"}.get(s,s)
+        return {"Vídeos e áudios":"YouTube MP3/MP4", "Políticas de grupo":"Políticas do Windows", "Verificar DISM":"Verificar imagem do Windows","Reparar DISM":"Reparar imagem do Windows","Verificar SFC":"Verificar arquivos do sistema","Reparar SFC":"Reparar arquivos do sistema","Gráficos e HAGS":"Configurações gráficas"}.get(s,s)
     prefixo=s[:len(s)-len(s.lstrip())]
     return prefixo+T.get(s.strip(),{}).get(IDIOMA,s.strip())
 

@@ -85,7 +85,7 @@ DICAS.update({
     "Detalhes dos aplicativos": "Consulte nome, versão, fabricante e tamanho dos programas registrados.",
     "Desinstalar com WinGet": "Desinstala os pacotes selecionados e permite revisar as sobras detectadas.",
     "Revisar resíduos de aplicativos": "Identifica possíveis resíduos por registros de desinstalação; permite enviá-los à Lixeira.",
-    "Vídeos e áudios": "Conversão local e download autorizado com yt-dlp, FFmpeg e Deno portáteis.",
+    "Vídeos e áudios": "YouTube MP3/MP4: baixe vídeos e músicas apenas com autorização; também converte arquivos locais para MP3.",
     "Navegação privada com Tor": "Abre o Tor Browser localizado no computador pelo desktop; não altera a rede do sistema.",
     "Recuperar arquivos apagados": "Busca registros excluídos e recupera arquivos em outro disco físico.",
 })
@@ -105,18 +105,18 @@ DICAS.update({
 # Descrições compactas, independentes das explicações técnicas dos tooltips.
 DESCRICOES = {
     "Hardware":"Componentes do computador", "Informações do sistema":"Especificações do Windows",
-    "Versão do Windows":"Edição e compilação", "DirectX • diagnóstico":"Vídeo e áudio",
-    "Ativação":"Licenciamento do Windows", "Verificar disco":"Identificar erros no disco",
-    "Memória RAM":"Diagnóstico de memória", "Saúde dos discos":"Indicadores de saúde",
+    "Versão do Windows":"Edição e compilação", "DirectX • diagnóstico":"DirectX e drivers de vídeo e áudio",
+    "Ativação":"Licenciamento do Windows", "Verificar disco":"Verificar erros na unidade do Windows",
+    "Memória RAM":"Testar memória após reiniciar", "Saúde dos discos":"Indicadores de saúde",
     "Segurança":"Central de segurança", "Verificação rápida":"Analisar ameaças",
-    "Remover malware":"Ferramenta nativa", "Confiabilidade":"Histórico de estabilidade",
-    "Eventos":"Registros do sistema", "Buscar arquivos":"Localizar arquivos",
+    "Remover malware":"Verificação com Microsoft MRT", "Confiabilidade":"Histórico de estabilidade",
+    "Eventos":"Registros do sistema", "Buscar arquivos":"Buscar por nome e filtros",
     "Arquivos temporários":"Gerenciar armazenamento",
     "Modo de Jogo":"Configurações de jogos", "Inicialização":"Aplicativos de inicialização",
     "Verificar integridade":"Arquivos e imagem do Windows", "Reparar Windows":"Reparar imagem e arquivos",
-    "Reparar disco":"Corrigir erros do volume", "Recuperação do Windows":"Reiniciar em opções avançadas",
+    "Reparar disco":"Corrigir erros da unidade do Windows", "Recuperação do Windows":"Reiniciar em opções avançadas",
     "Limpeza de componentes":"Componentes antigos do Windows",
-    "Gerar QR Code":"Criar códigos offline", "Identificar arquivos bloqueados":"Localizar processos",
+    "Gerar QR Code":"Criar códigos offline", "Identificar arquivos bloqueados":"Identificar processos que usam arquivos",
     "Recuperar arquivos apagados":"Buscar e recuperar arquivos",
 }
 def descricao_acao(nome):
@@ -171,7 +171,7 @@ DICAS.pop("Gerenciador de tarefas", None)
 
 for _nome in ("Desinstalar programas","Programas instalados","Atualizar com WinGet","Detalhes dos aplicativos","Desinstalar com WinGet"):
     DICAS.pop(_nome,None)
-DICAS["Gerenciar aplicativos"]="Consulte informações, atualize ou desinstale aplicativos pelo WinGet com confirmação."
+DICAS["Gerenciar aplicativos"]="Consulte programas instalados, atualize via WinGet ou desinstale pelo método disponível, com confirmação."
 DESCRICOES["Gerenciar aplicativos"]="Inventário, atualização e desinstalação"
 
 for _nome in ("Arquivos temporários","Pasta temporária","Temporários Windows","Limpeza de disco","Esvaziar lixeira","Cache da Store","Pasta Prefetch","Limpeza seletiva","Limpeza de componentes"):
@@ -198,3 +198,18 @@ DICAS.update({"Conversor de arquivos":"Converta imagens, áudio e vídeo localme
               "Dispositivos da rede local":"Detecte vizinhos IPv4 no segmento de rede escolhido.",
               "Testar teclado e mouse":"Teste teclas, botões, rolagem e frequência observada de eventos."})
 DESCRICOES.update({"Conversor de arquivos":"Imagens, áudio e vídeo","Renomear arquivos em lote":"Prévia e desfazer","Dispositivos da rede local":"Identificar IP e MAC","Testar teclado e mouse":"Teclas, botões e movimento"})
+
+
+# Finalidades curtas; os detalhes técnicos continuam nos tooltips.
+DESCRICOES.update({
+    "Vídeos e áudios":"Baixar vídeos e músicas do YouTube",
+    "Analisar armazenamento":"Arquivos grandes, duplicados e pastas vazias",
+    "Recursos":"Uso de CPU, memória, disco e rede",
+    "Estatísticas":"Tráfego e erros por adaptador",
+    "Propriedades avançadas":"Duplex, Jumbo e buffers de rede",
+    "Navegação privada com Tor":"Abrir Tor Browser",
+    "Dados e histórico":"Abrir pasta de registros e relatórios",
+    "3DP Chip":"Consultar drivers pelo 3DP Chip",
+    "Recursos opcionais":"Consultar componentes do Windows",
+    "Cancelar desligamento":"Cancelar desligamento agendado",
+})

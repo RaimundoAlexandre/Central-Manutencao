@@ -5,7 +5,7 @@ from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QIcon, QKeySequence, QDesktopServices
 from PySide6.QtWidgets import (QComboBox, QGridLayout, QHBoxLayout, QLabel, QMessageBox,
     QScrollArea, QBoxLayout, QSizePolicy, QStackedWidget, QTabWidget, QVBoxLayout, QWidget, QApplication, QLayout)
-from componentes import label, box, button, IconeLabel, DescricaoCartao
+from componentes import label, box, button, IconeLabel, DescricaoCartao, area_interna
 from dicas import DICAS, descricao_acao, icone_acao
 from idioma import tr, IDIOMAS, ESCOLHA, salvar as salvar_idioma
 from selecao import Seletor, ler_favoritos, salvar_favoritos
@@ -81,6 +81,10 @@ def montar_interface(self, live):
         l = QVBoxLayout(w)
         l.setContentsMargins(10, 8, 10, 8)
         l.setSpacing(8)
+        if chave not in ("inicio","programas"):
+            w.setProperty("visualModerno",True)
+            w.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Ignored)
+            l.setSizeConstraint(QLayout.SetNoConstraint)
         if chave == "historico":
             self.history(l)
             self.stack.addWidget(w)
@@ -88,16 +92,16 @@ def montar_interface(self, live):
         if chave == "rede":
             # A aba principal é compacta; somente as ferramentas avançadas têm rolagem própria.
             from painel_rede import PainelRede
-            tabs=QTabWidget();l.addWidget(tabs,1);self.rede_tabs=tabs
+            tabs=QTabWidget();tabs.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Ignored);l.addWidget(tabs,1);self.rede_tabs=tabs
             self.painel_rede=PainelRede(self)
-            tabs.addTab(self.painel_rede,tr("Diagnóstico e otimização"))
-            avancadas=QWidget();fl=QVBoxLayout(avancadas);fl.setContentsMargins(8,8,8,8)
+            self.rede_area=area_interna(self.painel_rede)
+            tabs.addTab(self.rede_area,tr("Diagnóstico e otimização"))
+            avancadas=QWidget();avancadas.setObjectName("scrollBody");fl=QVBoxLayout(avancadas);fl.setContentsMargins(8,8,8,8)
             for titulo,nomes in SECOES[chave]:
                 fl.addWidget(label(titulo,"section"));self.grid(fl,tuple(n for n in nomes if n!="Diagnosticar rede"),icone)
             fl.addStretch()
-            sc=QScrollArea();sc.setWidgetResizable(True);sc.setWidget(avancadas);tabs.addTab(sc,tr("Ferramentas avançadas"))
-            outer=QScrollArea();outer.setWidgetResizable(True);outer.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Expanding);outer.setWidget(w);self.rede_area=outer;outer.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff);outer.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-            self.stack.addWidget(outer)
+            tabs.addTab(area_interna(avancadas),tr("Ferramentas avançadas"))
+            self.stack.addWidget(w)
             continue
         if chave == "programas":
             # Página fixa: não existe área de rolagem externa, nem oculta.
@@ -109,14 +113,19 @@ def montar_interface(self, live):
             l.addWidget(self.painel_programas,1)
             self.stack.addWidget(w)
             continue
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
-        scroll.setWidget(w)
-        self.stack.addWidget(scroll)
         if chave == "inicio":
-            self.dashboard(l)
-        elif chave == "sobre":
+            # O Início aprovado conserva sua geometria e os painéis internos.
+            scroll=QScrollArea();scroll.setWidgetResizable(True)
+            scroll.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Expanding)
+            scroll.setWidget(w);self.stack.addWidget(scroll)
+            self.dashboard(l);l.addStretch()
+            continue
+        self.stack.addWidget(w)
+        if chave not in ("otimizacao","reversao"):
+            conteudo=QWidget();conteudo.setObjectName("scrollBody")
+            l.addWidget(area_interna(conteudo),1)
+            l=QVBoxLayout(conteudo);l.setContentsMargins(0,0,5,0);l.setSpacing(10)
+        if chave == "sobre":
             card = box(l)
             pic = label("")
             pic.setPixmap(self.windowIcon().pixmap(84, 84))
@@ -142,23 +151,27 @@ def montar_interface(self, live):
         elif chave == "otimizacao":
             # Ajustes em primeiro plano; as ações conhecidas continuam acessíveis na segunda aba.
             from painel_otimizacoes import PainelOtimizacoes
-            tabs=QTabWidget();l.addWidget(tabs)
+            tabs=QTabWidget();tabs.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Ignored);l.addWidget(tabs,1)
             self.painel_otimizacoes=PainelOtimizacoes(self)
             tabs.addTab(self.painel_otimizacoes,tr("Ajustes do Windows"))
-            ferramentas=QWidget();fl=QVBoxLayout(ferramentas);fl.setContentsMargins(0,8,0,0)
+            ferramentas=QWidget();ferramentas.setObjectName("scrollBody");fl=QVBoxLayout(ferramentas);fl.setContentsMargins(0,8,0,0)
             for titulo,nomes in SECOES[chave]:
                 fl.addWidget(label(titulo,"section"));self.grid(fl,nomes,icone)
-            fl.addStretch();tabs.addTab(ferramentas,tr("Desempenho e energia"))
+            fl.addStretch();tabs.addTab(area_interna(ferramentas),tr("Desempenho e energia"))
+        elif chave == "reversao":
+            from reversao import PainelReversao
+            self.painel_reversao=PainelReversao(self);l.addWidget(self.painel_reversao,1)
+            continue
         else:
+            if chave=="armazenamento":
+                from armazenamento import PainelCapacidade
+                self.painel_capacidade=PainelCapacidade(self)
+                l.addWidget(self.painel_capacidade)
             for titulo, nomes in SECOES.get(chave, ()):
                 l.addWidget(label(titulo, "section"))
                 self.grid(l, nomes, icone)
-            if chave == "reversao":
-                from reversao import PainelReversao
-                self.painel_reversao=PainelReversao(self);l.addWidget(self.painel_reversao)
-                self.grid(l,("Políticas de grupo","Privacidade do Windows e Office","Inicialização"),"history")
             if chave == "configuracoes":
-                configs=QHBoxLayout();l.addLayout(configs)
+                configs=QBoxLayout(QBoxLayout.LeftToRight);l.addLayout(configs);self.configs_layout=configs
                 card=box(configs,weight=1)
                 card.addWidget(label("Idioma","heading"))
                 combo=QComboBox()
@@ -173,7 +186,8 @@ def montar_interface(self, live):
                 tema.setCurrentIndex(tema.findData(ler_tema()));tema.setMaximumWidth(260);card.addWidget(tema)
                 self.tema_config=tema
                 aplicar=button("Aplicar tema",lambda:alterar_tema(self,tema.currentData()),style="blue");aplicar.setMaximumWidth(180);card.addWidget(aplicar)
-        l.addStretch()
+        if chave!="otimizacao":
+            l.addStretch()
     self.status = label("Pronto", "sub")
     self.status.setWordWrap(True)
     self.status.hide()
@@ -217,6 +231,8 @@ def go(self, i):
     for j, b in enumerate(self.nav):
         b.setChecked(i == j)
     self.nav_scroll.ensureWidgetVisible(self.nav[i])
+    if self.pagina_atual=="armazenamento" and self.live and not self.painel_capacidade.iniciado:
+        self.painel_capacidade.carregar()
     if self.pagina_atual=="otimizacao" and self.live and not self.painel_otimizacoes.iniciado and not self.busy:
         self.painel_otimizacoes.carregar()
 
@@ -274,6 +290,8 @@ def reflow(self):
         espaco = largura - (26 if g.parentWidget().objectName() == "card" else 0)
         minimo = 280
         cols = max(1, min(3, (espaco + g.spacing()) // (minimo + g.spacing())))
+        if g.parentWidget().property("visualModerno") or g.parentWidget().objectName()=="scrollBody":
+            cols=min(cols,max(1,len(bs)))
         for b in bs:
             g.removeWidget(b)
         for c in range(3):
@@ -298,6 +316,8 @@ def reflow(self):
     if hasattr(self,"painel_otimizacoes"):self.painel_otimizacoes.reflow(largura-30)
     if hasattr(self,"painel_rede"):self.painel_rede.reflow(largura+12)
     if hasattr(self,"painel_programas"):self.painel_programas.reflow(largura)
+    if hasattr(self,"configs_layout"):
+        self.configs_layout.setDirection(QBoxLayout.LeftToRight if largura>=650 else QBoxLayout.TopToBottom)
     if hasattr(self,"sobre_top"):
         self.sobre_top.setDirection(QBoxLayout.LeftToRight if largura>=800 else QBoxLayout.TopToBottom)
 

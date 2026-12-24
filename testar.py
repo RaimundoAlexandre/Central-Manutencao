@@ -8,7 +8,7 @@ idioma.IDIOMA = "pt"
 from central import QApplication, STYLE, Window, ACTIONS
 from PySide6.QtCore import QSize, QTimer, Qt
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QDialog, QPushButton
+from PySide6.QtWidgets import QDialog, QPushButton, QScrollArea
 from dicas import DICAS
 from catalogo_acoes import INDICES
 from sistema import (PAGES, DRIVE, inventory, plans, activate, diagnosticar_windows,
@@ -31,14 +31,11 @@ for width, height in ((1280, 720), (1024, 650), (850, 600)):
         assert w.stack.currentIndex() == i
         page = w.stack.currentWidget()
         assert (w.width(), w.height()) == (width, height), (i, w.size(), w.minimumSizeHint())
-        if i not in (INDICES["historico"],INDICES["programas"]):
-            assert page.horizontalScrollBar().maximum() == 0, (width, i)
-            print(
-                width,
-                i,
-                page.horizontalScrollBar().maximum(),
-                page.verticalScrollBar().maximum(),
-            )
+        assert isinstance(page,QScrollArea)==(i==INDICES["inicio"]), (width,i)
+        areas=([page] if isinstance(page,QScrollArea) else
+               [a for a in page.findChildren(QScrollArea,"conteudoModerno") if a.isVisible()])
+        for area in areas:
+            assert area.horizontalScrollBar().maximum()==0,(width,i,area.widget().minimumSizeHint())
         for item in page.findChildren(QPushButton):
             if item.property("acao") in ACTIONS:
                 item.click()
@@ -67,9 +64,12 @@ for width, height in ((1280, 720), (1024, 650), (850, 600)):
         ampliada.go(i)
         app.processEvents()
         assert ampliada.size() == QSize(width, height), ("fonte maior", i, ampliada.size())
-        if i not in (INDICES["historico"],INDICES["programas"]):
-            pagina = ampliada.stack.currentWidget()
-            assert pagina.horizontalScrollBar().maximum() == 0, ("fonte maior", width, i)
+        pagina=ampliada.stack.currentWidget()
+        assert isinstance(pagina,QScrollArea)==(i==INDICES["inicio"])
+        areas=([pagina] if isinstance(pagina,QScrollArea) else
+               [a for a in pagina.findChildren(QScrollArea,"conteudoModerno") if a.isVisible()])
+        for area in areas:
+            assert area.horizontalScrollBar().maximum()==0,("fonte maior",width,i)
 ampliada.close()
 ampliada.deleteLater()
 print("Responsividade com fonte ampliada verificada.")
