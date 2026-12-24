@@ -12,9 +12,7 @@ from tema import aplicar_tema
 from inicializacao import TelaInicializacao
 from tela_som import TelaSom
 from dispositivos import TelaDispositivos
-from disco_operacoes import proteger,editar_volume,criar_virtual
 from sistema import dados_discos,disk_cards
-from integradas import TelaIntegrada
 import sistema
 
 def recusa(fn):
@@ -31,18 +29,6 @@ with patch("gpu_sensores.nvml",return_value={}),patch.object(sistema,"read_json"
     assert sistema.gpu().get("uso") is None
 with patch("gpu_sensores.nvml",return_value={"uso":0,"temp":42}):
     assert sistema.gpu()["uso"]==0
-
-ident=dict(DiskNumber=2,PartitionNumber=1,Offset=1048576,Size=2**30,DriveLetter="D",Guid="{12345678-1234-1234-1234-123456789abc}",UniqueId="part",DiskUniqueId="disco",IsBoot=False,IsSystem=False,BusType="NVMe")
-recusa(lambda:proteger(ident))
-with patch("disco_operacoes.ps") as ps:
-    editar_volume(ident,"nome","Arquivos");assert "Set-Volume" in ps.call_args.args[0]
-    recusa(lambda:editar_volume(dict(ident,IsBoot=True),"nome","Outro"))
-    recusa(lambda:editar_volume(ident,"letra","C"))
-    recusa(lambda:criar_virtual({"BusType":"NVMe","Number":2},2**20))
-    assert ps.call_count==1
-    criar_virtual(dict(BusType="File Backed Virtual",Number=2,UniqueId="teste"),2**20)
-    script=ps.call_args.args[0]
-    assert script.index("$atual=Get-Disk") < script.index("Format-Volume -Partition $q") and "$q.UniqueId -cne $p.UniqueId" in script
 
 app=QApplication([]);app.setStyle("Fusion");w=Window(False)
 dest=Path("capturas-correcoes");dest.mkdir(exist_ok=True)
@@ -64,14 +50,11 @@ dev.receber([{"Nome":"GPU simulada","Classe":"Display","Estado":"OK","Problema":
 assert dev.tree.topLevelItemCount()==2
 dev.filtro.setCurrentIndex(1);assert dev.tree.topLevelItemCount()==1
 dev.filtro.setCurrentIndex(0)
-d=TelaIntegrada(w,"Otimizar discos");d.first=False;d.modo="otimizacao"
-with patch.object(w,"complete") as rec,patch("integradas.resultado") as popup:
-    d.concluido((0,"Saída do teste"));popup.assert_not_called();assert rec.call_args.kwargs["mostrar_popup"] is False
 for tema in ("escuro","claro"):
     aplicar_tema(app,tema)
     for nome,dlg in (("inicio",w),("som",som),("dispositivos",dev),("inicializacao",ini)):
         dlg.show();app.processEvents();assert dlg.grab().save(str(dest/f"{nome}-{tema}.png"));dlg.hide()
-print("Correções 1.4.1: inventário, GPU, autorização, Qt e proteção de discos verificadas.")
+print("Correções 1.4.1: inventário, GPU, autorização, Qt e consultas de discos verificadas.")
 if os.name=="nt" and os.getenv("WINOPTIMUS_TEST_NATIVE_CORRECOES")=="1":
     import audio_windows,dispositivos
     nativos=dados_discos();assert isinstance(nativos,list) and nativos

@@ -23,7 +23,6 @@ Pasta Prefetch|Abre os dados de inicialização para inspeção, sem excluir arq
 Limpeza de disco|Escolha uma unidade e as categorias de arquivos a limpar.
 Esvaziar lixeira|Exclui permanentemente o conteúdo da Lixeira após confirmação.
 Cache da Store|Limpa o cache local da Microsoft Store sem abrir ou redefinir o aplicativo.
-Otimizar discos|Analisa ou otimiza unidades NTFS fixas conforme o tipo de mídia, após confirmação.
 Inicialização|Consulta os aplicativos registrados para iniciar com o Windows.
 Planos de energia|Consulta e troca o plano ativo ou abre os ajustes avançados.
 Tela e suspensão|Define os tempos de suspensão e desligamento da tela.
@@ -43,7 +42,6 @@ Conexões ativas|Mostra portas, conexões e identificadores de processos.
 Propriedades avançadas|Consulta e ajusta duplex, Jumbo e buffers permitidos pelo driver.
 Gerenciador de tarefas|Examina processos em execução e uso de recursos.
 Dispositivos|Consulta hardware e estado dos dispositivos presentes.
-Gerenciar discos|Consulta partições e exibe um mapa visual dos discos; operações avançadas ficam na ferramenta nativa.
 Recursos|Exibe processos, memória, disco e rede em detalhe.
 Serviços|Consulta estado e modo de inicialização dos serviços.
 Agendador|Consulta tarefas programadas e seus estados.
@@ -113,7 +111,7 @@ DESCRICOES = {
     "Segurança":"Central de segurança", "Verificação rápida":"Analisar ameaças",
     "Remover malware":"Ferramenta nativa", "Confiabilidade":"Histórico de estabilidade",
     "Eventos":"Registros do sistema", "Buscar arquivos":"Localizar arquivos",
-    "Arquivos temporários":"Gerenciar armazenamento", "Otimizar discos":"Otimização de HD e SSD",
+    "Arquivos temporários":"Gerenciar armazenamento",
     "Modo de Jogo":"Configurações de jogos", "Inicialização":"Aplicativos de inicialização",
     "Verificar integridade":"Arquivos e imagem do Windows", "Reparar Windows":"Reparar imagem e arquivos",
     "Reparar disco":"Corrigir erros do volume", "Recuperação do Windows":"Reiniciar em opções avançadas",

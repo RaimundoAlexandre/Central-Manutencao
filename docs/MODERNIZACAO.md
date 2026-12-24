@@ -89,8 +89,6 @@ Cada função tem um destino principal. Os atalhos do Início e da busca apontam
 | Saúde dos discos | Diagnóstico | Armazenamento / Espaço e saúde | smart.py — SMART nativo e smartctl opcional |
 | Verificar disco | Diagnóstico | Armazenamento / Espaço e saúde | chkdsk /scan (unidade do sistema no fluxo atual) |
 | Reparar disco | Diagnóstico | Armazenamento / Espaço e saúde | chkdsk /f — confirmação e console para agendamento |
-| Otimizar discos | Otimização | Armazenamento / Espaço e saúde | integradas.py + consultas_windows.py — seleção múltipla, Optimize-Volume |
-| Gerenciar discos | Ferramentas | Armazenamento / Espaço e saúde | integradas.py + disco_operacoes.py — mapa e operação protegida em VHD/VHDX |
 | Gerar QR Code | Ferramentas | Ferramentas / Utilitários | utilitarios.py + qrcode — offline |
 | Buscar arquivos | Ferramentas | Ferramentas / Utilitários | buscar_arquivos.py + indice_arquivos.py + ntfs_indice.py — busca indexada |
 | Identificar arquivos bloqueados | Ferramentas | Ferramentas / Utilitários | arquivos_bloqueados.py — consulta de processos e caminhos |
@@ -250,3 +248,5 @@ Comparação estática das chaves do mapa com ACTIONS e GROUPS da base: 77 de 77
 ## Etapa 09 — Candidato 1.4.0
 
 - Uma única publicação, sem novos intermediários: revisão visual e funcional integral, auditoria das dependências, geração do instalador/manifesto uma vez, migração real de até três versões estáveis elegíveis (base 1.3.13), validação de hashes e publicação atômica dos arquivos do atualizador. A release só se torna pública quando todos esses testes e verificações passam. Sem assinatura Authenticode independente; testes manuais no Windows 11 do proprietário após atualização.
+
+**1.4.10:** Gerenciar discos e Otimizar discos retirados por decisão do proprietário; inventário somente leitura, análise, reparo, saúde e autenticidade permanecem.

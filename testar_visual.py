@@ -96,20 +96,12 @@ assert estado_aprovacao(bytes([3])+bytes(11),winreg.REG_BINARY) is False
 assert estado_aprovacao(bytes([9])+bytes(11),winreg.REG_BINARY) is None
 capturar(dlg,"08-inicializacao");fechar(dlg)
 
-volume=[{"DriveLetter":"C","FileSystemLabel":"Windows","FileSystem":"NTFS","Size":512*2**30,"SizeRemaining":250*2**30,"HealthStatus":"Healthy","UniqueId":"x","MediaType":"SSD"},
-        {"DriveLetter":"D","FileSystemLabel":"Arquivos","FileSystem":"NTFS","Size":2*2**40,"SizeRemaining":1*2**40,"HealthStatus":"Healthy","UniqueId":"y","MediaType":"HDD"}]
-dlg=TelaIntegrada(w,"Otimizar discos");dlg.first=False;dlg.modo="consulta";dlg.concluido(volume);capturar(dlg,"09-otimizar-discos");dlg.escolha.button(0).click();dlg.escolha.button(1).click();assert dlg.unidades_selecionadas()==volume and all(b.isEnabled() for b in dlg.acoes)
-with patch("integradas.confirmar",return_value=False),patch.object(dlg,"executar") as ex:
-    dlg.otimizar(False);ex.assert_not_called()
-capturar(dlg,"09b-otimizar-selecao");fechar(dlg)
 dlg=TelaArmazenamento(w);dlg.first=False;dlg.receber([("C:/","Windows","SSD",512*2**30,250*2**30),("D:/","Arquivos","HDD",2*2**40,2**40)])
 assert not dlg.iniciar.isEnabled();next(b for b in dlg.group.buttons() if b.property("path")=="D:/").click();assert dlg.selecao()[0]=="D:/" and dlg.iniciar.isEnabled()
 capturar(dlg,"22-armazenamento");fechar(dlg)
 dlg=EscolherLimpeza(w);assert dlg.analisar_btn.text()=="Iniciar limpeza";capturar(dlg,"23-limpeza-completa");fechar(dlg)
 info={"Manufacturer":"Exemplo","Model":"Workstation","SystemType":"x64","Name":"COMPUTADOR","TotalPhysicalMemory":32*2**30,"NumberOfLogicalProcessors":16,"Domain":"WORKGROUP","Windows":"Microsoft Windows 11 Pro","Build":"26100","CPU":"AMD Ryzen 7","BIOS":"1.0.0"}
 dlg=TelaIntegrada(w,"Informações do sistema");dlg.first=False;dlg.modo="consulta";dlg.concluido([info]);capturar(dlg,"10-informacoes");fechar(dlg)
-part={"DiskNumber":0,"PartitionNumber":1,"DriveLetter":"C","Type":"Basic","Size":900,"Offset":100,"IsBoot":True,"IsSystem":False}
-dlg=TelaIntegrada(w,"Gerenciar discos");dlg.first=False;dlg.modo="discos_completo";dlg.concluido(([part],[{"Number":0,"Name":"SSD NVMe","Size":1000,"Partitions":[part]}]));capturar(dlg,"11-gerenciar-discos");fechar(dlg)
 dlg=TelaIntegrada(w,"Windows Update");dlg.first=False;dlg.modo="historico";dlg.concluido([{"Title":"Atualização cumulativa do Windows","Date":"2026-12-21 10:45","Result":2,"Operation":1}]);capturar(dlg,"12-windows-update");fechar(dlg)
 dlg=TelaPoliticas(w);dlg.first=False;dlg.resultado(dict(auto=0,auoption=None,peer_efetivo=0,peer=0,band=30,start=8,end=18,active=1,restore=True));dlg.enable(True);capturar(dlg,"13-politicas");fechar(dlg)
 dlg=TelaPrivacidade(w);dlg.first=False;dlg.resultado({k:(None,tuple(v[3]),False,None) for k,v in FIELDS.items()});dlg.enable();capturar(dlg,"14-privacidade");fechar(dlg)

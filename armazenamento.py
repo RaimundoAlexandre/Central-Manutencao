@@ -1,7 +1,7 @@
 """Seleção de armazenamento para análise somente leitura, sem varredura ao abrir."""
 import os
 import psutil
-from consultas_windows import consultar
+from consultas_windows import volumes_locais
 from componentes import painel, cartao_grade, label, button, Job, barra_progresso
 from consulta_componentes import resumo_cards,mostrar_resumo
 from consultas_windows import formatar
@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QScrollArea,QWidg
 
 def unidades():
     """Enumera montagens acessíveis; informação de mídia é opcional e não inferida."""
-    try:info={str(d["DriveLetter"]).upper()+":":d for d in consultar("Otimizar discos")}
+    try:info={str(d["DriveLetter"]).upper()+":":d for d in volumes_locais()}
     except Exception:info={}
     items=[];vistos=set()
     for p in psutil.disk_partitions(all=False):

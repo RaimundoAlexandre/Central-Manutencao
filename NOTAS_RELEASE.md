@@ -1,3 +1,8 @@
+## WinOptimus 1.4.10
+
+- Retiradas as funções Gerenciar discos e Otimizar discos, incluindo seus comandos exclusivos, após falha de formatação em mídia USB real. Use o gerenciamento nativo do Windows quando necessário.
+- Mantidas análise de armazenamento, reparo, saúde, autenticidade e recuperação de arquivos. Atualizador incremental inalterado.
+
 ## WinOptimus 1.4.9
 
 - Rede: painel compacto, teste por etapas com preservação dos resultados e indicação de medições incompletas; diagnóstico ampliado e ajustes condicionais de DNS/TCP/RSS com reversão registrada.

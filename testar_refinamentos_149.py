@@ -9,7 +9,7 @@ from central import Window
 from tema import aplicar_tema
 import rede_motor as rede
 from capacidade_disco import candidatos, inventario, volume_guid
-from particionamento import formatavel, acao_volume, limpar_disco, nova_particao, MIB
+MIB=2**20
 
 assert os.name=="nt","Executar somente no Windows."
 alvo=dict(machine="mlab1.measurement-lab.org",download="wss://fixture.invalid/download",upload="wss://fixture.invalid/upload")
@@ -31,17 +31,6 @@ p=dict(PartitionNumber=1,Size=256*MIB,Offset=MIB,DriveLetter="E",GptType="{EBD0A
 disk=dict(Number=4,Name="Generic Flash Disk",Path="USB-instance",UniqueId=None,Size=512*MIB,BusType="USB",PartitionStyle="GPT",IsBoot=False,IsSystem=False,IsReadOnly=False,IsOffline=False,IsClustered=False,BootFromDisk=False,HealthStatus="Healthy",Partitions=[p])
 assert volume_guid(g) and len(candidatos([disk]))==1
 assert not candidatos([dict(disk,IsReadOnly=None)])
-raw=dict(p,FileSystem="RAW",DriveLetter=None,VolumePath=None)
-assert formatavel(disk,raw)
-with patch("particionamento.ps") as ps:
-    acao_volume(disk,raw,"formatar","exFAT",False)
-    script=ps.call_args.args[0]
-    assert "Clear-Disk" not in script and script.index("Format-Volume")<script.index("Add-PartitionAccessPath")
-    limpar_disco(disk,True,False,"exFAT")
-    script=ps.call_args.args[0]
-    assert script.index("Clear-Disk")<script.index("New-Partition")<script.index("Format-Volume")<script.index("Add-PartitionAccessPath")
-    assert "Path -ceq" in script
-assert "-AssignDriveLetter" not in nova_particao().split("New-Partition")[1].splitlines()[0]
 assert "Formate" in inventario([dict(disk,Partitions=[dict(p,FileSystem="RAW")])])[0][2]
 app=QApplication([]);w=Window(False);w.go("rede");w.show()
 painel=w.painel_rede
@@ -61,4 +50,4 @@ for tema in ("escuro","claro"):
         assert painel.width()<=w.rede_tabs.width() and painel.height()<=w.rede_tabs.height()
         assert w.grab().save(str(out/f"rede-{tema}-{largura}.png"))
 w.close()
-print("Refinamentos 1.4.9: fases, proteção, formatação e layout validados.")
+print("Refinamentos 1.4.9: fases, proteção e layout validados.")

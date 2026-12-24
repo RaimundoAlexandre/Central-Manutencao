@@ -13,11 +13,9 @@ from PySide6.QtWidgets import QApplication,QDialog
 from central import Window
 from tema import aplicar_tema
 from armazenamento import TelaArmazenamento,TelaResultadoArmazenamento,TelaSaudeDiscos
-from integradas import TelaIntegrada
 from utilitarios import TelaQR,analisar_pasta
 from buscar_arquivos import TelaBusca
 from arquivos_bloqueados import TelaBloqueios
-from disco_operacoes import proteger
 import reversao as rev
 import otimizacoes as ot
 import politicas as pol
@@ -87,20 +85,6 @@ with TemporaryDirectory() as tmp:
     assert (raiz/"a.txt").exists()
     resultado=TelaResultadoArmazenamento(w,dados)
 
-base=dict(PartitionNumber=1,DriveLetter="C",Type="Basic",Size=900*2**20,Offset=100*2**20,IsBoot=True,IsSystem=False)
-fisico=dict(base,DiskNumber=0,BusType="NVMe")
-virtual=dict(base,DiskNumber=1,DriveLetter="E",IsBoot=False,BusType="File Backed Virtual",Guid="{12345678-1234-1234-1234-123456789abc}",UniqueId="part",DiskUniqueId="disco")
-recusa(lambda:proteger(fisico));recusa(lambda:proteger(dict(virtual,Size=0)))
-assert "File Backed Virtual" in proteger(virtual)
-mapa=[dict(Number=i,Name=n,Size=1000*2**20,Partitions=[part]) for i,n,part in ((0,"SSD físico",fisico),(1,"VHD de teste",virtual))]
-d=TelaIntegrada(w,"Gerenciar discos");d.first=False;d.modo="discos_completo";d.concluido(([fisico,virtual],mapa))
-d.table.selectRow(0);assert not any(b.isEnabled() for b in d.acoes)
-d.disco_filtro.setCurrentIndex(2);assert d.table.isRowHidden(0) and not d.table.isRowHidden(1)
-d.table.selectRow(1);assert d.particao_selecionada()==virtual
-with patch("integradas.confirmar",return_value=False) as confirmar,patch.object(d,"executar") as executar:
-    d.particao("formatar");confirmar.assert_called_once();executar.assert_not_called()
-    assert "E:" in confirmar.call_args.args[1] and "C:" not in confirmar.call_args.args[1]
-d.disco_filtro.setCurrentIndex(0)
 q=TelaQR(w);assert not q.salvar.isEnabled();q.entrada.setPlainText("WinOptimus");q.atualizar()
 assert q.salvar.isEnabled() and q.imagem.width()==512
 q.tamanho.setCurrentIndex(0);assert not q.salvar.isEnabled() and q.imagem is None
@@ -116,11 +100,9 @@ for tema in ("escuro","claro"):
     aplicar_tema(app,tema);w.resize(1280,720) if tema=="escuro" else w.resize(850,600);app.processEvents()
     assert w.stack.currentWidget().horizontalScrollBar().maximum()==0
     assert w.grab().save(str(dest/("reversao-"+tema+".png")))
-    for name,dlg in (("unidades",a),("analise",resultado),("particoes",d),("qr",q),("busca",b),("bloqueios",bloq),("saude",saude)):
+    for name,dlg in (("unidades",a),("analise",resultado),("qr",q),("busca",b),("bloqueios",bloq),("saude",saude)):
         dlg.resize(960 if tema=="escuro" else 850,560 if tema=="escuro" else 545)
         dlg.show();app.processEvents();assert dlg.grab().save(str(dest/(name+"-"+tema+".png")));dlg.hide()
-d.modo="discos_completo";d.concluido(RuntimeError("unidade desconectada"))
-assert not d.dados and d.table.rowCount()==0 and not any(x.isEnabled() for x in d.acoes)
 a.receber(RuntimeError("consulta indisponível"));assert not a.iniciar.isEnabled() and len(a.group.buttons())==1
 # Capturas das ferramentas opcionais sem baixar ou iniciar executáveis.
 import midia,privacidade,ferramentas

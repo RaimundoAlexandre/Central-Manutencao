@@ -61,7 +61,6 @@ Limpeza seletiva|Selective cleanup|Limpieza selectiva|Nettoyage sélectif|Selekt
 Corrigir referências do registro|Fix registry references|Corregir registro|Corriger le registre|Registry-Einträge korrigieren
 Iniciar análise|Start scan|Iniciar análisis|Lancer l’analyse|Analyse starten
 Analisar registro do Windows|Scan Windows registry|Analizar registro de Windows|Analyser le registre Windows|Windows-Registrierung analysieren
-Otimizar discos|Optimize disks|Optimizar discos|Optimiser les disques|Datenträger optimieren
 Inicialização|Startup apps|Inicio automático|Démarrage|Autostart
 Planos de energia|Power plans|Planes de energía|Modes d’alimentation|Energiesparpläne
 Tela e suspensão|Screen and sleep|Pantalla y suspensión|Écran et veille|Bildschirm und Standby
@@ -94,7 +93,6 @@ Desinstalar com WinGet|Uninstall with WinGet|Desinstalar con WinGet|Désinstalle
 Revisar resíduos de aplicativos|Review app leftovers|Revisar residuos|Vérifier les résidus|Programmreste prüfen
 Gerenciador de tarefas|Task manager|Administrador de tareas|Gestionnaire des tâches|Task-Manager
 Dispositivos|Devices|Dispositivos|Périphériques|Geräte
-Gerenciar discos|Disk management|Administrar discos|Gestion des disques|Datenträgerverwaltung
 Recursos|Resource monitor|Monitor de recursos|Moniteur de ressources|Ressourcenmonitor
 Serviços|Services|Servicios|Services|Dienste
 Agendador|Task scheduler|Programador de tareas|Planificateur|Aufgabenplanung

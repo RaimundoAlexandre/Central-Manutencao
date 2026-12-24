@@ -182,7 +182,6 @@ GROUPS = {
         "Cache da Store": "cache_store",
     },
     3: {
-        "Otimizar discos": "dfrgui.exe",
         "Inicialização": "ms-settings:startupapps",
         "Planos de energia": "power",
         "Tela e suspensão": "ms-settings:powersleep",
@@ -210,7 +209,6 @@ GROUPS = {
     5: {
         "Gerenciador de tarefas": "Taskmgr.exe",
         "Dispositivos": "devmgmt.msc",
-        "Gerenciar discos": "diskmgmt.msc",
         "Recursos": "resmon.exe",
         "Serviços": "services.msc",
         "Agendador": "taskschd.msc",

@@ -18,10 +18,9 @@ jobs:
           architecture: x64
       - name: Dependências
         run: python -m pip install -r requirements.txt
-      - name: Validar interface e VHD descartável
+      - name: Validar saúde e autenticidade
         env:
           QT_QPA_PLATFORM: windows
-          WINOPTIMUS_TEST_VHD_142: '1'
         run: python -u testar_discos_142.py
       - uses: actions/upload-artifact@v4
         if: always()

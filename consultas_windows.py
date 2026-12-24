@@ -45,15 +45,11 @@ CONSULTAS = {
         ("Name","Enabled"),("Perfil","Ativo")),
     "Ameaças": ("Get-MpThreatDetection | Sort-Object InitialDetectionTime -Descending | Select-Object -First 100 ThreatID,@{n='Date';e={$_.InitialDetectionTime.ToString('yyyy-MM-dd HH:mm:ss')}},ActionSuccess,Resources",
         ("ThreatID","Date","ActionSuccess","Resources"),("Identificador","Detectada em","Ação bem-sucedida","Recursos")),
-    "Gerenciar discos": ("""Get-Partition | ForEach-Object {$p=$_;$d=Get-Disk -Number $p.DiskNumber; $v=Get-Volume -Partition $p -ErrorAction SilentlyContinue; if(!$v -and $p.DriveLetter -and [int][char]$p.DriveLetter -ne 0){$v=Get-Volume -DriveLetter $p.DriveLetter -ErrorAction SilentlyContinue}; $p | Select-Object DiskNumber,PartitionNumber,DriveLetter,Type,Size,IsBoot,IsSystem,Offset,Guid,UniqueId,@{n='DiskUniqueId';e={$d.UniqueId}},@{n='BusType';e={$d.BusType.ToString()}},@{n='FileSystem';e={$v.FileSystem}},@{n='FileSystemLabel';e={$v.FileSystemLabel}},@{n='VolumeSize';e={$v.Size}},@{n='SizeRemaining';e={$v.SizeRemaining}}}""",
-        ("DiskNumber","PartitionNumber","DriveLetter","Type","Size","FileSystemLabel","SizeRemaining"),("Disco","Partição","Letra","Tipo","Capacidade","Nome","Livre")),
-    "Otimizar discos": ("Get-Volume | Where-Object {$_.DriveLetter -and $_.DriveType -eq 'Fixed'} | ForEach-Object {$v=$_;$media='';try{$d=Get-Partition -DriveLetter $v.DriveLetter -ErrorAction Stop | Get-Disk -ErrorAction Stop;$m=@(Get-PhysicalDisk | Where-Object {$_.UniqueId -and $_.UniqueId -eq $d.UniqueId});if($m.Count -eq 1){$media=$m[0].MediaType.ToString()}}catch{};$v | Select-Object DriveLetter,FileSystemLabel,FileSystem,Size,SizeRemaining,HealthStatus,UniqueId,@{n='MediaType';e={$media}}}",
-        ("DriveLetter","FileSystemLabel","FileSystem","Size","SizeRemaining","HealthStatus"),("Unidade","Nome","Formato","Capacidade","Livre","Saúde")),
 }
 
 FALLBACK = {"Dispositivos":"devmgmt.msc", "Serviços":"services.msc", "Agendador":"taskschd.msc",
     "Recursos opcionais":"OptionalFeatures.exe","Eventos":"eventvwr.msc","Inicialização":"ms-settings:startupapps",
-    "Adaptadores de rede":"ncpa.cpl","Gerenciar discos":"diskmgmt.msc","Segurança":"windowsdefender:",
+    "Adaptadores de rede":"ncpa.cpl","Segurança":"windowsdefender:",
     "Som":"mmsys.cpl","Windows Update":"ms-settings:windowsupdate",
     "Informações do sistema":"msinfo32.exe","Confiabilidade":"perfmon.exe /rel","Recursos":"resmon.exe"}
 
@@ -62,6 +58,14 @@ def consultar(nome):
     comando, _, _ = CONSULTAS[nome]
     dados = read_json("ConvertTo-Json -InputObject @(" + comando + ") -Depth 4 -Compress")
     if not isinstance(dados, list) or any(not isinstance(x, dict) for x in dados):
+        raise RuntimeError("Resposta inválida do Windows.")
+    return dados
+
+def volumes_locais():
+    """Inventário somente leitura de volumes fixos para análise e diagnóstico."""
+    comando="Get-Volume | Where-Object {$_.DriveLetter -and $_.DriveType -eq 'Fixed'} | ForEach-Object {$v=$_;$media='';try{$d=Get-Partition -DriveLetter $v.DriveLetter -ErrorAction Stop | Get-Disk -ErrorAction Stop;$m=@(Get-PhysicalDisk | Where-Object {$_.UniqueId -and $_.UniqueId -eq $d.UniqueId});if($m.Count -eq 1){$media=$m[0].MediaType.ToString()}}catch{};$v | Select-Object DriveLetter,FileSystemLabel,FileSystem,Size,SizeRemaining,HealthStatus,UniqueId,@{n='MediaType';e={$media}}}"
+    dados=read_json("ConvertTo-Json -InputObject @(" + comando + ") -Depth 4 -Compress")
+    if not isinstance(dados,list) or any(not isinstance(x,dict) for x in dados):
         raise RuntimeError("Resposta inválida do Windows.")
     return dados
 
@@ -180,19 +184,6 @@ def formatar(chave, valor):
             if n<1024 or u=="TiB": return f"{n:.2f} {u}"
             n/=1024
     return str(valor)
-
-def otimizar(letra, identidade, analisar):
-    """Usa a escolha de operação do Windows por tipo de mídia (não força desfragmentação).
-    Revalida unidade fixa e formato, e recusa letras inválidas.
-    """
-    if not isinstance(letra,str) or not re.fullmatch(r"[A-Z]", letra):
-        raise ValueError("Unidade inválida.")
-    if not isinstance(identidade,str) or not identidade or len(identidade)>1024 or any(c in identidade for c in "\r\n\0"):
-        raise ValueError("Identidade do volume indisponível.")
-    ident=identidade.replace("'","''")
-    script=f"$v=Get-Volume -DriveLetter '{letra}';if(@($v).Count -ne 1 -or $v.UniqueId -cne '{ident}' -or $v.DriveType -ne 'Fixed' -or $v.FileSystem -ne 'NTFS'){{throw 'Unidade alterada ou não suportada.'}};"
-    script+=f"Optimize-Volume -DriveLetter '{letra}'"+(" -Analyze" if analisar else "")+" -Verbose 4>&1 | Out-String"
-    return ps(script, 1800)
 
 def rastrear(host):
     """Restringe a um único host e usa argumentos separados, sem shell."""

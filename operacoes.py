@@ -116,6 +116,8 @@ def selecionar_operacoes(self, name, modo, registros):
 # Encaminha cada ação pela regra correspondente e mantém as confirmações de segurança.
 def start(self, name):
     if name=="Informações do sistema":name="Hardware"  # atalho legado/favoritos
+    # Atalhos persistidos de versões antigas podem apontar para ações retiradas.
+    if name not in ACTIONS:return
     cmd = ACTIONS[name]
     if getattr(getattr(self,"painel_rede",None),"ativo",False):
         from catalogo_acoes import GRUPO_ACAO
@@ -143,9 +145,6 @@ def start(self, name):
         from paineis_consulta import TelaConsultaVisual
         dlg=TelaConsultaVisual(self,name);dlg.exec();dlg.deleteLater()
         return
-    if name=="Gerenciar discos":
-        from tela_discos import TelaDiscos
-        dlg=TelaDiscos(self);dlg.exec();dlg.deleteLater();return
     if name in CONSULTAS:
         # Consultas são independentes; o painel bloqueia suas alterações enquanto
         # uma manutenção principal está ativa (inclusive os atalhos avançados).

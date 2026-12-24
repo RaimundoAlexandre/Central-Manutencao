@@ -22,7 +22,6 @@ jobs:
         shell: pwsh
         env:
           QT_QPA_PLATFORM: windows
-          WINOPTIMUS_TEST_VHD_142: '1'
         run: |
           foreach ($test in @('testar_refinamentos_148.py','testar_refinamentos_149.py','testar_discos_142.py')) {
             python -u $test

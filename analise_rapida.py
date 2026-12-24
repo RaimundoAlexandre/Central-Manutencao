@@ -73,8 +73,8 @@ def _discos():
 
 def volumes_locais():
     """Consulta volumes fixos do Windows; não soma pontos de montagem repetidos."""
-    from consultas_windows import consultar
-    dados=consultar("Otimizar discos")
+    from consultas_windows import volumes_locais
+    dados=volumes_locais()
     itens={}
     for d in dados:
         letra=str(d.get("DriveLetter") or "").upper()

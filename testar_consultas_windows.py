@@ -16,18 +16,15 @@ class Consultas(unittest.TestCase):
             self.assertEqual(rows[0],("1","<1 ms","2 ms","*","192.168.0.1"))
             self.assertEqual(run.call_args.args[0][-1],"example.com")
 
-    def test_otimizacao_revalida_volume(self):
-        with patch.object(c,"ps",return_value="OK") as ps:
-            for letra,ident in (("A;","id"),("C",""),("C","id\n")):
-                with self.assertRaises(ValueError):c.otimizar(letra,ident,False)
-            ps.assert_not_called()
-            c.otimizar("D","id'original",True)
-            cmd=ps.call_args.args[0]
-            self.assertIn("UniqueId -cne 'id''original'",cmd)
-            self.assertIn("-Analyze",cmd)
-            self.assertNotIn("-Defrag",cmd)
-            c.otimizar("D","id",False)
-            self.assertNotIn("-Defrag",ps.call_args.args[0])
+    def test_volumes_locais(self):
+        """Inventário preservado sem disponibilizar ações de escrita."""
+        with patch.object(c,"read_json",return_value=[{"DriveLetter":"D"}]) as rd:
+            self.assertEqual(c.volumes_locais(),[{"DriveLetter":"D"}])
+            self.assertIn("Get-Volume",rd.call_args.args[0])
+            self.assertNotIn("Optimize-Volume",rd.call_args.args[0])
+        for nome in ("Gerenciar discos","Otimizar discos"):
+            self.assertNotIn(nome,c.CONSULTAS)
+            self.assertNotIn(nome,c.FALLBACK)
 
     def test_consulta_e_formatacao(self):
         with patch.object(c,"read_json",return_value={"Name":"inválido"}):
@@ -54,26 +51,6 @@ class Consultas(unittest.TestCase):
             [{"Offset":1,"Size":50},{"Offset":25,"Size":40}], [{"Offset":"1","Size":10}]):
             with self.assertRaises(ValueError):
                 c.segmentos_disco({"Size":100,"Partitions":partes})
-
-    def test_alteracoes_disponiveis_apenas_vhd(self):
-        """Nenhum comando de partição pode ser emitido para disco físico/protegido."""
-        import disco_operacoes as disco
-        alvo={"DiskNumber":9,"PartitionNumber":1,"Size":1073741824,"Offset":1048576,
-            "DriveLetter":"V","Guid":"{a1234567-1234-1234-1234-123456789abc}",
-            "UniqueId":"p'", "DiskUniqueId":"d'", "BusType":"File Backed Virtual","IsBoot":False,"IsSystem":False}
-        with patch.object(disco,"ps",return_value="OK") as ps:
-            for alterado in ({**alvo,"BusType":"SATA"},{**alvo,"IsBoot":True},{**alvo,"Guid":"x;whoami"},{**alvo,"DiskUniqueId":""}):
-                with self.assertRaises(ValueError):disco.executar(alterado,"excluir")
-            ps.assert_not_called()
-            disco.executar(alvo,"redimensionar",536870912)
-            script=ps.call_args.args[0]
-            self.assertIn("Get-PartitionSupportedSize",script)
-            self.assertIn("Resize-Partition -InputObject $p",script)
-            self.assertIn("UniqueId -cne 'd''",script)
-            disco.executar(alvo,"formatar")
-            self.assertIn("Format-Volume -Partition $p",ps.call_args.args[0])
-            disco.executar(alvo,"excluir")
-            self.assertIn("Remove-Partition -InputObject $p",ps.call_args.args[0])
 
     def test_directx_origem(self):
         """Bloqueia domínios parecidos, portas alternativas e credenciais na URL."""

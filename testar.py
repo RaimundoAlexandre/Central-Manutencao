@@ -228,7 +228,6 @@ legado = {
     'Eventos': 'eventvwr.msc',
     'Ferramentas locais': 'tools',
     'Gerenciador de tarefas': 'Taskmgr.exe',
-    'Gerenciar discos': 'diskmgmt.msc',
     'Gráficos e HAGS': 'ms-settings:display-advancedgraphics',
     'Hardware': 'info',
     'Hibernação': 'hibernate',
@@ -241,7 +240,6 @@ legado = {
     'Limpeza de disco': 'cleanmgr.exe',
     'Memória RAM': 'mdsched.exe',
     'Modo de Jogo': 'ms-settings:gaming-gamemode',
-    'Otimizar discos': 'dfrgui.exe',
     'Painel de Controle': 'control.exe',
     'Pasta Prefetch': 'prefetch',
     'Pasta do aplicativo': 'root',
@@ -271,7 +269,7 @@ legado = {
     'Windows Update': 'ms-settings:windowsupdate',
     'Xbox Game Bar': 'ms-settings:gaming-gamebar',
 }
-assert len(legado) == 64
+assert len(legado) == 62
 for nome, comando in legado.items():
     if nome not in ("Verificar SFC","Verificar DISM","Reparar SFC","Reparar DISM",
         "Gerenciador de tarefas","Arquivos temporários","Pasta temporária","Temporários Windows","Limpeza de disco","Esvaziar lixeira","Cache da Store","Pasta Prefetch",
