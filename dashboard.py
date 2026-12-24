@@ -36,16 +36,16 @@ ATALHOS = (
 )
 
 
-def _cartao_atalho(self,titulo,icone,acao,pagina,descricao=None):
+def _cartao_atalho(self,titulo,icone,acao,pagina,descricao=None,acento="azul"):
     """Atalho visual; ações usam o mesmo despachante e páginas a mesma navegação."""
     b=self.action(acao) if acao else button(titulo,lambda:self.go(pagina))
-    b.setText("");b.setObjectName("action")
+    b.setText("");b.setObjectName("action");b.setProperty("acentoInicio",acento)
     b.setAccessibleName(tr(titulo))
     b.setMinimumWidth(0);b.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Fixed)
     b.setFixedHeight(56 if descricao is not None else 62)
     l=QHBoxLayout(b) if descricao is not None else QVBoxLayout(b)
     l.setContentsMargins(7,4,7,4);l.setSpacing(3)
-    ic=IconeLabel(icone,23,"actionIcon",32 if descricao is not None else 28)
+    ic=IconeLabel(icone,25,"actionIcon",32 if descricao is not None else 28,acento=acento)
     l.addWidget(ic,0,Qt.AlignVCenter if descricao is not None else Qt.AlignHCenter)
     nome=label(titulo,"actionTitle");nome.setWordWrap(True)
     nome.setAlignment(Qt.AlignLeft|Qt.AlignVCenter if descricao is not None else Qt.AlignCenter)
@@ -66,48 +66,54 @@ def _cartao_atalho(self,titulo,icone,acao,pagina,descricao=None):
 
 def dashboard(self,l):
     """Monta o novo painel; a análise só inicia ao pressionar o botão."""
+    l.parentWidget().setProperty("visualInicio",True)
     self.analise_ativa=False
     self.analise_cache=DATA/"analise_rapida.json"
     self.analise_resultado=analise_rapida.ler_cache(self.analise_cache)
     self.volumes=[]
     # Telemetria leve permanece independente da análise.
     welcome=box(l,True);welcome.setContentsMargins(10,5,10,5)
-    welcome.addWidget(IconeLabel("monitor",25,"actionIcon",36))
+    welcome.parentWidget().setProperty("boasVindas",True)
+    welcome.addWidget(IconeLabel("monitor",29,"actionIcon",36,acento="azul"))
     col=QVBoxLayout();col.setSpacing(1)
     titulo=label("Bem-vindo ao WinOptimus","heading");titulo.setWordWrap(True);col.addWidget(titulo)
     self.os=label("Informações do sistema","sub");self.os.setWordWrap(True);col.addWidget(self.os)
     welcome.addLayout(col,1)
     welcome.addWidget(self.action("Hardware","cpu"),0)
     self.stats=QGridLayout();self.stats.setSpacing(6);l.addLayout(self.stats)
-    for nome,ico in (("CPU","cpu"),("GPU","monitor"),("Memória RAM","activity"),
-                     ("Armazenamento","disk"),("Rede","network")):
-        f=QFrame();f.setObjectName("card")
+    for nome,ico,acento in (("CPU","cpu","azul"),("GPU","monitor","violeta"),("Memória RAM","activity","turquesa"),
+                     ("Armazenamento","disk","verde"),("Rede","network","azul")):
+        f=QFrame();f.setObjectName("card");f.setProperty("telemetria",True)
         # Todos os títulos e valores podem encolher; o gráfico e ícone não
         # devem impor a soma dos textos à largura da grade.
         f.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
         v=QVBoxLayout(f);v.setContentsMargins(9,5,9,5);v.setSpacing(2)
-        top=QHBoxLayout();top.setSpacing(4);top.addWidget(IconeLabel(ico,16));titulo=RotuloElidido(nome,"section");top.addWidget(titulo,1)
+        top=QHBoxLayout();top.setSpacing(4);top.addWidget(IconeLabel(ico,16,acento=acento));titulo=RotuloElidido(nome,"section");top.addWidget(titulo,1)
         v.addLayout(top)
-        a=label("—","metric");a.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
+        a=label("—","metric");a.setProperty("acentoInicio",acento);a.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
         d=RotuloElidido("Aguardando","sub")
         d.setFixedHeight(20)
-        c=Curve();c.setFixedHeight(17)
+        c=Curve(acento=acento);c.setFixedHeight(17)
         self.gauges.append(None)
         v.addWidget(a);v.addWidget(d);v.addWidget(c)
         self.metrics.append((f,a,d,c))
     self.central_painel=QBoxLayout(QBoxLayout.LeftToRight);self.central_painel.setSpacing(8);l.addLayout(self.central_painel)
     analise=box(self.central_painel,weight=1);analise.setSpacing(4)
+    analise.parentWidget().setProperty("blocoInicio",True)
     montar_analise(self,analise)
     rapido=box(self.central_painel,weight=1);rapido.setSpacing(6)
-    rapido.addWidget(label("Ações rápidas","section"))
+    rapido.parentWidget().setProperty("blocoInicio",True)
+    titulo_rapido=label("Ações rápidas","section");titulo_rapido.setProperty("tituloInicio",True);rapido.addWidget(titulo_rapido)
     self.atalhos_grid=QGridLayout();self.atalhos_grid.setSpacing(5);rapido.addLayout(self.atalhos_grid)
-    self.atalhos_cards=[_cartao_atalho(self,*item) for item in ATALHOS]
+    self.atalhos_cards=[_cartao_atalho(self,*item,acento=acento) for item,acento in zip(ATALHOS,("azul","azul","turquesa","azul","violeta","azul","turquesa","violeta"))]
     rapido.addStretch()
     categorias=box(l);categorias.setContentsMargins(12,7,12,7);categorias.setSpacing(5)
-    categorias.addWidget(label("Categorias de ferramentas","section"))
+    categorias.parentWidget().setProperty("blocoInicio",True)
+    titulo_categorias=label("Categorias de ferramentas","section");titulo_categorias.setProperty("tituloInicio",True);categorias.addWidget(titulo_categorias)
     self.categorias_grid=QGridLayout();self.categorias_grid.setSpacing(5);categorias.addLayout(self.categorias_grid)
-    self.categorias_cards=[_cartao_atalho(self,NOMES[k],ICONES[k],None,k,desc) for k,desc in CATEGORIAS]
+    self.categorias_cards=[_cartao_atalho(self,NOMES[k],ICONES[k],None,k,desc,acento) for (k,desc),acento in zip(CATEGORIAS,("azul","violeta","verde","ambar","azul","turquesa","verde","ambar"))]
     foot=box(l,True);self.rodape_painel=foot;foot.setContentsMargins(10,5,10,5)
+    foot.parentWidget().setProperty("blocoInicio",True)
     self.up=label("—","sub");self.up.setMinimumWidth(0);self.up.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
     self.space=self.metrics[3][2]  # O resumo de volumes já está no cartão de armazenamento.
     self.ultima_manutencao=label("Última manutenção: —","sub");self.ultima_manutencao.setMinimumWidth(0)

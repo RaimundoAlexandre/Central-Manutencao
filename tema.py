@@ -115,6 +115,69 @@ QToolTip{background:@tooltip@;color:@botao_texto@;border:1px solid @scroll@}
 """
 
 
+# Acentos exclusivamente do painel inicial: texto/ícone, borda e início do degradê.
+_ACENTOS_INICIO = {
+    "escuro": {
+        "azul": ("#63d9ff", "#238dd3", "#123f68"),
+        "violeta": ("#c6abff", "#7565d0", "#302b62"),
+        "verde": ("#75efad", "#269b7b", "#12473f"),
+        "ambar": ("#ffd18a", "#a87542", "#473629"),
+        "turquesa": ("#65eddf", "#218c9d", "#10434d"),
+    },
+    "claro": {
+        "azul": ("#1767ad", "#8ab9df", "#e5f3ff"),
+        "violeta": ("#6249a8", "#b4a7df", "#f0ebff"),
+        "verde": ("#167751", "#8ac9b4", "#e5f7ef"),
+        "ambar": ("#925916", "#d4ba93", "#fff3df"),
+        "turquesa": ("#087783", "#83c4cb", "#e0f6f7"),
+    },
+}
+
+
+def cor_inicio(acento):
+    """Cor do pictograma/gráfico do Início; não modifica a paleta geral."""
+    return _ACENTOS_INICIO[_ATUAL][acento][0]
+
+
+def _folha_inicio(valor, icones):
+    """Estilos isolados pelo atributo da página, sem alterar nenhuma geometria."""
+    escuro = valor == "escuro"
+    fundo, card, borda = ("#071220", "#0b2038", "#236caa") if escuro else ("#edf5ff", "#ffffff", "#a8c9e8")
+    brilho = "#174a79" if escuro else "#e0efff"
+    ultimo = "#071727" if escuro else "#f7fbff"
+    hover = "#1d527f" if escuro else "#dcecff"
+    foco = PALETAS[valor]["foco"]
+    raiz = 'QWidget[visualInicio="true"]'
+    onda = 'background-image:url("' + (icones/"onda-inicio.svg").as_posix() + '");background-position:bottom right;background-repeat:no-repeat;' if escuro else ''
+    css = f"""
+{raiz}{{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {fundo},stop:1 {ultimo})}}
+{raiz} QFrame#card[blocoInicio="true"]{{background:qlineargradient(x1:0,y1:0,x2:.9,y2:1,stop:0 {brilho},stop:.27 {card},stop:1 {ultimo});border:1px solid {borda};border-radius:10px}}
+{raiz} QFrame#card[boasVindas="true"]{{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {brilho},stop:.52 {card},stop:1 {ultimo});{onda}border:1px solid {borda};border-radius:10px}}
+{raiz} QFrame#card[telemetria="true"]{{background:qlineargradient(x1:0,y1:0,x2:.85,y2:1,stop:0 {brilho},stop:.35 {card},stop:1 {ultimo});border:1px solid {borda};border-radius:10px}}
+{raiz} QLabel#heading{{color:{PALETAS[valor]["titulo"]};font-weight:700}}
+{raiz} QLabel[tituloInicio="true"]{{color:{PALETAS[valor]["titulo"]};font-weight:700}}
+{raiz} QPushButton#action{{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {brilho},stop:.55 {card},stop:1 {ultimo});border:1px solid {borda};border-radius:8px}}
+{raiz} QPushButton#action:hover{{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {hover},stop:1 {card});border-color:{foco}}}
+{raiz} QPushButton#action:pressed{{background:{hover};border-color:{foco}}}
+{raiz} QPushButton#action:focus{{border-color:{foco}}}
+{raiz} QPushButton#action:disabled{{background:{fundo};border-color:{PALETAS[valor]["borda"]};color:{PALETAS[valor]["desativado"]}}}
+{raiz} QPushButton#blue:enabled{{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #087fe2,stop:1 #154fae);border-color:#3299f0}}
+{raiz} QPushButton#blue:enabled:hover{{background:#246bc9;border-color:{foco}}}
+{raiz} QPushButton#blue:enabled:pressed{{background:#154fae;border-color:{foco}}}
+{raiz} QStackedWidget{{background:transparent}}
+"""
+    for acento, (cor, contorno, tom_inicial) in _ACENTOS_INICIO[valor].items():
+        css += f"""
+{raiz} QPushButton#action[acentoInicio="{acento}"]:enabled{{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {tom_inicial},stop:.5 {card},stop:1 {ultimo});border-color:{contorno}}}
+{raiz} QPushButton#action[acentoInicio="{acento}"]:enabled:hover{{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {tom_inicial},stop:1 {hover});border-color:{cor}}}
+{raiz} QPushButton#action[acentoInicio="{acento}"]:enabled:pressed{{background:{hover};border-color:{cor}}}
+{raiz} QPushButton#action[acentoInicio="{acento}"]:enabled:focus{{border-color:{foco}}}
+{raiz} QLabel#actionIcon[acentoInicio="{acento}"]{{background:qradialgradient(cx:.5,cy:.4,radius:.76,stop:0 {tom_inicial},stop:1 {card});border:1px solid {contorno};border-radius:8px}}
+{raiz} QLabel#metric[acentoInicio="{acento}"]{{color:{cor}}}
+"""
+    return css
+
+
 def folha(valor):
     """Gera CSS a partir de tokens; recursos locais também funcionam empacotados."""
     if valor not in PALETAS:
@@ -123,7 +186,7 @@ def folha(valor):
     tokens = dict(PALETAS[valor], check='"'+(icones/"check.svg").as_posix()+'"',
                   mixed='"'+(icones/"mixed.svg").as_posix()+'"',
                   **{k:'"'+(icones/(k+".svg")).as_posix()+'"' for k in ("switch_off","switch_on","switch_unknown")})
-    return re.sub(r"@([a-z_]+)@", lambda m: tokens[m.group(1)], _MODELO)
+    return re.sub(r"@([a-z_]+)@", lambda m: tokens[m.group(1)], _MODELO) + _folha_inicio(valor, icones)
 
 
 STYLE = folha("escuro")  # API legada dos testes e do ponto de entrada.

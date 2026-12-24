@@ -1,0 +1,8 @@
+# Acabamento visual — etapa 1 (base 1.4.11)
+
+- Causa: painel correto estruturalmente, mas superfícies planas, ícones com uma única cor e pouca profundidade frente à referência aprovada de neon azul.
+- Referência: "Painel WinOptimus em Neon Azul.png", sem copiar sua organização antiga ou dados ilustrativos.
+- Base técnica já pesquisada: [QSS](https://doc.qt.io/qt-6/stylesheet-reference.html), [QPainter](https://doc.qt.io/qt-6/qpainter.html), [High DPI](https://doc.qt.io/qt-6/highdpi.html), [QPixmapCache](https://doc.qt.io/qt-6/qpixmapcache.html), [QGraphicsEffect](https://doc.qt.io/qt-6/qgraphicseffect.html). Fluent System Icons foi avaliado como referência de pictogramas (MIT); para esta etapa reaproveitam-se os SVG próprios, sem adicionar bibliotecas ou licenças.
+- Solução: seletor exclusivo da página inicial; degradês, bordas iluminadas, acentos por cartão e pictogramas recoloridos pelo cache existente; faixa SVG estática e local, sem animação, e arcos/curvas leves. Tema claro continua legível; sem sombras dinâmicas, timers, downloads ou alterações ao instalador (icones já é empacotado).
+- Limites: manter dimensões, ordem, grades, textos, semântica das notas, análise real, comandos, navegação e outras páginas. Não publicar nem incrementar versão nesta etapa. O brilho é decorativo; zero/N/D e estados de alerta não serão maquiados.
+- Aceitação: Windows, capturas dos widgets reais no escuro/claro a 1280×720; verificar também 1024×650 e 850×600, navegação dos atalhos, sem rolagem horizontal, proporções e texto íntegros. Aprovação visual pelo criador antes de estender ao menu.

@@ -2,11 +2,11 @@
 import datetime
 import time
 from PySide6.QtCore import Qt,QObject,Signal,QRectF,QTimer
-from PySide6.QtGui import QPainter,QPen,QColor,QFont
+from PySide6.QtGui import QPainter,QPen,QColor,QFont,QConicalGradient,QBrush
 from PySide6.QtWidgets import (QWidget,QBoxLayout,QHBoxLayout,QVBoxLayout,
     QScrollArea,QStackedWidget,QSizePolicy)
 from componentes import IconeLabel,box,label,button,barra_progresso,RotuloElidido
-from tema import tom,estado_visual
+from tema import tom,estado_visual,tema_atual
 from idioma import tr
 import analise_rapida
 
@@ -40,7 +40,15 @@ class NotaAnalise(QWidget):
         r=QRectF(6,6,76,76);p.setPen(QPen(QColor(tom("trilho")),6,Qt.SolidLine,Qt.RoundCap));p.drawArc(r,0,360*16)
         cor=QColor(tom("secundario" if self.estado=="neutro" else self.estado))
         if self.nota is not None:
-            p.setPen(QPen(cor,6,Qt.SolidLine,Qt.RoundCap));p.drawArc(r,90*16,-round(self.nota*360*16/100))
+            amplitude=-round(self.nota*360*16/100)
+            if tema_atual()=="escuro":
+                # Dois traços estáticos dão profundidade sem efeitos de cena.
+                halo=QColor(cor);halo.setAlpha(35)
+                p.setPen(QPen(halo,12,Qt.SolidLine,Qt.RoundCap));p.drawArc(r,90*16,amplitude)
+                halo.setAlpha(78);p.setPen(QPen(halo,9,Qt.SolidLine,Qt.RoundCap));p.drawArc(r,90*16,amplitude)
+            grad=QConicalGradient(r.center(),90)
+            grad.setColorAt(0,cor.lighter(120));grad.setColorAt(.5,cor);grad.setColorAt(1,cor.lighter(115))
+            p.setPen(QPen(QBrush(grad),6,Qt.SolidLine,Qt.RoundCap));p.drawArc(r,90*16,amplitude)
         f=QFont(self.font());f.setPixelSize(25);f.setBold(True);p.setFont(f);p.setPen(cor)
         p.drawText(QRectF(4,17,80,35),Qt.AlignCenter,"—" if self.nota is None else str(self.nota))
         f.setPixelSize(11);f.setBold(False);p.setFont(f);p.setPen(QColor(tom("secundario")))
@@ -53,7 +61,7 @@ class SinalAnalise(QObject):
 
 def montar_analise(self,layout):
     """Monta as duas vistas no mesmo cartão, com rodapé e altura independentes da lista."""
-    header=QHBoxLayout();header.addWidget(IconeLabel("activity",22));header.addWidget(RotuloElidido("Análise rápida do sistema","section"),1);layout.addLayout(header)
+    header=QHBoxLayout();header.addWidget(IconeLabel("activity",22,acento="azul"));titulo=RotuloElidido("Análise rápida do sistema","section");titulo.setProperty("tituloInicio",True);header.addWidget(titulo,1);layout.addLayout(header)
     self.analise_stack=QStackedWidget();self.analise_stack.setMinimumHeight(98)
     self.analise_stack.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);layout.addWidget(self.analise_stack,1)
     resumo=QWidget();r=QHBoxLayout(resumo);r.setContentsMargins(0,2,0,2);r.setSpacing(10)

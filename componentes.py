@@ -1,12 +1,12 @@
 """Componentes reutilizáveis da interface e execução em segundo plano."""
 from PySide6.QtCore import Qt, QThread, Signal, QPointF, QRectF, QSize, QEvent, QObject
-from PySide6.QtGui import QIcon, QPainter, QColor, QPen, QPolygonF, QPixmap, QFontMetrics
+from PySide6.QtGui import QIcon, QPainter, QColor, QPen, QPolygonF, QPixmap, QFontMetrics, QLinearGradient, QPainterPath
 from PySide6.QtWidgets import QLabel, QFrame, QHBoxLayout, QVBoxLayout, QPushButton, QWidget, QStyledItemDelegate, QProgressBar, QCheckBox
 from sistema import ASSETS
 from idioma import tr
 from functools import lru_cache
 import re
-from tema import ESPACO, tom, tema_atual
+from tema import ESPACO, tom, tema_atual, cor_inicio
 
 @lru_cache(maxsize=128)
 def _icone(nome, tema, cor):
@@ -125,9 +125,11 @@ class DescricaoCartao(QLabel):
 
 class IconeLabel(QLabel):
     """Atualiza o pictograma quando o tema muda, sem reconstruir a tela."""
-    def __init__(self, nome, tamanho, style="", quadro=None):
+    def __init__(self, nome, tamanho, style="", quadro=None, acento=None):
+        """Acento opcional do painel inicial; demais chamadas mantêm o ícone original."""
         super().__init__()
-        self.nome, self.tamanho = nome, tamanho
+        self.nome, self.tamanho, self.acento = nome, tamanho, acento
+        if acento:self.setProperty("acentoInicio",acento)
         self.setObjectName(style)
         self.setAlignment(Qt.AlignCenter)
         if quadro:
@@ -136,7 +138,8 @@ class IconeLabel(QLabel):
 
     def atualizar(self):
         escala = self.devicePixelRatioF()
-        self.setPixmap(icone(self.nome).pixmap(QSize(self.tamanho,self.tamanho), escala))
+        cor = cor_inicio(self.acento) if self.acento else tom("icone")
+        self.setPixmap(_icone(str(self.nome),tema_atual(),cor).pixmap(QSize(self.tamanho,self.tamanho), escala))
 
     def changeEvent(self, event):
         super().changeEvent(event)
@@ -228,8 +231,10 @@ class Job(QThread):
 
 # Mantém uma janela limitada de amostras para o gráfico de monitoramento.
 class Curve(QWidget):
-    def __init__(self):
+    def __init__(self, acento=None):
+        """Acento opcional ativa preenchimento luminoso apenas no Início."""
         super().__init__()
+        self.acento = acento
         self.values = []
         self.setFixedHeight(32)
 
@@ -241,14 +246,24 @@ class Curve(QWidget):
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        p.fillRect(self.rect(), QColor(tom("fundo_grafico")))
+        if not self.acento:
+            p.fillRect(self.rect(), QColor(tom("fundo_grafico")))
         top = max([100, *self.values])
         pts = [
             QPointF(self.width() * (45 - len(self.values) + i) / 45, max(1,self.height()-3) - max(1,self.height()-6) * v / top)
             for i, v in enumerate(self.values)
         ]
         if len(pts) > 1:
-            p.setPen(QPen(QColor(tom("grafico")), 2))
+            cor=QColor(cor_inicio(self.acento) if self.acento else tom("grafico"))
+            if self.acento:
+                # Preenchimento translúcido e halo de traço, sem blur ou efeitos vivos.
+                area=QPainterPath(pts[0]);area.lineTo(pts[0].x(),self.height());area.lineTo(pts[-1].x(),self.height())
+                for ponto in reversed(pts):area.lineTo(ponto)
+                area.closeSubpath();grad=QLinearGradient(0,0,0,self.height())
+                cima=QColor(cor);cima.setAlpha(92);baixo=QColor(cor);baixo.setAlpha(0)
+                grad.setColorAt(0,cima);grad.setColorAt(1,baixo);p.fillPath(area,grad)
+                halo=QColor(cor);halo.setAlpha(36);p.setPen(QPen(halo,5,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin));p.drawPolyline(QPolygonF(pts))
+            p.setPen(QPen(cor,1.8 if self.acento else 2,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin))
             p.drawPolyline(QPolygonF(pts))
         p.end()
 
