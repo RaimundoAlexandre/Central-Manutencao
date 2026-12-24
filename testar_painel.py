@@ -159,7 +159,7 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
                     falhas_layout.append((tema,chave,tamanho,"janela",w.size(),w.minimumSizeHint()))
                 if chave=="reversao" and w.painel_reversao.colunas!=(2 if tamanho[0]==1280 else 1):
                     falhas_layout.append((tema,chave,tamanho,"colunas",w.painel_reversao.colunas))
-                if chave!="historico":
+                if chave not in ("historico","programas"):
                     pagina=w.stack.currentWidget()
                     if pagina.horizontalScrollBar().maximum():
                         falhas_layout.append((tema,chave,tamanho,"rolagem horizontal",pagina.horizontalScrollBar().maximum(),pagina.viewport().width(),pagina.widget().minimumSizeHint().width(),limites(pagina)))
@@ -190,7 +190,7 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
                 pagina=w.stack.currentWidget()
                 if (w.width(),w.height())!=tamanho:
                     falhas_layout.append((tema,chave,tamanho,"fonte ampliada/janela",w.size()))
-                if chave!="historico" and pagina.horizontalScrollBar().maximum():
+                if chave not in ("historico","programas") and pagina.horizontalScrollBar().maximum():
                     falhas_layout.append((tema,chave,tamanho,"fonte ampliada/rolagem",pagina.horizontalScrollBar().maximum(),limites(pagina)))
         w.setStyleSheet("")
     assert not falhas_layout, falhas_layout

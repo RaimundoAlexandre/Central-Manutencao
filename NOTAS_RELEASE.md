@@ -1,3 +1,7 @@
+## WinOptimus 1.4.15
+
+- Programas: página fixa, sem área de rolagem externa. A tabela usa o espaço disponível e mantém sua própria rolagem; cabeçalho, cartões, filtros e ações permanecem no lugar.
+
 ## WinOptimus 1.4.14
 
 - Programas: quatro abas na ordem aprovada, ações existentes de atualização e desinstalação integradas, seleção filtrada e rolagem interna.

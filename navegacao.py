@@ -99,6 +99,16 @@ def montar_interface(self, live):
             outer=QScrollArea();outer.setWidgetResizable(True);outer.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Expanding);outer.setWidget(w);self.rede_area=outer;outer.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff);outer.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
             self.stack.addWidget(outer)
             continue
+        if chave == "programas":
+            # Página fixa: não existe área de rolagem externa, nem oculta.
+            # As abas e listas internas ocupam o espaço restante da janela.
+            from painel_programas import PainelProgramas
+            self.painel_programas=PainelProgramas(self)
+            w.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Ignored)
+            l.setSizeConstraint(QLayout.SetNoConstraint)
+            l.addWidget(self.painel_programas,1)
+            self.stack.addWidget(w)
+            continue
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
@@ -106,15 +116,6 @@ def montar_interface(self, live):
         self.stack.addWidget(scroll)
         if chave == "inicio":
             self.dashboard(l)
-        elif chave == "programas":
-            from painel_programas import PainelProgramas
-            self.painel_programas=PainelProgramas(self)
-            l.addWidget(self.painel_programas,1)
-            # Somente as listas internas rolam na seção Programas.
-            scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-            scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-            w.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Ignored)
-            continue
         elif chave == "sobre":
             card = box(l)
             pic = label("")

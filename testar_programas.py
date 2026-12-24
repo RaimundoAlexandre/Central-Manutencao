@@ -4,8 +4,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM","windows" if os.name=="nt" else "offscreen")
-from PySide6.QtWidgets import QApplication
-from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication,QScrollArea
+from PySide6.QtCore import Qt,QPoint,QPointF
+from PySide6.QtGui import QWheelEvent
 import idioma
 idioma.IDIOMA="pt"
 from central import Window
@@ -157,11 +158,39 @@ with patch("desinstalacao.inventario_completo",return_value=[registro]),patch("d
 for tema in ("escuro","claro"):
     aplicar_tema(app,tema);dlg=JanelaDesinstalacao(p,[(registro,None)]);captura(dlg,f"desinstalacao-integrada-{tema}");dlg.reject()
 p.limpar_selecao()
+# Reproduz lista extensa, roda interna e propagação no limite de rolagem.
+p.mode="inventario"
+p.receber([{"DisplayName":f"Aplicativo de teste {i:02d}","DisplayVersion":"1.0",
+            "Publisher":"Exemplo","EstimatedSize":1024,"PSPath":f"registro-teste-{i}"} for i in range(60)])
+def roda(widget,delta):
+    """Gera evento de roda real no widget Qt; sem alterar programas do Windows."""
+    pos=widget.rect().center()
+    evento=QWheelEvent(QPointF(pos),QPointF(widget.mapToGlobal(pos)),QPoint(),QPoint(0,delta),
+                      Qt.NoButton,Qt.NoModifier,Qt.ScrollUpdate,False)
+    QApplication.sendEvent(widget,evento);app.processEvents()
 for tema in ("escuro","claro"):
-    aplicar_tema(app,tema);w.go("programas")
-    for largura,altura in ((1280,720),(850,600)):
+    aplicar_tema(app,tema);w.go("programas");p.tabs.setCurrentIndex(0)
+    for largura,altura in ((1280,720),(850,545)):
         w.resize(largura,altura);w.show();app.processEvents()
-        assert w.stack.currentWidget().horizontalScrollBar().maximum()==0
+        pagina=w.stack.currentWidget();tabela=p.tables["inventario"]
+        assert not isinstance(pagina,QScrollArea)
+        pai=p.parentWidget()
+        while pai is not None:
+            assert not isinstance(pai,QScrollArea),"A página ainda tem contêiner rolável"
+            pai=pai.parentWidget()
+        fixos=[*p.resumos.values(),p.search,p.tabs.tabBar(),p.status,p.controls[0],p.controls[6]]
+        fixos=[x for x in fixos if x.isVisible()]
+        def posicoes():
+            return [(x.mapTo(pagina,QPoint()).y(),x.height()) for x in fixos]
+        antes=posicoes()
+        assert all(y>=0 and y+h<=pagina.height() for y,h in antes),(largura,altura,antes,pagina.height())
+        barra=tabela.verticalScrollBar();assert barra.maximum()>0 and tabela.viewport().height()>0
+        barra.setValue(0);roda(tabela.viewport(),-120)
+        assert barra.value()>0,"A lista interna não rolou"
+        barra.setValue(barra.maximum());roda(tabela.viewport(),-120);roda(p,-120)
+        assert posicoes()==antes and barra.value()==barra.maximum(),"A página se deslocou"
+        barra.setValue(0);roda(tabela.viewport(),120);roda(p,120)
+        assert posicoes()==antes and barra.value()==0
         assert w.grab().save(str(dest/f"pagina-programas-{tema}-{largura}.png"))
 w.close()
 print("Programas: inventário independente, seleção, revalidação, catálogo, nativos, resíduos e capturas aprovados.")

@@ -63,13 +63,18 @@ class PainelProgramas(TelaProgramas):
     def __init__(self,owner):
         super().__init__(owner,integrado=True);self.setWindowFlags(Qt.Widget)
         self.catalogo_ui=None;self.nativos_ui=None;self.previa=None;self.pendentes=[]
-        self.setProperty("visualProgramas",True);self.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Expanding)
+        self.setProperty("visualProgramas",True);self.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Ignored)
+        # A área central cede altura ao cabeçalho e rodapé; só os itens internos rolam.
+        self.tabs.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Ignored)
+        self.tabs.setMinimumHeight(0)
         self.primeira=owner.live
         t=self.tables["inventario"]
         t.setColumnCount(7);t.setHorizontalHeaderItem(6,QTableWidgetItem("Ações"))
         t.horizontalHeader().setSectionResizeMode(6,QHeaderView.Fixed);t.setColumnWidth(6,146)
         for modo,tabela in self.tables.items():
             tabela.setMinimumWidth(0)
+            tabela.setMinimumHeight(0)
+            tabela.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Ignored)
         self.vinculos={};self.atualizaveis={};self.alvos={};self.registros=[]
         self.selecionar.setText("Marcar todos");self.selecionar.setToolTip("Marca todos os programas elegíveis visíveis no filtro")
         # As tabelas WinGet continuam como fontes internas, não como abas redundantes.

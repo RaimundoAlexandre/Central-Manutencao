@@ -1,5 +1,5 @@
 # Versão única consumida pelo aplicativo e pelo fluxo de publicação incremental.
-VERSION = "1.4.14"
+VERSION = "1.4.15"
 REPO = "RaimundoAlexandre/Central-Manutencao"
 SETUP_NAME = "WinOptimus-Setup.exe"
 APP_MUTEX = "Local\\WinOptimus.RaimundoAlexandre"

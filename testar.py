@@ -31,7 +31,7 @@ for width, height in ((1280, 720), (1024, 650), (850, 600)):
         assert w.stack.currentIndex() == i
         page = w.stack.currentWidget()
         assert (w.width(), w.height()) == (width, height), (i, w.size(), w.minimumSizeHint())
-        if i != INDICES["historico"]:
+        if i not in (INDICES["historico"],INDICES["programas"]):
             assert page.horizontalScrollBar().maximum() == 0, (width, i)
             print(
                 width,
@@ -67,7 +67,7 @@ for width, height in ((1280, 720), (1024, 650), (850, 600)):
         ampliada.go(i)
         app.processEvents()
         assert ampliada.size() == QSize(width, height), ("fonte maior", i, ampliada.size())
-        if i != INDICES["historico"]:
+        if i not in (INDICES["historico"],INDICES["programas"]):
             pagina = ampliada.stack.currentWidget()
             assert pagina.horizontalScrollBar().maximum() == 0, ("fonte maior", width, i)
 ampliada.close()
