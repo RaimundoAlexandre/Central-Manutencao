@@ -39,3 +39,20 @@ Etapa seguinte, condicionada a resultados: avaliar leitura rápida da MFT para �
 - Antes de empacotar: congelar Cargo.lock e versão Maturin verificadas, auditar crates, confirmar wheel/arquivos .pyd no PyInstaller e manifesto incremental. Não alterar o pipeline de publicação estável nesta etapa.
 
 A captura do usuário mostra índice prévio com 480.656 arquivos e consulta de 0,003 s, enquanto uma nova varredura está ativa. Isso é compatível com reconciliação periódica; a captura não comprova a causa exata. O lote informa o motivo do fallback USN sem modificar frequência nem apagar o cache.
+
+## Resultado Windows (24/12/2026)
+Execução: https://github.com/RaimundoAlexandre/Central-Manutencao/actions/runs/51627903832
+Commit testado: 8cd499d7c5f314bfee0e829ba2df871fc21bfba6. Wheel CPython 3.12 x64 gerado e importado. 13 testes: 12 aprovados, 1 pulado (MFT/USN nativo do volume não habilitado no runner). 20.000 arquivos sintéticos, três repetições por motor, equivalência de todos os registros.
+
+| Métrica (mediana) | Python | Rust |
+|---|---:|---:|
+| Criação total (s) | 0,566551 | 0,542985 |
+| Criação: varredura + inserções (s) | 0,346880 | 0,324358 |
+| Reconciliação total (s) | 0,777938 | 0,674397 |
+| Reconciliação: varredura + inserções (s) | 0,226557 | 0,167444 |
+| CPU criação (s) | 0,281250 | 0,234375 |
+| CPU reconciliação (s) | 0,281250 | 0,250000 |
+| Pico de RSS criação (MiB) | 41,855469 | 42,394531 |
+| Pico de RSS reconciliação (MiB) | 44,390625 | 46,234375 |
+
+Redução total aproximada de 4,2% na criação e 13,3% na reconciliação; resultados não extrapoláveis a unidades reais. As etapas restantes da reconciliação (incluindo comparação e atualização SQLite) consumiram aproximadamente 0,507 s mesmo com Rust. Não promover automaticamente à main: otimizar o trabalho evitável da reconciliação e avaliar indexação NTFS direta com garantias de equivalência antes de distribuir um binário adicional. A versão 1.4.16 continua inalterada.
