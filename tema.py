@@ -175,6 +175,29 @@ def _folha_inicio(valor, icones):
     return css
 
 
+# Acabamento da barra lateral: somente pintura, sem alterar a geometria.
+def _folha_lateral(valor):
+    escuro = valor == "escuro"
+    fundo, meio, base = ("#04101e", "#071a2c", "#10375b") if escuro else ("#f5f9ff", "#e7f0fb", "#d3e5f8")
+    borda, marca = ("#246a9e", "#63d9ff") if escuro else ("#a8c9e8", "#1767ad")
+    inicio, fim = ("#087fe2", "#07326a") if escuro else ("#d2e9ff", "#b8d7f8")
+    texto = "#ffffff" if escuro else "#153f70"
+    contorno = "#29baff" if escuro else "#528dc8"
+    hover = "#123b60" if escuro else "#dcecff"
+    foco = PALETAS[valor]["foco"]
+    return f"""
+QFrame#side{{background:qlineargradient(x1:0,y1:0,x2:.55,y2:1,stop:0 {fundo},stop:.72 {meio},stop:1 {base});border-color:{borda}}}
+QFrame#side QScrollArea#navScroll,QFrame#side QScrollArea#navScroll > QWidget,QFrame#side QWidget#navBody{{background:transparent;border:none}}
+QFrame#side QLabel#brand{{color:{marca}}}
+QFrame#side QPushButton#nav{{background:transparent;border-color:transparent}}
+QFrame#side QPushButton#nav:hover{{background:{hover};border-color:{borda}}}
+QFrame#side QPushButton#nav:checked{{background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 {inicio},stop:1 {fim});border-color:{contorno};color:{texto}}}
+QFrame#side QPushButton#nav:checked:hover{{border-color:{foco}}}
+QFrame#side QPushButton#nav:focus{{border-color:{foco}}}
+QFrame#side QPushButton#nav:disabled{{color:{PALETAS[valor]["desativado"]};background:transparent;border-color:transparent}}
+"""
+
+
 def folha(valor):
     """Gera CSS a partir de tokens; recursos locais também funcionam empacotados."""
     if valor not in PALETAS:
@@ -183,7 +206,7 @@ def folha(valor):
     tokens = dict(PALETAS[valor], check='"'+(icones/"check.svg").as_posix()+'"',
                   mixed='"'+(icones/"mixed.svg").as_posix()+'"',
                   **{k:'"'+(icones/(k+".svg")).as_posix()+'"' for k in ("switch_off","switch_on","switch_unknown")})
-    return re.sub(r"@([a-z_]+)@", lambda m: tokens[m.group(1)], _MODELO) + _folha_inicio(valor, icones)
+    return re.sub(r"@([a-z_]+)@", lambda m: tokens[m.group(1)], _MODELO) + _folha_inicio(valor, icones) + _folha_lateral(valor)
 
 
 STYLE = folha("escuro")  # API legada dos testes e do ponto de entrada.
