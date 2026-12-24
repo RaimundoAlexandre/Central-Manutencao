@@ -61,3 +61,17 @@ Redução total aproximada de 4,2% na criação e 13,3% na reconciliação; resu
 Após o primeiro benchmark, a prioridade permanece a indexação completa. A biblioteca padrão Rust já usa FindFirstFileExW no Windows, mas de forma conservadora (sem LARGE_FETCH). A segunda candidata utiliza a opção FIND_FIRST_EX_LARGE_FETCH e WIN32_FIND_DATAW diretamente; o buffer maior pode reduzir chamadas ao sistema. Sem acesso ao conteúdo, sem driver, sem MFT bruta. Mantém leitura somente de metadados, RAII para handles, exclusão de reparse points, prefixo de caminhos longos, fallback sem flag se o driver a rejeitar. Nova dependência windows-sys fixada em 0.59.0. Não alterar a busca/FTS ou as regras conservadoras do USN. Testar equivalência e comparar com Python usando 50 mil arquivos antes de qualquer distribuição.
 
 Fontes: https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-findfirstfileexw ; https://learn.microsoft.com/en-us/windows/win32/api/minwinbase/ns-minwinbase-win32_find_dataw ; https://doc.rust-lang.org/stable/std/fs/fn.read_dir.html ; https://rust.googlesource.com/rust/+/43ba58a79a834440c9604ce423e43085f60f2217/library/std/src/sys/fs/windows.rs
+
+## Resultado da segunda candidata (50 mil arquivos)
+Execução Windows: https://github.com/RaimundoAlexandre/Central-Manutencao/actions/runs/51628834859. Commit 5198976fa5bba604843c23397219828cb7831050. Wheel gerado, 12 testes aprovados e um teste nativo de volume pulado.
+
+| Métrica (mediana de três) | Python | Rust Win32 |
+|---|---:|---:|
+| Criação total (s) | 1,692261 | 1,506179 |
+| Criação: varredura + inserção (s) | 1,215189 | 1,119957 |
+| Reconciliação total (s) | 1,927411 | 2,864753 |
+| Reconciliação: varredura + inserção (s) | 0,512287 | 0,400483 |
+| CPU criação (s) | 0,718750 | 0,578125 |
+| CPU reconciliação (s) | 0,703125 | 0,593750 |
+
+Redução na construção inicial de 11,0%; reconciliação total 48,6% mais lenta neste lote apesar de etapa de varredura/inserção mais curta. Sem ganho consistente ponta a ponta. Não publicar a versão estável com essa alteração. A próxima alternativa deve mudar o algoritmo de indexação: investigar MFT com metadados completos e cobertura equivalente, ou reduzir reconciliações completas sem relaxar as condições de segurança. Não extrapolar dados sintéticos à unidade real do usuário.
