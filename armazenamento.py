@@ -6,7 +6,7 @@ from componentes import painel, cartao_grade, label, button, Job, barra_progress
 from consulta_componentes import resumo_cards,mostrar_resumo
 from consultas_windows import formatar
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QScrollArea,QWidget,
-    QGridLayout,QRadioButton,QButtonGroup,QProgressBar,QFileDialog,QSpinBox,QCheckBox)
+    QGridLayout,QRadioButton,QButtonGroup,QProgressBar,QFileDialog,QSpinBox,QCheckBox,QSizePolicy)
 
 
 def unidades():
@@ -37,7 +37,11 @@ class PainelCapacidade(QWidget):
         l=QVBoxLayout(self);l.setContentsMargins(0,0,0,0);l.setSpacing(8)
         card=box(l);card.setContentsMargins(12,9,12,9)
         topo=QHBoxLayout();card.addLayout(topo)
-        topo.addWidget(label("Capacidade de armazenamento","section"),1)
+        # O cabeçalho pode quebrar linha com fontes de acessibilidade, sem
+        # impor um mínimo horizontal maior que o viewport.
+        titulo=label("Capacidade de armazenamento","section");titulo.setWordWrap(True)
+        titulo.setMinimumWidth(0);titulo.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
+        topo.addWidget(titulo,1)
         self.refresh=button("Atualizar",self.carregar,"refresh");topo.addWidget(self.refresh)
         self.info=label("Capacidade ainda não consultada.","sub");self.info.setWordWrap(True);card.addWidget(self.info)
         self.barra=barra_progresso(8,False,False);self.barra.hide();card.addWidget(self.barra)

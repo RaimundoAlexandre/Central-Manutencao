@@ -13,3 +13,5 @@ APP_MUTEX = "Local\\WinOptimus.RaimundoAlexandre"
 # Integração Programas: preserva o atalho Gerenciar aplicativos do Início.
 
 # Evita sobreposição transitória dos widgets de ação ao atualizar a tabela.
+
+# Candidato 1.4.16: cabeçalho de capacidade adaptável a fontes ampliadas.
