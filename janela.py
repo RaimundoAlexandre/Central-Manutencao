@@ -97,6 +97,9 @@ class Window(QWidget):
 
     # Bloqueia o fechamento enquanto houver operação ativa; não interrompe comandos do Windows.
     def closeEvent(self, e):
+        painel_apps=getattr(self,"painel_programas",None)
+        if painel_apps and (painel_apps.job or getattr(painel_apps.nativos_ui,"job",None)):
+            e.ignore();self.status.setText("Aguarde a operação em Programas.");self.status.show();return
         if self.jobs or self.busy:
             e.ignore()
             self.status.setText("Aguarde a operação terminar para fechar.")

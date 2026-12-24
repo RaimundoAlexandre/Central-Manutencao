@@ -2,7 +2,7 @@
 from PySide6.QtCore import Qt,QSize,QSignalBlocker,Signal
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QTableWidget,QTableWidgetItem,
     QAbstractItemView,QHeaderView,QTabWidget,QLineEdit,QWidget,QFileIconProvider,QGridLayout)
-from componentes import button,label,box,painel,icone,RotuloElidido,barra_progresso
+from componentes import button,label,box,painel,icone,RotuloElidido,barra_progresso,IconeLabel
 from tema import estado_visual
 import re
 from datetime import datetime
@@ -46,16 +46,31 @@ def identidades_win_get(rows):
 class TelaProgramas(QDialog):
     """Inventário independente do WinGet; falha do catálogo não apaga dados do Registro."""
     progresso_lote=Signal(int,int,str)
-    def __init__(self,parent):
-        super().__init__(parent);self.setWindowTitle("Gerenciar aplicativos");self.resize(1040,590)
+    def __init__(self,parent,integrado=False):
+        super().__init__(parent);self.integrado=integrado
+        if integrado:self.owner=parent
+        self.setWindowTitle("Gerenciar aplicativos");self.resize(1040,590)
         self.job=None;self.depois=None;self.locais=None;self.provider=QFileIconProvider();self.primeira=True
         self.falhas={};self.identidades={};self.cancelamento=None
         self.progresso_lote.connect(self.mostrar_progresso,Qt.QueuedConnection)
-        l=QVBoxLayout(self);l.setContentsMargins(18,16,18,16);painel(l,"Gerenciar aplicativos","Consulte, atualize ou desinstale seus programas.","package")
+        l=QVBoxLayout(self);l.setContentsMargins(0,0,0,0) if integrado else l.setContentsMargins(18,16,18,16)
+        cabecalho=box(l) if integrado else l
+        if integrado:cabecalho.parentWidget().setProperty("cabProgramas",True)
+        painel(cabecalho,"Programas" if integrado else "Gerenciar aplicativos","Gerencie, atualize, desinstale e revise resíduos." if integrado else "Consulte, atualize ou desinstale seus programas.","package")
         resumo=QHBoxLayout();l.addLayout(resumo);self.resumos={}
-        for modo,titulo in (("inventario","Instalados • Registro"),("upgrade","Atualizações identificadas"),("list","Registros • WinGet")):
+        for modo,titulo in ((("inventario","Aplicativos instalados"),("upgrade","Atualizações disponíveis"),("espaco","Espaço estimado"),("residuos","Resíduos encontrados")) if integrado else (("inventario","Instalados • Registro"),("upgrade","Atualizações identificadas"),("list","Registros • WinGet"))):
             c=box(resumo,weight=1);c.setContentsMargins(12,6,12,6);c.setSpacing(2)
-            numero=label("—","metric");c.addWidget(numero);c.addWidget(label(titulo,"sub"));self.resumos[modo]=numero
+            numero=label("—","metric");self.resumos[modo]=numero
+            if integrado:
+                linha=QHBoxLayout();linha.setSpacing(6);c.addLayout(linha)
+                marca=IconeLabel({"inventario":"package","upgrade":"refresh","espaco":"disk","residuos":"clean"}[modo],22,"actionIcon",32)
+                linha.addWidget(marca);linha.addWidget(numero,1)
+            else:c.addWidget(numero)
+            rotulo=label(titulo,"sub");rotulo.setWordWrap(True);c.addWidget(rotulo)
+            if integrado:
+                acento={"inventario":"azul","upgrade":"violeta","espaco":"verde","residuos":"ambar"}[modo]
+                c.parentWidget().setProperty("acentoProgramas",acento);numero.setProperty("acentoProgramas",acento)
+                numero.setToolTip({"inventario":"Registros de instalação do Windows","upgrade":"Atualizações identificadas pelo WinGet","espaco":"Soma estimada informada pelo Registro; pode ser parcial","residuos":"Tamanho identificado na última análise de resíduos"}[modo])
         topo=QHBoxLayout();l.addLayout(topo)
         self.search=QLineEdit();self.search.setPlaceholderText("Pesquisar nome, versão ou fabricante…");self.search.setClearButtonEnabled(True);topo.addWidget(self.search,1)
         self.abrir_nativos=button("Aplicativos nativos",self.nativos,"package");topo.addWidget(self.abrir_nativos)
@@ -64,6 +79,7 @@ class TelaProgramas(QDialog):
         area=QHBoxLayout();l.addLayout(area,1)
         self.tabs=QTabWidget();area.addWidget(self.tabs,3)
         card=box(area,weight=2);card.setContentsMargins(14,12,14,12)
+        if integrado:card.parentWidget().hide()
         card.addWidget(label("Detalhes do aplicativo","section"))
         cab=QHBoxLayout();card.addLayout(cab)
         self.detalhe_icone=label("");self.detalhe_icone.setFixedSize(40,40);cab.addWidget(self.detalhe_icone)
@@ -91,10 +107,10 @@ class TelaProgramas(QDialog):
             t.horizontalHeader().setSectionResizeMode(0,QHeaderView.Stretch)
             t.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
             # O painel lateral mantém todos os detalhes, sem colunas enormes.
-            visiveis={"inventario":(0,1),"upgrade":(0,2,3),"list":(0,2)}[mode]
+            visiveis=({"inventario":(0,1,3,4),"upgrade":(0,2,3),"list":(0,2)} if integrado else {"inventario":(0,1),"upgrade":(0,2,3),"list":(0,2)})[mode]
             for j in range(len(cols)):t.setColumnHidden(j,j not in visiveis)
             v.setContentsMargins(6,6,6,6);v.addWidget(t);self.tables[mode]=t
-            self.tabs.addTab(p,title)
+            self.tabs.addTab(p,"Programas instalados" if integrado and mode=="inventario" else title)
             t.itemSelectionChanged.connect(self.detalhar)
             t.itemChanged.connect(self.estado_selecao)
         self.search.textChanged.connect(self.filtrar)
@@ -116,6 +132,10 @@ class TelaProgramas(QDialog):
         rodape.addStretch();rodape.addWidget(self.controls[6])
         self.close_button=button("Fechar",self.reject);rodape.addWidget(self.close_button)
         self.carregadas=set();self.aba()
+        if integrado:
+            # A aba WinGet mantém todas as identidades confirmadas, independente do Registro.
+            self.resumos["list"]=label("—","metric");self.resumos["list"].setParent(self);self.resumos["list"].hide()
+            self.close_button.hide();self.abrir_nativos.hide()
 
     def aba(self,*_):
         """Exibe apenas ações da aba; a consulta inicial ocorre em segundo plano."""
@@ -241,6 +261,7 @@ class TelaProgramas(QDialog):
                 self.status.setToolTip(str(r));self.detalhar();self.estado_selecao()
             else:
                 if self.mode=="acao":
+                    for numero in self.resumos.values():numero.setText("—")
                     for modo,t in self.tables.items():
                         t.setRowCount(0);self.resumos[modo].setText("—")
                     self.carregadas.clear();self.identidades.clear();self.falhas.clear()
@@ -278,6 +299,11 @@ class TelaProgramas(QDialog):
             r,locais=r
             if locais is not None:self.locais=locais
         if self.mode=="inventario":
+            if self.integrado:
+                conhecidos={(x.get("DisplayName"),x.get("DisplayVersion"),x.get("Publisher"),x.get("EstimatedSize"),x.get("InstallDate"),x.get("InstallLocation")) for x in r}
+                tamanhos=[x[3] for x in conhecidos if type(x[3]) in (int,float) and 0<x[3]<float("inf")]
+                total=sum(tamanhos)
+                self.resumos["espaco"].setText(("≥ " if len(tamanhos)<len(conhecidos) else "")+(formatar_tamanho(total) or "—") if tamanhos else "—")
             r=[[x.get("DisplayName"),x.get("DisplayVersion"),x.get("Publisher"),
                 formatar_tamanho(x.get("EstimatedSize")),
                 formatar_data(x.get("InstallDate")),x.get("InstallLocation")] for x in r]
@@ -311,10 +337,12 @@ class TelaProgramas(QDialog):
             for i in range(t.rowCount()):
                 t.setRowHidden(i,not any(q in normalizar(t.item(i,j).text()) for j in range(t.columnCount())))
         self.detalhar();self.estado_selecao()
-    def acao(self,mode,todos=False):
+    def acao(self,mode,todos=False,ids_explicitos=None):
+        """Revisa IDs selecionados, inclusive os vinculados inequivocamente pelo painel."""
         t=self.tables[mode]
-        if self.job or self.tabs.currentIndex()!=list(self.tables).index(mode):return
-        ids=list(self.identidades.get(mode,{})) if todos else self.marcados(mode)
+        if self.job or (ids_explicitos is None and self.tabs.currentIndex()!=list(self.tables).index(mode)):return
+        ids=list(self.identidades.get(mode,{})) if todos else self.marcados(mode) if ids_explicitos is None else list(dict.fromkeys(ids_explicitos))
+        if any(i not in self.identidades.get(mode,{}) for i in ids):return
         esperados={i:self.identidades[mode][i] for i in ids}
         if not ids:return
         verbo="Atualizar" if mode=="upgrade" else "Desinstalar"

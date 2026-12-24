@@ -127,6 +127,13 @@ jobs:
             .\.buildenv\Scripts\python.exe -u $t
             if ($LASTEXITCODE -ne 0) { throw "Falha: $t" }
           }
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.versao.outputs.existing == 'false'
+        with:
+          name: capturas-programas
+          path: capturas-programas/pagina-programas-*.png
+          if-no-files-found: warn
+          retention-days: 3
       - name: Verificar recuperação integrada
         if: steps.versao.outputs.existing == 'false'
         shell: pwsh

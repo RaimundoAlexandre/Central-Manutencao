@@ -111,5 +111,27 @@ with TemporaryDirectory() as tmp:
         with patch("residuos.analisar",return_value=([("Exemplo",p)],1)),patch("residuos.identidade_pasta",return_value=(999,999,999)),patch("send2trash.send2trash") as trash:
             assert remover(r.selecionados(),r.identidades)[0]=="Parcial";trash.assert_not_called()
         r.reject()
+# Página integrada real: inventário e WinGet simulados, sem alterações no Windows.
+from painel_programas import vinculos_exatos
+p=w.painel_programas
+p.mode="inventario"
+p.receber([{"DisplayName":"7-Zip","DisplayVersion":"26.04","Publisher":"Igor Pavlov","EstimatedSize":33000},
+           {"DisplayName":"Sem vínculo","DisplayVersion":"1.0","EstimatedSize":None}])
+p.mode="list";p.receber([["7-Zip","7zip.7zip","26.04","winget"]])
+p.mode="upgrade";p.receber([["7-Zip","7zip.7zip","26.04","27.00","winget"]])
+assert p.vinculos=={0:"7zip.7zip"} and p.atualizaveis==p.vinculos
+assert not vinculos_exatos([("7-Zip","26.04"),("7-Zip","26.04")],p.identidades["list"])
+assert p.resumos["espaco"].text().startswith("≥")
+assert p.tables["inventario"].cellWidget(0,6) is not None
+p.marcar_visiveis();assert p.ids_instalados()==["7zip.7zip"]
+with patch("gerenciar_apps.confirmar",return_value=False) as c,patch.object(p,"executar") as ex:
+    p.desinstalar_instalados();c.assert_called_once();ex.assert_not_called()
+p.limpar_selecao()
+for tema in ("escuro","claro"):
+    aplicar_tema(app,tema);w.go("programas")
+    for largura,altura in ((1280,720),(850,600)):
+        w.resize(largura,altura);w.show();app.processEvents()
+        assert w.stack.currentWidget().horizontalScrollBar().maximum()==0
+        assert w.grab().save(str(dest/f"pagina-programas-{tema}-{largura}.png"))
 w.close()
 print("Programas: inventário independente, seleção, revalidação, catálogo, nativos, resíduos e capturas aprovados.")

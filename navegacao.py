@@ -106,6 +106,12 @@ def montar_interface(self, live):
         self.stack.addWidget(scroll)
         if chave == "inicio":
             self.dashboard(l)
+        elif chave == "programas":
+            from painel_programas import PainelProgramas
+            self.painel_programas=PainelProgramas(self)
+            l.addWidget(self.painel_programas,1)
+            scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            continue
         elif chave == "sobre":
             card = box(l)
             pic = label("")
@@ -287,6 +293,7 @@ def reflow(self):
     if hasattr(self,"painel_reversao"):self.painel_reversao.reflow(largura)
     if hasattr(self,"painel_otimizacoes"):self.painel_otimizacoes.reflow(largura-30)
     if hasattr(self,"painel_rede"):self.painel_rede.reflow(largura+12)
+    if hasattr(self,"painel_programas"):self.painel_programas.reflow(largura)
     if hasattr(self,"sobre_top"):
         self.sobre_top.setDirection(QBoxLayout.LeftToRight if largura>=800 else QBoxLayout.TopToBottom)
 

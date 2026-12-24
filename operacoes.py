@@ -119,6 +119,11 @@ def start(self, name):
     # Atalhos persistidos de versões antigas podem apontar para ações retiradas.
     if name not in ACTIONS:return
     cmd = ACTIONS[name]
+    painel_apps=getattr(self,"painel_programas",None)
+    if painel_apps and self.live and name in ("Gerenciar aplicativos","Instalar aplicativos","Aplicativos nativos"):
+        self.go("programas");painel_apps.mostrar_aba(name);return
+    if painel_apps and (painel_apps.job or getattr(painel_apps.nativos_ui,"job",None)):
+        self.status.setText("Aguarde a operação em Programas.");self.status.show();return
     if getattr(getattr(self,"painel_rede",None),"ativo",False):
         from catalogo_acoes import GRUPO_ACAO
         if GRUPO_ACAO.get(name)=="rede":

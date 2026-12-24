@@ -1,3 +1,8 @@
+## WinOptimus 1.4.13
+
+- Programas: painel integrado com inventário, atualizações, espaço estimado, resíduos identificados, filtros, ações individuais e seleção múltipla. Catálogo e aplicativos nativos em abas, usando os fluxos existentes.
+- Identificação conservadora pelo WinGet, revisão antes de alterações; dados ausentes permanecem indisponíveis. Atualização incremental e demais páginas preservadas.
+
 ## WinOptimus 1.4.12
 
 - Início: acabamento grafite e azul com degradês, bordas iluminadas, cartões, gráficos e ícones refinados.

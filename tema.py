@@ -198,6 +198,27 @@ QFrame#side QPushButton#nav:disabled{{color:{PALETAS[valor]["desativado"]};backg
 """
 
 
+def _folha_programas(valor, icones):
+    """Acabamento exclusivo da página Programas, baseado na referência aprovada."""
+    escuro=valor=="escuro"
+    raiz='QWidget[visualProgramas="true"]'
+    fundo,cartao,borda,cab=("#061625","#092139","#286d9d","#103e65") if escuro else ("#f1f7ff","#ffffff","#a8c9e8","#dceeff")
+    css=f"""
+{raiz} QFrame#card[cabProgramas="true"]{{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {cab},stop:1 {fundo});border:1px solid {borda};border-radius:10px}}
+{raiz} QTabWidget::pane{{background:{fundo};border:1px solid {borda};border-radius:8px}}
+{raiz} QTabBar::tab{{padding:7px 9px;border:1px solid {borda};background:{cartao}}}
+{raiz} QTabBar::tab:selected{{background:{cab};border-color:{PALETAS[valor]["foco"]}}}
+{raiz} QHeaderView::section{{background:{cab};border:0;padding:5px;color:{PALETAS[valor]["texto"]};font-weight:600}}
+{raiz} QTableWidget{{background:{fundo};alternate-background-color:{cartao};border:1px solid {borda};border-radius:6px}}
+"""
+    for nome,(cor,contorno,inicio) in _ACENTOS_INICIO[valor].items():
+        css+=f"""
+{raiz} QFrame#card[acentoProgramas="{nome}"]{{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {inicio},stop:1 {fundo});border:1px solid {contorno};border-radius:10px}}
+{raiz} QLabel#metric[acentoProgramas="{nome}"]{{color:{cor}}}
+"""
+    return css
+
+
 def folha(valor):
     """Gera CSS a partir de tokens; recursos locais também funcionam empacotados."""
     if valor not in PALETAS:
@@ -206,7 +227,7 @@ def folha(valor):
     tokens = dict(PALETAS[valor], check='"'+(icones/"check.svg").as_posix()+'"',
                   mixed='"'+(icones/"mixed.svg").as_posix()+'"',
                   **{k:'"'+(icones/(k+".svg")).as_posix()+'"' for k in ("switch_off","switch_on","switch_unknown")})
-    return re.sub(r"@([a-z_]+)@", lambda m: tokens[m.group(1)], _MODELO) + _folha_inicio(valor, icones) + _folha_lateral(valor)
+    return re.sub(r"@([a-z_]+)@", lambda m: tokens[m.group(1)], _MODELO) + _folha_inicio(valor, icones) + _folha_lateral(valor) + _folha_programas(valor, icones)
 
 
 STYLE = folha("escuro")  # API legada dos testes e do ponto de entrada.
