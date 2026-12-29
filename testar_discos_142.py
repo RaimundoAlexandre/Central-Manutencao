@@ -76,6 +76,23 @@ for modo in (0,1):
         aguardar(lambda:saude.job is None and "Resultado de homologação" in saude.etapa.text())
         pre.assert_called_once();confirm.assert_called_once();motor.assert_called_once()
     saude.selecao()
+# Real modal cancellation path: no engine, visible terminal state, retry permitted.
+with patch("tela_saude_discos.prevalidar_flash",return_value=("volume",900*2**20)),patch("tela_saude_discos.confirmar",return_value=False),patch("tela_saude_discos.executar_flash") as motor:
+    saude.testar.click()
+    aguardar(lambda:saude.job is None and "cancelado antes de iniciar" in saude.etapa.text())
+    motor.assert_not_called();assert saude.testar.isEnabled()
+# Active cancellation and actual consecutive clicks, no disk writes in this Qt test.
+from threading import Event
+entered=Event()
+def cancel_motor(p,rapido,cancel,progress):
+    entered.set();progress("Writing",1,8)
+    assert cancel.wait(4)
+    return dict(status="cancelled",mensagem="Cancelamento confirmado",estados=(),verificados=0,cobertura=0)
+saude.tipo_teste.setCurrentIndex(0)
+with patch("tela_saude_discos.prevalidar_flash",return_value=("volume",900*2**20)),patch("tela_saude_discos.confirmar",return_value=True),patch("tela_saude_discos.executar_flash",side_effect=cancel_motor):
+    saude.testar.click();aguardar(lambda:entered.is_set() and not saude.parar.isHidden())
+    saude.parar.click();aguardar(lambda:saude.job is None and "Cancelamento confirmado" in saude.etapa.text())
+    assert saude.testar.isEnabled()
 # A failed preflight must not open the confirmation or engine.
 with patch("tela_saude_discos.prevalidar_flash",side_effect=ValueError("Mídia não vazia")),patch("tela_saude_discos.confirmar") as confirm,patch("tela_saude_discos.executar_flash") as motor:
     saude.testar.click();aguardar(lambda:saude.job is None and "Mídia não vazia" in saude.etapa.text())

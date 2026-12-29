@@ -110,10 +110,10 @@ def executar_flash(alvo,rapido,cancelar,progresso):
     if not started or report is None:raise RuntimeError(erro or f"Motor não iniciou/concluiu (código {rc}).")
     r=resultado(report,rc,alvo,rapido)
     if enviado and r["status"]=="ok":r["status"]="info"
-    if r["status"]=="ok":
+    if r["status"] in ("ok","cancelled","info","fake","defective","read-only","unreliable"):
         try:
             confirmar_montagem(alvo["DriveLetter"],alvo["VolumePath"])
             conferir_pasta_vazia(alvo["VolumePath"])
         except (ValueError,OSError) as e:
-            r["status"]="info";r["mensagem"]+=" · Limpeza não confirmada: "+str(e)[:150]
+            r["status"]="error";r["mensagem"]+=" · Limpeza não confirmada: "+str(e)[:150]
     return r

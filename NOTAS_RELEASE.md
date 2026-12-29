@@ -1,3 +1,8 @@
+## 1.4.22 — candidato de homologação
+
+- Corrige o ciclo de cancelamento e a limpeza segura dos arquivos temporários do FlashTester.
+- Exige teste nativo em VHD descartável antes de gerar instalador; preserva o bloqueio de discos internos e virtuais em produção.
+
 ## WinOptimus 1.4.21
 
 - Candidato: novo motor FlashTester (MIT) para verificação de capacidade rápida e completa por arquivos temporários em USB/SD/MMC físicos. Não expõe operações raw de gravação, reparo ou formatação.

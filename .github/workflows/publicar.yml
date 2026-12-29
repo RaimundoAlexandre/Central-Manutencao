@@ -1,7 +1,7 @@
 name: Publicar WinOptimus
 on:
   push:
-    branches: [main]
+    branches: [main, homologacao-flash]
     paths: ['versao.py']
   workflow_dispatch:
     inputs:
@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   gerar:
-    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || inputs.recover_run == '')
+    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/homologacao-flash') && (github.event_name != 'workflow_dispatch' || inputs.recover_run == '')
     runs-on: windows-2025
     timeout-minutes: 35
     outputs:
@@ -42,6 +42,13 @@ jobs:
           $version = (python -c "from versao import VERSION; print(VERSION)").Trim()
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Versão inválida' }
           $tag = "v$version"
+          if ($version -eq "1.4.22" -and $env:GITHUB_REF -eq "refs/heads/main") {
+            "tag=$tag" >> $env:GITHUB_OUTPUT
+            "version=$version" >> $env:GITHUB_OUTPUT
+            "existing=true" >> $env:GITHUB_OUTPUT
+            Write-Host "Candidato: use o artefato homologado na branch, sem recompilar."
+            exit 0
+          }
           "tag=$tag" >> $env:GITHUB_OUTPUT
           "version=$version" >> $env:GITHUB_OUTPUT
           $existing = gh release view $tag --json isDraft 2>$null
@@ -53,6 +60,17 @@ jobs:
             "existing=false" >> $env:GITHUB_OUTPUT
           }
           exit 0
+      - name: Compilar motor FlashTester restrito
+        if: steps.versao.outputs.existing == 'false'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force .buildenv | Out-Null
+          & flash_engine/preparar.ps1
+      - name: Homologar motor nativo em VHD descartável (cancelar, rápido e completo)
+        if: steps.versao.outputs.existing == 'false'
+        shell: pwsh
+        run: |
+          & flash_engine/testar_nativo.ps1
       - name: Localizar Inno Setup
         if: steps.versao.outputs.existing == 'false'
         shell: pwsh
@@ -87,11 +105,6 @@ jobs:
         shell: pwsh
         run: |
           & .github/workflows/preparar-rust.ps1
-      - name: Compilar motor FlashTester restrito
-        if: steps.versao.outputs.existing == 'false'
-        shell: pwsh
-        run: |
-          & flash_engine/preparar.ps1
       - name: Verificar interface e regressões antes da compilação
         if: steps.versao.outputs.existing == 'false'
         shell: pwsh
@@ -207,10 +220,10 @@ jobs:
           .\.buildenv\Scripts\python.exe testar_atualizacoes.py
           if ($LASTEXITCODE -ne 0) { throw 'Migração direta não validada' }
       - name: Disponibilizar instalador de homologação
-        if: steps.versao.outputs.existing == 'false' && steps.versao.outputs.version == '1.4.21'
+        if: steps.versao.outputs.existing == 'false' && steps.versao.outputs.version == '1.4.22'
         uses: actions/upload-artifact@v4
         with:
-          name: WinOptimus-homologacao-1.4.21
+          name: WinOptimus-homologacao-1.4.22
           path: |
             release/WinOptimus-Setup.exe
             release/WinOptimus-Setup.exe.sha256
@@ -229,7 +242,7 @@ jobs:
   publicar:
     needs: gerar
     # 1.4.21: build candidato, homologação física e recuperação do mesmo artefato, sem outro commit.
-    if: always() && github.ref == 'refs/heads/main' && ((needs.gerar.result == 'success' && needs.gerar.outputs.existing == 'false' && needs.gerar.outputs.version != '1.4.21') || (github.event_name == 'workflow_dispatch' && inputs.recover_run != ''))
+    if: always() && github.ref == 'refs/heads/main' && ((needs.gerar.result == 'success' && needs.gerar.outputs.existing == 'false' && needs.gerar.outputs.version != '1.4.21' && needs.gerar.outputs.version != '1.4.22') || (github.event_name == 'workflow_dispatch' && inputs.recover_run != ''))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -258,7 +271,7 @@ jobs:
           d=json.load(open("source.json"))
           sha=d["headSha"]
           assert re.fullmatch(r"[0-9a-f]{40}",sha)
-          if d["headBranch"]=="main":
+          if d["headBranch"] in ("main","homologacao-flash"):
               assert d["workflowName"]=="Publicar WinOptimus"
               assert any(j["name"]=="gerar" and j["conclusion"]=="success" for j in d["jobs"])
               assert sha==os.environ["GITHUB_SHA"], "A main não corresponde ao candidato testado"

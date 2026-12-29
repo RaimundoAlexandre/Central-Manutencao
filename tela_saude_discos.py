@@ -83,7 +83,7 @@ class TelaSaudeDiscos(QDialog):
         self.barra=barra_progresso(16,texto=False);self.barra.setRange(0,1000);self.barra.setValue(0);c.addWidget(self.barra)
         self.etapa=label("Aguardando seleção.","sub");self.etapa.setWordWrap(True);c.addWidget(self.etapa);pg.addStretch()
         row=QHBoxLayout();pg.addLayout(row);self.atualizar=button("Atualizar unidades",self.listar,"refresh");row.addWidget(self.atualizar);row.addStretch()
-        self.parar=button("Cancelar teste",self.cancelar.set);self.parar.hide();row.addWidget(self.parar)
+        self.parar=button("Cancelar teste",self.solicitar_cancelamento);self.parar.hide();row.addWidget(self.parar)
         self.testar=button("Verificar autenticidade e capacidade",self.iniciar_capacidade,"shield","blue");row.addWidget(self.testar)
         self.progresso=barra_progresso(8,True,False);self.progresso.hide();l.addWidget(self.progresso)
         self.tabs.currentChanged.connect(self.aba);self.combo.currentIndexChanged.connect(self.selecao);self.andamento.connect(self.atualizar_progresso);self.andamento_rapido.connect(self.atualizar_rapido);self.tipo_teste.currentIndexChanged.connect(self.selecao);self.andamento_flash.connect(self.atualizar_flash)
@@ -126,6 +126,7 @@ class TelaSaudeDiscos(QDialog):
         elif self.modo=="flash":
             if isinstance(r,Exception):
                 self.etapa.setText("Teste interrompido: "+str(r)[:400]);return
+            if r["status"]=="ok":self.barra.setValue(1000)
             if r["estados"]:self.mapa.set_rapido(r["estados"])
             elif r["status"]=="ok" and r["cobertura"]>0:
                 t=max(1,r["cobertura"]//BLOCO);self.mapa.set(t,t,t,None)
@@ -196,10 +197,14 @@ class TelaSaudeDiscos(QDialog):
         aviso_vhd="\nVHD de diagnóstico: o pendrive anfitrião é descartável e pode ficar sem espaço; não remova durante o teste." if p.get("VhdTeste") else ""
         if rapido and self.motivo_rapido(p):return
         aviso=("O FlashTester aloca arquivos temporários e verifica amostras distribuídas no espaço livre. Não desconecte a mídia. Não certifica toda a capacidade." if rapido else "O teste grava arquivos temporários e pode demorar horas.")
-        if not confirmar(self,f"{p['DriveLetter']}: — {p.get('Model')}\nUse apenas mídia vazia, com backup. Uma capacidade adulterada pode corromper o sistema de arquivos. "+aviso+aviso_vhd,"Iniciar teste"):return
-        self.cancelar.clear();self.inicio=time.monotonic();self.barra.setValue(0);self.mapa.set(0,0,0,None);self.etapa.setText("Revalidando a mídia…")
+        if not confirmar(self,f"{p['DriveLetter']}: — {p.get('Model')}\nUse apenas mídia vazia, com backup. Uma capacidade adulterada pode corromper o sistema de arquivos. "+aviso+aviso_vhd,"Iniciar teste"):
+            self.etapa.setText("Teste cancelado antes de iniciar.");return
+        self.cancelar.clear();self.parar.setEnabled(True);self.inicio=time.monotonic();self.barra.setValue(0);self.mapa.set(0,0,0,None);self.etapa.setText("Revalidando a mídia…")
         if p.get("VhdTeste") and not rapido:self.executar("teste",lambda:verificar(dict(p),self.cancelar,self.andamento.emit))
         else:self.executar("flash",lambda:executar_flash(dict(p),rapido,self.cancelar,self.andamento_flash.emit))
+    def solicitar_cancelamento(self):
+        self.cancelar.set();self.parar.setEnabled(False)
+        self.etapa.setText("Cancelando… aguarde o encerramento e a limpeza dos arquivos temporários.")
     def atualizar_progresso(self,fase,g,v,t,erro):
         """Progresso real das duas fases, sem avançar artificialmente."""
         self.mapa.set(g,v,t,erro);self.barra.setValue(int(1000*(g+v)/(2*t)) if t else 0)
@@ -210,11 +215,21 @@ class TelaSaudeDiscos(QDialog):
     def atualizar_flash(self,fase,done,total):
         # Progress is for the current engine phase; no synthetic completion.
         if total>0 and 0<=done<=total:self.barra.setValue(int(1000*done/total))
-        else:self.barra.setValue(0)
-        trad={"Writing":"Gravando","Verifying":"Verificando","Allocating free space":"Alocando arquivos temporários","Capacity probe: writing":"Gravando amostras","Capacity probe: reading":"Relendo amostras"}
-        if fase=="Writing" and total>0 and 0<=done<=total:
-            t=max(1,total//BLOCO);self.mapa.set(min(t,done//BLOCO),0,t,None)
-        self.etapa.setText(f"FlashTester · {trad.get(fase,fase or 'Preparando')} · {self.barra.value()/10:.1f}% · {int(time.monotonic()-self.inicio)} s")
+        elif fase!="Cleaning":self.barra.setValue(0)
+        trad={"Writing":"Gravando","Verifying":"Verificando","Allocating free space":"Alocando arquivos temporários","Cleaning":"Conferindo a limpeza dos arquivos temporários"}
+        if total>0 and 0<=done<=total:
+            if fase=="Writing":
+                t=max(1,(total+BLOCO-1)//BLOCO);self.mapa.set(min(t,done//BLOCO),0,t,None)
+            elif fase=="Verifying":
+                t=max(1,(total+BLOCO-1)//BLOCO);self.mapa.set(t,0,t,None)
+            elif fase.startswith("Probe pass ") and fase.endswith(": writing"):
+                self.mapa.set(done,0,total,None)
+            elif fase.startswith("Probe pass ") and fase.endswith(": reading"):
+                # Final sample verdicts are available only in the actual report.
+                self.mapa.set(total,0,total,None)
+        fase_pt=trad.get(fase,fase or "Preparando")
+        if self.cancelar.is_set():fase_pt="Cancelando · "+fase_pt
+        self.etapa.setText(f"FlashTester · {fase_pt} · {self.barra.value()/10:.1f}% · {int(time.monotonic()-self.inicio)} s")
     def motivo_rapido(self,p):
         if not p:return ""
         try:politica(p,True)
