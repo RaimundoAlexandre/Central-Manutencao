@@ -19,7 +19,7 @@ jobs:
   gerar:
     if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || inputs.recover_run == '')
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 35
     outputs:
       tag: ${{ steps.versao.outputs.tag }}
       version: ${{ steps.versao.outputs.version }}
@@ -87,6 +87,11 @@ jobs:
         shell: pwsh
         run: |
           & .github/workflows/preparar-rust.ps1
+      - name: Compilar motor FlashTester restrito
+        if: steps.versao.outputs.existing == 'false'
+        shell: pwsh
+        run: |
+          & flash_engine/preparar.ps1
       - name: Verificar interface e regressões antes da compilação
         if: steps.versao.outputs.existing == 'false'
         shell: pwsh
@@ -127,7 +132,7 @@ jobs:
           # internamente para medir viewports exatos.
           $env:QT_QPA_PLATFORM = 'windows'
           # As etapas da modernização são regressões obrigatórias do candidato final.
-          foreach ($t in @('testar_fundacao_visual.py','testar_painel.py','testar_otimizacoes.py','testar_programas.py','testar_consultas_visuais.py','testar_armazenamento_reversao.py','testar_visual.py','testar_auditoria.py','testar_correcoes_141.py','testar_discos_142.py','testar_capacidade_segura.py','testar_capacidade_rapida.py','testar_refinamentos_148.py','testar_refinamentos_149.py')) {
+          foreach ($t in @('testar_fundacao_visual.py','testar_painel.py','testar_otimizacoes.py','testar_programas.py','testar_consultas_visuais.py','testar_armazenamento_reversao.py','testar_visual.py','testar_auditoria.py','testar_correcoes_141.py','testar_discos_142.py','testar_capacidade_segura.py','testar_capacidade_rapida.py','testar_capacidade_flash.py','testar_refinamentos_148.py','testar_refinamentos_149.py')) {
             if ($t -in @('testar_auditoria.py','testar_correcoes_141.py')) { $env:QT_QPA_PLATFORM = 'offscreen' }
             # As dimensões do diálogo de discos são verificadas no renderizador Windows real.
             if ($t -eq 'testar_discos_142.py') { $env:QT_QPA_PLATFORM = 'windows' }
@@ -179,6 +184,10 @@ jobs:
           if ((Get-FileHash $exe -Algorithm SHA256).Hash.ToLower() -ne $hash) { throw 'SHA-256 incompatível' }
           .\.buildenv\Scripts\python.exe -c "from pathlib import Path; from incremental import verify_slot; p=Path('dist/WinOptimus/App/A'); verify_slot(p,(p/'WinOptimus-manifest.json').read_bytes())"
           if ($LASTEXITCODE -ne 0) { throw 'Manifesto não corresponde à compilação' }
+          $flash = 'dist/WinOptimus/App/A/_internal/flash_engine'
+          if (!(Test-Path "$flash/winoptimus_flash.exe")) { throw 'FlashTester ausente no pacote' }
+          $meta = Get-Content "$flash/motor.json" -Raw | ConvertFrom-Json
+          if ((Get-FileHash "$flash/winoptimus_flash.exe" -Algorithm SHA256).Hash.ToLower() -ne $meta.sha256) { throw 'FlashTester hash incorreto' }
           $native = @(Get-ChildItem dist/WinOptimus/App/A/_internal -Recurse -Filter '*winoptimus_index*.pyd')
           if ($native.Count -ne 1) { throw 'Extensão Rust ausente ou ambígua no pacote' }
           .\.buildenv\Scripts\python.exe -I -c "import importlib.util,sys; s=importlib.util.spec_from_file_location('winoptimus_index',sys.argv[1]); n=importlib.util.module_from_spec(s); s.loader.exec_module(n); assert n.API_VERSION == 1 and hasattr(n,'MftScanner')" $native[0].FullName
@@ -197,6 +206,16 @@ jobs:
         run: |
           .\.buildenv\Scripts\python.exe testar_atualizacoes.py
           if ($LASTEXITCODE -ne 0) { throw 'Migração direta não validada' }
+      - name: Disponibilizar instalador de homologação
+        if: steps.versao.outputs.existing == 'false' && steps.versao.outputs.version == '1.4.21'
+        uses: actions/upload-artifact@v4
+        with:
+          name: WinOptimus-homologacao-1.4.21
+          path: |
+            release/WinOptimus-Setup.exe
+            release/WinOptimus-Setup.exe.sha256
+          if-no-files-found: error
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         if: steps.versao.outputs.existing == 'false'
         with:
@@ -206,10 +225,11 @@ jobs:
             release/WinOptimus-Setup.exe.sha256
             release/incremental/*
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 7
   publicar:
     needs: gerar
-    if: always() && github.ref == 'refs/heads/main' && ((needs.gerar.result == 'success' && needs.gerar.outputs.existing == 'false') || (github.event_name == 'workflow_dispatch' && inputs.recover_run != ''))
+    # 1.4.21: build candidato, homologação física e recuperação do mesmo artefato, sem outro commit.
+    if: always() && github.ref == 'refs/heads/main' && ((needs.gerar.result == 'success' && needs.gerar.outputs.existing == 'false' && needs.gerar.outputs.version != '1.4.21') || (github.event_name == 'workflow_dispatch' && inputs.recover_run != ''))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -241,6 +261,7 @@ jobs:
           if d["headBranch"]=="main":
               assert d["workflowName"]=="Publicar WinOptimus"
               assert any(j["name"]=="gerar" and j["conclusion"]=="success" for j in d["jobs"])
+              assert sha==os.environ["GITHUB_SHA"], "A main não corresponde ao candidato testado"
               target=sha
           else:
               assert d["headBranch"]=="feature/melhorias-winoptimus"

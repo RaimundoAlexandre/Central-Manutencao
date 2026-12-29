@@ -1,3 +1,9 @@
+## WinOptimus 1.4.21
+
+- Candidato: novo motor FlashTester (MIT) para verificação de capacidade rápida e completa por arquivos temporários em USB/SD/MMC físicos. Não expõe operações raw de gravação, reparo ou formatação.
+- Preserva o teste completo de VHD de laboratório opt-in. Modo rápido exige NTFS/exFAT; resultado amostral não certifica toda a mídia.
+- A publicação está condicionada à homologação em dispositivo real do mesmo instalador aprovado pelo CI.
+
 ## WinOptimus 1.4.20
 
 - Autenticidade e capacidade: novo teste rápido por amostragem de até 576 regiões, com gravação, releitura, restauração e verificação da restauração.

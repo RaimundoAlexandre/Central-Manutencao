@@ -6,6 +6,8 @@ from threading import Event
 from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM","offscreen")
 from PySide6.QtWidgets import QApplication
+from PySide6.QtTest import QTest
+from time import monotonic
 from central import Window
 from tema import aplicar_tema
 from tela_saude_discos import TelaSaudeDiscos
@@ -57,6 +59,28 @@ saude.combo.addItem("VHD laboratório",virtual);saude.combo.setCurrentIndex(saud
 assert not saude.testar.isEnabled()
 saude.tipo_teste.setCurrentIndex(0);assert saude.testar.isEnabled()
 saude.modo="lista";saude.receber_job(inventario([d2]))
+# Exercise the actual UI click and QThread signals, with no physical disk writes.
+def aguardar(pred):
+    limite=monotonic()+5
+    while not pred() and monotonic()<limite:QTest.qWait(20)
+    assert pred(),saude.etapa.text()
+for modo in (0,1):
+    saude.tipo_teste.setCurrentIndex(modo)
+    assert saude.testar.isEnabled()
+    def flash(p,rapido,cancel,progress):
+        assert rapido==bool(modo) and p["DriveLetter"]=="E"
+        progress("Writing",4,8)
+        return dict(status="ok",mensagem="Resultado de homologação",estados=(2,2) if rapido else (),verificados=8192,cobertura=8192)
+    with patch("tela_saude_discos.prevalidar_flash",return_value=("volume",900*2**20)) as pre,patch("tela_saude_discos.confirmar",return_value=True) as confirm,patch("tela_saude_discos.executar_flash",side_effect=flash) as motor:
+        saude.testar.click()
+        aguardar(lambda:saude.job is None and "Resultado de homologação" in saude.etapa.text())
+        pre.assert_called_once();confirm.assert_called_once();motor.assert_called_once()
+    saude.selecao()
+# A failed preflight must not open the confirmation or engine.
+with patch("tela_saude_discos.prevalidar_flash",side_effect=ValueError("Mídia não vazia")),patch("tela_saude_discos.confirmar") as confirm,patch("tela_saude_discos.executar_flash") as motor:
+    saude.testar.click();aguardar(lambda:saude.job is None and "Mídia não vazia" in saude.etapa.text())
+    confirm.assert_not_called();motor.assert_not_called()
+saude.tipo_teste.setCurrentIndex(0);saude.selecao()
 dest=Path("capturas-discos-142");dest.mkdir(exist_ok=True)
 for tema in ("escuro","claro"):
     aplicar_tema(app,tema)

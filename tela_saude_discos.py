@@ -7,7 +7,8 @@ from PySide6.QtWidgets import QDialog,QVBoxLayout,QHBoxLayout,QWidget,QScrollAre
 from componentes import painel,box,label,button,Job,IconeLabel,barra_progresso
 from consultas_windows import mapa_discos,formatar
 from capacidade_disco import inventario,revalidar,verificar,BLOCO
-from capacidade_rapida import exigir_alvo,prevalidar_rapido,verificar_rapido,GRAVADO,VALIDADO,FALHA,RESTAURACAO_FALHOU
+from capacidade_rapida import GRAVADO,VALIDADO,FALHA,RESTAURACAO_FALHOU
+from capacidade_flash import politica,prevalidar_flash,executar_flash
 from visual import confirmar
 
 def diagnostico(exe=None):
@@ -61,6 +62,7 @@ class TelaSaudeDiscos(QDialog):
     """Dois diagnósticos explícitos, sem autoexecutar SMART externo ou gravação."""
     andamento=Signal(str,int,int,int,object)
     andamento_rapido=Signal(str,int,int,object)
+    andamento_flash=Signal(str,object,object)
     def __init__(self,parent):
         super().__init__(parent);self.setWindowTitle("Saúde e autenticidade dos discos");self.resize(960,550)
         self.first=True;self.job=None;self.dados=[];self.alvos=[];self.cancelar=Event();self.modo="";self.preflight=None;self.inicio=0
@@ -84,7 +86,7 @@ class TelaSaudeDiscos(QDialog):
         self.parar=button("Cancelar teste",self.cancelar.set);self.parar.hide();row.addWidget(self.parar)
         self.testar=button("Verificar autenticidade e capacidade",self.iniciar_capacidade,"shield","blue");row.addWidget(self.testar)
         self.progresso=barra_progresso(8,True,False);self.progresso.hide();l.addWidget(self.progresso)
-        self.tabs.currentChanged.connect(self.aba);self.combo.currentIndexChanged.connect(self.selecao);self.andamento.connect(self.atualizar_progresso);self.andamento_rapido.connect(self.atualizar_rapido);self.tipo_teste.currentIndexChanged.connect(self.selecao)
+        self.tabs.currentChanged.connect(self.aba);self.combo.currentIndexChanged.connect(self.selecao);self.andamento.connect(self.atualizar_progresso);self.andamento_rapido.connect(self.atualizar_rapido);self.tipo_teste.currentIndexChanged.connect(self.selecao);self.andamento_flash.connect(self.atualizar_flash)
         self.carregado=False;self.estado()
     def showEvent(self,e):
         super().showEvent(e)
@@ -107,7 +109,7 @@ class TelaSaudeDiscos(QDialog):
         """Roteia resultado pelo tipo de tarefa, mantendo interface responsiva."""
         if self.job:return
         self.modo=modo;self.job=Job(fn,self);self.job.result.connect(self.receber_job);self.job.finished.connect(self.fim)
-        self.progresso.setVisible(modo not in ("teste","teste_rapido"));self.estado();self.job.start()
+        self.progresso.setVisible(modo not in ("teste","teste_rapido","flash"));self.estado();self.job.start()
     def receber_job(self,r):
         if self.modo=="saude":self.receber(0,r)
         elif self.modo=="lista":
@@ -121,6 +123,15 @@ class TelaSaudeDiscos(QDialog):
             if isinstance(r,Exception):
                 self.etapa.setText("Teste não iniciado: "+str(r)[:250]);self.preflight=None
             else:self.preflight=(self.preflight,r)
+        elif self.modo=="flash":
+            if isinstance(r,Exception):
+                self.etapa.setText("Teste interrompido: "+str(r)[:400]);return
+            if r["estados"]:self.mapa.set_rapido(r["estados"])
+            elif r["status"]=="ok" and r["cobertura"]>0:
+                t=max(1,r["cobertura"]//BLOCO);self.mapa.set(t,t,t,None)
+            estados={"ok":"Espaço testado íntegro","info":"Resultado inconclusivo","fake":"Capacidade incompatível","defective":"Dados perdidos ou corrompidos","read-only":"Gravação não retida","unreliable":"Mídia instável","cancelled":"Teste cancelado","refused":"Teste recusado","error":"Falha do teste"}
+            if r["estados"] and r["status"]=="ok":estados["ok"]="Amostras íntegras; capacidade total não certificada"
+            self.etapa.setText(f"{estados.get(r['status'],'Resultado inconclusivo')} · {formatar('Size',r['verificados'])} verificados de {formatar('Size',r['cobertura'])}. "+r["mensagem"])
         elif self.modo=="teste_rapido":
             if isinstance(r,Exception):self.etapa.setText("Teste rápido não iniciado/concluído: "+str(r)[:250]);return
             self.mapa.set_rapido(r["estados"])
@@ -178,17 +189,17 @@ class TelaSaudeDiscos(QDialog):
         if rapido and self.motivo_rapido(p):return
         self.preflight=(dict(p),rapido)
         self.etapa.setText("Verificando se a mídia está vazia e pode ser testada…")
-        self.executar("preflight",lambda:(prevalidar_rapido if rapido else revalidar)(dict(p)))
+        self.executar("preflight",lambda:revalidar(dict(p)) if p.get("VhdTeste") and not rapido else prevalidar_flash(dict(p),rapido))
     def autorizar(self,p,rapido=False):
         """Confirma só após preflight; a operação ainda revalida antes de gravar."""
         if self.job or getattr(self.parent(),"busy",False):return
         aviso_vhd="\nVHD de diagnóstico: o pendrive anfitrião é descartável e pode ficar sem espaço; não remova durante o teste." if p.get("VhdTeste") else ""
         if rapido and self.motivo_rapido(p):return
-        aviso=("O teste escreve e tenta restaurar setores do volume. Não use ou desconecte a mídia durante o teste; uma falha pode exigir formatação. Não certifica toda a capacidade." if rapido else "O teste grava arquivos temporários e pode demorar horas.")
+        aviso=("O FlashTester aloca arquivos temporários e verifica amostras distribuídas no espaço livre. Não desconecte a mídia. Não certifica toda a capacidade." if rapido else "O teste grava arquivos temporários e pode demorar horas.")
         if not confirmar(self,f"{p['DriveLetter']}: — {p.get('Model')}\nUse apenas mídia vazia, com backup. Uma capacidade adulterada pode corromper o sistema de arquivos. "+aviso+aviso_vhd,"Iniciar teste"):return
         self.cancelar.clear();self.inicio=time.monotonic();self.barra.setValue(0);self.mapa.set(0,0,0,None);self.etapa.setText("Revalidando a mídia…")
-        if rapido:self.executar("teste_rapido",lambda:verificar_rapido(dict(p),self.cancelar,self.andamento_rapido.emit))
-        else:self.executar("teste",lambda:verificar(dict(p),self.cancelar,self.andamento.emit))
+        if p.get("VhdTeste") and not rapido:self.executar("teste",lambda:verificar(dict(p),self.cancelar,self.andamento.emit))
+        else:self.executar("flash",lambda:executar_flash(dict(p),rapido,self.cancelar,self.andamento_flash.emit))
     def atualizar_progresso(self,fase,g,v,t,erro):
         """Progresso real das duas fases, sem avançar artificialmente."""
         self.mapa.set(g,v,t,erro);self.barra.setValue(int(1000*(g+v)/(2*t)) if t else 0)
@@ -196,9 +207,17 @@ class TelaSaudeDiscos(QDialog):
     def atualizar_rapido(self,fase,done,total,estados):
         self.mapa.set_rapido(estados);self.barra.setValue(int(1000*done/total) if total else 0)
         self.etapa.setText(f"{fase} · {self.barra.value()/10:.1f}% · {int(time.monotonic()-self.inicio)} s")
+    def atualizar_flash(self,fase,done,total):
+        # Progress is for the current engine phase; no synthetic completion.
+        if total>0 and 0<=done<=total:self.barra.setValue(int(1000*done/total))
+        else:self.barra.setValue(0)
+        trad={"Writing":"Gravando","Verifying":"Verificando","Allocating free space":"Alocando arquivos temporários","Capacity probe: writing":"Gravando amostras","Capacity probe: reading":"Relendo amostras"}
+        if fase=="Writing" and total>0 and 0<=done<=total:
+            t=max(1,total//BLOCO);self.mapa.set(min(t,done//BLOCO),0,t,None)
+        self.etapa.setText(f"FlashTester · {trad.get(fase,fase or 'Preparando')} · {self.barra.value()/10:.1f}% · {int(time.monotonic()-self.inicio)} s")
     def motivo_rapido(self,p):
         if not p:return ""
-        try:exigir_alvo(p)
+        try:politica(p,True)
         except ValueError as e:return str(e)
         return ""
     def selecao(self,*_):
@@ -209,7 +228,7 @@ class TelaSaudeDiscos(QDialog):
     def estado(self):
         ativo=bool(self.job);self.refresh.setEnabled(not ativo);self.atualizar.setEnabled(not ativo);self.combo.setEnabled(not ativo);self.tipo_teste.setEnabled(not ativo)
         p=self.combo.currentData();bloqueado=bool(self.tipo_teste.currentData() and self.motivo_rapido(p))
-        self.testar.setEnabled(not ativo and p is not None and not bloqueado and not getattr(self.parent(),"busy",False));self.parar.setVisible(ativo and self.modo in ("teste","teste_rapido"))
+        self.testar.setEnabled(not ativo and p is not None and not bloqueado and not getattr(self.parent(),"busy",False));self.parar.setVisible(ativo and self.modo in ("teste","teste_rapido","flash"))
         if not ativo and bloqueado:self.etapa.setText(self.motivo_rapido(p))
         self.tabs.tabBar().setEnabled(not ativo)
         if not ativo and hasattr(self,"combo") and self.combo.count() and self.combo.currentData() is None:

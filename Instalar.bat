@@ -25,6 +25,9 @@ if not defined WINOPTIMUS_DEPS_READY (
 )
 "%P%" -m pip check || goto erro
 "%P%" preparar_tsk.py || goto erro
+if not exist ".buildenv\flash_engine\winoptimus_flash.exe" (
+  powershell.exe -NoProfile -File flash_engine\preparar.ps1 || goto erro
+)
 echo [3/5] Gerando WinOptimus...
 "%P%" -c "from versao import VERSION; print(VERSION)" > .buildenv\winoptimus-version.txt || goto erro
 set /p APPVER=<.buildenv\winoptimus-version.txt
@@ -32,7 +35,7 @@ if not defined APPVER goto erro
 set "RUST_HIDDEN="
 "%P%" -c "import winoptimus_index as n; assert n.API_VERSION == 1 and hasattr(n,'MftScanner')" >nul 2>&1 && set "RUST_HIDDEN=--hidden-import winoptimus_index"
 if defined WINOPTIMUS_CI if not defined RUST_HIDDEN goto erro
-"%P%" -m PyInstaller %RUST_HIDDEN% --noconfirm --clean --onedir --windowed --name WinOptimus --uac-admin --icon central.ico --add-data "central.ico;." --add-data "icones;icones" --add-data ".buildenv\tsk;tsk" central.py || goto erro
+"%P%" -m PyInstaller %RUST_HIDDEN% --noconfirm --clean --onedir --windowed --name WinOptimus --uac-admin --icon central.ico --add-data "central.ico;." --add-data "icones;icones" --add-data ".buildenv\tsk;tsk" --add-data ".buildenv\flash_engine;flash_engine" central.py || goto erro
 echo [4/5] Incluindo ferramentas...
 if not exist dist\WinOptimus\Ferramentas mkdir dist\WinOptimus\Ferramentas
 copy /Y "Ferramentas\Leia.txt" "dist\WinOptimus\Ferramentas\Leia.txt" >nul || goto erro
