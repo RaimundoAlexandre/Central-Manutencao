@@ -1,0 +1,33 @@
+--- a/src/probe.rs
++++ b/src/probe.rs
+@@ -171,10 +171,13 @@
+         }
+         pat.fill(pos[i], &mut buf);
+         if let Err(e) = dev.write_at(pos[i], &buf) {
++            ctx.mark(pos[i], pos[i] + block as u64, "probe-error");
+             if strict || is_disconnect(&e) || e.kind() == io::ErrorKind::TimedOut {
+                 return Err(e);
+             }
+             got[i] = Got::IoErr;
++        } else {
++            ctx.mark(pos[i], pos[i] + block as u64, "probe-written");
+         }
+         ctx.progress(n as u64 + 1);
+         let spent = clock.now() - t0;
+@@ -193,11 +196,15 @@
+             continue;
+         }
+         got[i] = match dev.read_at(pos[i], &mut buf) {
+-            Err(e) if strict || is_disconnect(&e) || e.kind() == io::ErrorKind::TimedOut => return Err(e),
++            Err(e) if strict || is_disconnect(&e) || e.kind() == io::ErrorKind::TimedOut => {
++                ctx.mark(pos[i], pos[i] + block as u64, "probe-error");
++                return Err(e);
++            },
+             Err(_) => Got::IoErr,
+             Ok(r) if r < block => Got::IoErr,
+             Ok(_) => classify_block(pat, pos[i], &buf),
+         };
++        ctx.mark(pos[i], pos[i] + block as u64, if matches!(got[i], Got::Ok) { "probe-verified" } else { "probe-error" });
+         ctx.progress(n as u64 + 1);
+     }
+     Ok(got)

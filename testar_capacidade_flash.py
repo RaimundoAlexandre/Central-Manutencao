@@ -30,7 +30,7 @@ class TestFlash(unittest.TestCase):
         a=alvo(FileSystem="FAT32");f.politica(a)
         with self.assertRaises(ValueError):f.politica(a,True)
     def test_fresh_policy(self):
-        def revalidar(a,politica):politica(dict(a,BusType="NVMe"))
+        def revalidar(a,politica,**kwargs):politica(dict(a,BusType="NVMe"))
         with patch.object(f,"revalidar",side_effect=revalidar),patch.object(f.subprocess,"Popen") as p:
             with self.assertRaises(ValueError):f.executar_flash(alvo(),True,Event(),lambda *_:None)
             p.assert_not_called()
@@ -57,15 +57,15 @@ class TestFlash(unittest.TestCase):
             script=Path(tmp)/"engine.py"
             script.write_text("import json\nprint(json.dumps({'type':'started'}),flush=True)\nprint(json.dumps({'type':'progress','phase':'Reading','done':3,'total':4}),flush=True)\nprint("+repr(json.dumps({"type":"result","report":rep()}))+",flush=True)\n")
             seen=[]
-            with patch.object(f,"prevalidar_flash"),patch.object(f,"motor",return_value="engine"),patch.object(f,"argumentos",return_value=[sys.executable,str(script)]),patch.object(f,"confirmar_montagem"),patch.object(f,"conferir_pasta_vazia"):
+            with patch.object(f,"prevalidar_flash",return_value=("volume",100,False)),patch.object(f,"motor",return_value="engine"),patch.object(f,"argumentos",return_value=[sys.executable,str(script)]),patch.object(f,"confirmar_montagem"),patch.object(f,"conferir_pasta_vazia"):
                 out=f.executar_flash(alvo(),True,Event(),lambda *a:seen.append(a))
-            self.assertEqual(out["status"],"ok");self.assertIn(("Reading",3,4),seen)
+            self.assertEqual(out["status"],"ok");self.assertTrue(any(x[:3]==("Reading",3,4) for x in seen))
     def test_cancelled_residue_is_not_silent(self):
         script="import json; print(json.dumps({'type':'started'})); print("+repr(json.dumps({"type":"result","report":rep(False,"cancelled")}))+"); raise SystemExit(130)"
-        with patch.object(f,"prevalidar_flash"),patch.object(f,"motor",return_value="engine"),patch.object(f,"argumentos",return_value=[sys.executable,"-c",script]),patch.object(f,"confirmar_montagem"),patch.object(f,"conferir_pasta_vazia",side_effect=ValueError("Temporary files remain")):
+        with patch.object(f,"prevalidar_flash",return_value=("volume",100,False)),patch.object(f,"motor",return_value="engine"),patch.object(f,"argumentos",return_value=[sys.executable,"-c",script]),patch.object(f,"confirmar_montagem"),patch.object(f,"conferir_pasta_vazia",side_effect=ValueError("Temporary files remain")):
             out=f.executar_flash(alvo(),False,Event(),lambda *_:None)
         self.assertEqual(out["status"],"error");self.assertIn("Limpeza não confirmada",out["mensagem"])
     def test_no_result_is_not_ok(self):
-        with patch.object(f,"prevalidar_flash"),patch.object(f,"motor",return_value="engine"),patch.object(f,"argumentos",return_value=[sys.executable,"-c","print('native failure')"]),patch.object(f,"confirmar_montagem"):
+        with patch.object(f,"prevalidar_flash",return_value=("volume",100,False)),patch.object(f,"motor",return_value="engine"),patch.object(f,"argumentos",return_value=[sys.executable,"-c","print('native failure')"]),patch.object(f,"confirmar_montagem"):
             with self.assertRaisesRegex(RuntimeError,"native failure"):f.executar_flash(alvo(),True,Event(),lambda *_:None)
 if __name__=="__main__":unittest.main(verbosity=2)

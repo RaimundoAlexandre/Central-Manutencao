@@ -166,7 +166,7 @@ def confirmar_montagem(letra,raiz):
     if not api.GetVolumeNameForVolumeMountPointW(letra+":\\",buf,len(buf)) or buf.value.casefold()!=raiz.casefold():
         raise ValueError("Identidade da montagem alterada.")
 
-def conferir_pasta_vazia(raiz,imagem=None):
+def conferir_pasta_vazia(raiz,imagem=None,permitir=None):
     """Para o USB anfitrião, permite somente a imagem de teste e metadados do sistema."""
     achou=False
     with os.scandir(raiz) as entries:
@@ -177,11 +177,12 @@ def conferir_pasta_vazia(raiz,imagem=None):
                     raise ValueError("Imagem de teste não é um arquivo exclusivo normal.")
                 achou=True;continue
             if e.name.casefold()=="$recycle.bin" and lixeira_vazia(e):continue
+            if permitir is not None and permitir(e):continue
             if not (e.name.casefold()=="system volume information" and e.is_dir(follow_symlinks=False) and not getattr(e.stat(follow_symlinks=False),"st_file_attributes",0)&0x400):
-                raise ValueError("A mídia deve estar vazia. Faça backup e remova os arquivos antes de testar.")
+                raise ValueError("A mídia deve estar vazia. Item encontrado: "+e.name+". Faça backup e remova os arquivos antes de testar.")
     if imagem and not achou:raise ValueError("Imagem de teste indisponível no USB autorizado.")
 
-def revalidar(alvo,politica=None):
+def revalidar(alvo,politica=None,verificar_raiz=None):
     """Reconsulta o inventário; impede substituição de mídia e pagefile."""
     from consultas_windows import mapa_discos
     encontrados=[p for p in candidatos(mapa_discos()) if identidade(p)==identidade(alvo)]
@@ -195,7 +196,7 @@ def revalidar(alvo,politica=None):
         raise ValueError("Unidade em uso pelo sistema.")
     raiz=alvo["VolumePath"]
     confirmar_montagem(letra,raiz)
-    conferir_pasta_vazia(raiz)
+    (verificar_raiz or conferir_pasta_vazia)(raiz)
     if prova:
         confirmar_montagem(prova["HostLetter"],prova["HostVolume"])
         conferir_pasta_vazia(prova["HostVolume"],"WinOptimusTeste.vhdx")

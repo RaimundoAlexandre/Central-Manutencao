@@ -2,7 +2,7 @@ name: Publicar WinOptimus
 on:
   push:
     branches: [main, homologacao-flash]
-    paths: ['versao.py']
+    paths: ['versao.py', 'flash_engine/**', 'mapa_flash.py', 'capacidade_flash.py']
   workflow_dispatch:
     inputs:
       recover_run:
@@ -42,7 +42,7 @@ jobs:
           $version = (python -c "from versao import VERSION; print(VERSION)").Trim()
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Versão inválida' }
           $tag = "v$version"
-          if ($version -eq "1.4.22" -and $env:GITHUB_REF -eq "refs/heads/main") {
+          if ($version -eq "1.4.23" -and $env:GITHUB_REF -eq "refs/heads/main") {
             "tag=$tag" >> $env:GITHUB_OUTPUT
             "version=$version" >> $env:GITHUB_OUTPUT
             "existing=true" >> $env:GITHUB_OUTPUT
@@ -66,11 +66,6 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force .buildenv | Out-Null
           & flash_engine/preparar.ps1
-      - name: Homologar motor nativo em VHD descartável (cancelar, rápido e completo)
-        if: steps.versao.outputs.existing == 'false'
-        shell: pwsh
-        run: |
-          & flash_engine/testar_nativo.ps1
       - name: Localizar Inno Setup
         if: steps.versao.outputs.existing == 'false'
         shell: pwsh
@@ -100,6 +95,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Auditor indisponível' }
           python -m pip_audit --path .buildenv/Lib/site-packages --strict --format json --output auditoria-dependencias.json
           if ($LASTEXITCODE -ne 0) { if (Test-Path auditoria-dependencias.json) { Get-Content auditoria-dependencias.json }; throw 'Auditoria de dependências não aprovada' }
+      - name: Homologar motor nativo em VHD descartável (cancelar, rápido e completo)
+        if: steps.versao.outputs.existing == 'false'
+        shell: pwsh
+        run: |
+          & flash_engine/testar_nativo.ps1
       - name: Compilar motor Rust e registrar licenças
         if: steps.versao.outputs.existing == 'false'
         shell: pwsh
@@ -145,7 +145,7 @@ jobs:
           # internamente para medir viewports exatos.
           $env:QT_QPA_PLATFORM = 'windows'
           # As etapas da modernização são regressões obrigatórias do candidato final.
-          foreach ($t in @('testar_fundacao_visual.py','testar_painel.py','testar_otimizacoes.py','testar_programas.py','testar_consultas_visuais.py','testar_armazenamento_reversao.py','testar_visual.py','testar_auditoria.py','testar_correcoes_141.py','testar_discos_142.py','testar_capacidade_segura.py','testar_capacidade_rapida.py','testar_capacidade_flash.py','testar_refinamentos_148.py','testar_refinamentos_149.py')) {
+          foreach ($t in @('testar_fundacao_visual.py','testar_painel.py','testar_otimizacoes.py','testar_programas.py','testar_consultas_visuais.py','testar_armazenamento_reversao.py','testar_visual.py','testar_auditoria.py','testar_correcoes_141.py','testar_discos_142.py','testar_capacidade_segura.py','testar_capacidade_rapida.py','testar_capacidade_flash.py','testar_mapa_flash.py','testar_refinamentos_148.py','testar_refinamentos_149.py')) {
             if ($t -in @('testar_auditoria.py','testar_correcoes_141.py')) { $env:QT_QPA_PLATFORM = 'offscreen' }
             # As dimensões do diálogo de discos são verificadas no renderizador Windows real.
             if ($t -eq 'testar_discos_142.py') { $env:QT_QPA_PLATFORM = 'windows' }
@@ -220,10 +220,10 @@ jobs:
           .\.buildenv\Scripts\python.exe testar_atualizacoes.py
           if ($LASTEXITCODE -ne 0) { throw 'Migração direta não validada' }
       - name: Disponibilizar instalador de homologação
-        if: steps.versao.outputs.existing == 'false' && steps.versao.outputs.version == '1.4.22'
+        if: steps.versao.outputs.existing == 'false' && steps.versao.outputs.version == '1.4.23'
         uses: actions/upload-artifact@v4
         with:
-          name: WinOptimus-homologacao-1.4.22
+          name: WinOptimus-homologacao-1.4.23
           path: |
             release/WinOptimus-Setup.exe
             release/WinOptimus-Setup.exe.sha256
@@ -242,7 +242,7 @@ jobs:
   publicar:
     needs: gerar
     # 1.4.21: build candidato, homologação física e recuperação do mesmo artefato, sem outro commit.
-    if: always() && github.ref == 'refs/heads/main' && ((needs.gerar.result == 'success' && needs.gerar.outputs.existing == 'false' && needs.gerar.outputs.version != '1.4.21' && needs.gerar.outputs.version != '1.4.22') || (github.event_name == 'workflow_dispatch' && inputs.recover_run != ''))
+    if: always() && github.ref == 'refs/heads/main' && ((needs.gerar.result == 'success' && needs.gerar.outputs.existing == 'false' && needs.gerar.outputs.version != '1.4.21' && needs.gerar.outputs.version != '1.4.22' && needs.gerar.outputs.version != '1.4.23') || (github.event_name == 'workflow_dispatch' && inputs.recover_run != ''))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

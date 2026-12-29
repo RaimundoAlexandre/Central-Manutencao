@@ -3,6 +3,10 @@ $ErrorActionPreference='Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or !$env:RUNNER_TEMP) {throw 'Requires disposable GitHub Actions Windows runner'}
 $base=(Resolve-Path "$PSScriptRoot/..").Path
 $src=Join-Path $base '.buildenv/flash-source'
+$py=Join-Path $base '.buildenv/Scripts/python.exe'
+if (!(Test-Path -LiteralPath $py -PathType Leaf)) {throw 'Python environment not prepared'}
+& $py -c "import psutil, capacidade_flash, mapa_flash"
+if ($LASTEXITCODE -ne 0) {throw 'Required validation dependencies missing'}
 $exe=Join-Path $base '.buildenv/flash_engine/winoptimus_flash.exe'
 $dir=Join-Path $env:RUNNER_TEMP ("WinOptimus-flash-"+[guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $dir | Out-Null
@@ -29,16 +33,20 @@ try {
     $env:WINOPTIMUS_FLASH_LAB_GUID=$v.Path
     $env:WINOPTIMUS_FLASH_LAB_DISK="$($d.Number)"
     # Production executable must reject this same virtual disk and system disk.
-    python -c "import json,subprocess,sys; r=subprocess.run([sys.argv[1],'test',*sys.argv[2:]],capture_output=True,text=True); print(r.stdout); assert r.returncode==2 and json.loads(r.stdout)['type']=='error'" $exe $v.Path "$($d.Number)" "$($p.Offset)" "$($p.Size)" "$($d.Size)"
+    & $py -c "import json,subprocess,sys; r=subprocess.run([sys.argv[1],'test',*sys.argv[2:]],capture_output=True,text=True); print(r.stdout); assert r.returncode==2 and json.loads(r.stdout)['type']=='error'" $exe $v.Path "$($d.Number)" "$($p.Offset)" "$($p.Size)" "$($d.Size)"
     if ($LASTEXITCODE -ne 0) {throw 'Production VHD refusal failed'}
     $c=Get-Partition -DriveLetter C
     $cd=$c | Get-Disk
     $cv=Get-Volume -DriveLetter C
-    python -c "import json,subprocess,sys; r=subprocess.run([sys.argv[1],'test',*sys.argv[2:]],capture_output=True,text=True); print(r.stdout); assert r.returncode==2 and json.loads(r.stdout)['type']=='error'" $exe $cv.Path "$($cd.Number)" "$($c.Offset)" "$($c.Size)" "$($cd.Size)"
+    & $py -c "import json,subprocess,sys; r=subprocess.run([sys.argv[1],'test',*sys.argv[2:]],capture_output=True,text=True); print(r.stdout); assert r.returncode==2 and json.loads(r.stdout)['type']=='error'" $exe $cv.Path "$($cd.Number)" "$($c.Offset)" "$($c.Size)" "$($cd.Size)"
     if ($LASTEXITCODE -ne 0) {throw 'Production system disk refusal failed'}
     # Same Rust engine and lifecycle as production, test-only virtual target.
-    cargo test --locked --release --manifest-path "$src/Cargo.toml" --target-dir "$src/target" --bin winoptimus_flash native_file_lifecycle -- --nocapture
+    $logs = & cargo test --locked --release --manifest-path "$src/Cargo.toml" --target-dir "$src/target" --bin winoptimus_flash native_file_lifecycle -- --nocapture
     if ($LASTEXITCODE -ne 0) {throw 'Native cancellation/quick/full lifecycle failed'}
+    $logs | Write-Host
+    $logs | Set-Content -LiteralPath (Join-Path $dir 'native.log') -Encoding utf8
+    & $py "$base/flash_engine/validar_mapa_nativo.py" (Join-Path $dir 'native.log')
+    if ($LASTEXITCODE -ne 0) {throw 'Native map protocol failed'}
 } finally {
     Remove-Item Env:WINOPTIMUS_FLASH_LAB_GUID,Env:WINOPTIMUS_FLASH_LAB_DISK -ErrorAction SilentlyContinue
     if (Test-Path -LiteralPath $image) {
@@ -47,5 +55,6 @@ try {
         Remove-Item -LiteralPath $image -Force
     }
     if (Test-Path -LiteralPath $script) {Remove-Item -LiteralPath $script -Force}
+    if (Test-Path -LiteralPath (Join-Path $dir "native.log")) {Remove-Item -LiteralPath (Join-Path $dir "native.log") -Force}
     Remove-Item -LiteralPath $dir
 }

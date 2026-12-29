@@ -4,14 +4,29 @@ $base=(Resolve-Path "$PSScriptRoot/..").Path
 $src=Join-Path $base '.buildenv/flash-source'
 $out=Join-Path $base '.buildenv/flash_engine'
 $sha='206380abd9e96346afa4cf42c850417ebde5fa1e'
-if (!(Test-Path $src)) {
+$novo=!(Test-Path $src)
+if ($novo) {
     git clone --no-checkout https://github.com/Dissimilis/FlashTester.git $src
     if ($LASTEXITCODE -ne 0) {throw 'FlashTester source unavailable'}
+    git -C $src config core.autocrlf false
+    if ($LASTEXITCODE -ne 0) {throw 'Cannot configure source line endings'}
+}
+# Only undo the exact telemetry-only patch from a previous build.
+$patch=Join-Path $PSScriptRoot 'probe_eventos.patch'
+if (!$novo -and (git -C $src status --porcelain --untracked-files=no)) {
+    git -C $src apply --ignore-space-change --reverse --check $patch
+    if ($LASTEXITCODE -ne 0) {throw 'Unexpected tracked changes'}
+    git -C $src apply --ignore-space-change --reverse $patch
+    if ($LASTEXITCODE -ne 0) {throw 'Cannot reset telemetry patch'}
 }
 git -C $src checkout --detach $sha
 if ($LASTEXITCODE -ne 0 -or (git -C $src rev-parse HEAD).Trim() -ne $sha) {throw 'FlashTester revision mismatch'}
 # Do not reuse modified upstream sources.
 if (git -C $src status --porcelain --untracked-files=no) {throw 'Unexpected tracked changes in FlashTester source'}
+git -C $src apply --ignore-space-change --check $patch
+if ($LASTEXITCODE -ne 0) {throw 'Telemetry patch does not match reviewed source'}
+git -C $src apply --ignore-space-change $patch
+if ($LASTEXITCODE -ne 0) {throw 'Telemetry patch failed'}
 New-Item -ItemType Directory -Force "$src/src/bin",$out | Out-Null
 Copy-Item -LiteralPath "$PSScriptRoot/winoptimus_flash.rs" -Destination "$src/src/bin/winoptimus_flash.rs" -Force
 cargo build --locked --release --manifest-path "$src/Cargo.toml" --target-dir "$src/target" --bin winoptimus_flash
@@ -31,9 +46,9 @@ $lines=foreach($pkg in ($metadata | ConvertFrom-Json).packages) {
     if ($pkg.license_file) {Copy-Item -LiteralPath (Join-Path $dir $pkg.license_file) -Destination $folder.FullName}
 }
 $lines | Set-Content -Encoding utf8 "$out/licenses/COMPONENTES.txt"
-@{source=$sha;protocol=1;sha256=(Get-FileHash "$out/winoptimus_flash.exe" -Algorithm SHA256).Hash.ToLower()} | ConvertTo-Json -Compress | Set-Content -Encoding utf8 "$out/motor.json"
+@{source=$sha;protocol=2;sha256=(Get-FileHash "$out/winoptimus_flash.exe" -Algorithm SHA256).Hash.ToLower()} | ConvertTo-Json -Compress | Set-Content -Encoding utf8 "$out/motor.json"
 $v=& "$out/winoptimus_flash.exe" --version | ConvertFrom-Json
-if ($LASTEXITCODE -ne 0 -or $v.engine -ne 'FlashTester 0.4.1' -or $v.protocol -ne 1) {throw 'Invalid engine protocol'}
+if ($LASTEXITCODE -ne 0 -or $v.engine -ne 'FlashTester 0.4.1' -or $v.protocol -ne 2) {throw 'Invalid engine protocol'}
 # Non-destructive native refusal: the adapter must reject disk arguments and C: with no write.
 # Actions enables native-command error handling. Test expected nonzero exit
 # inside Python so a successful refusal does not fail the PowerShell step.

@@ -67,9 +67,9 @@ def aguardar(pred):
 for modo in (0,1):
     saude.tipo_teste.setCurrentIndex(modo)
     assert saude.testar.isEnabled()
-    def flash(p,rapido,cancel,progress):
+    def flash(p,rapido,cancel,progress,limpar_autorizado=False):
         assert rapido==bool(modo) and p["DriveLetter"]=="E"
-        progress("Writing",4,8)
+        progress("Writing",4,8,(1,)*160)
         return dict(status="ok",mensagem="Resultado de homologação",estados=(2,2) if rapido else (),verificados=8192,cobertura=8192)
     with patch("tela_saude_discos.prevalidar_flash",return_value=("volume",900*2**20)) as pre,patch("tela_saude_discos.confirmar",return_value=True) as confirm,patch("tela_saude_discos.executar_flash",side_effect=flash) as motor:
         saude.testar.click()
@@ -84,8 +84,8 @@ with patch("tela_saude_discos.prevalidar_flash",return_value=("volume",900*2**20
 # Active cancellation and actual consecutive clicks, no disk writes in this Qt test.
 from threading import Event
 entered=Event()
-def cancel_motor(p,rapido,cancel,progress):
-    entered.set();progress("Writing",1,8)
+def cancel_motor(p,rapido,cancel,progress,limpar_autorizado=False):
+    entered.set();progress("Writing",1,8,(1,)*160)
     assert cancel.wait(4)
     return dict(status="cancelled",mensagem="Cancelamento confirmado",estados=(),verificados=0,cobertura=0)
 saude.tipo_teste.setCurrentIndex(0)

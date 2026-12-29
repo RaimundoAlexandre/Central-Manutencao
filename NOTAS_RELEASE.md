@@ -1,3 +1,8 @@
+## 1.4.23 — candidato de homologação
+
+- Mapa por posições e eventos reais de gravação e releitura, com regiões não amostradas preservadas.
+- Reconhecimento e limpeza explícita dos resíduos de teste anteriores, sem liberar arquivos desconhecidos.
+
 ## 1.4.22 — candidato de homologação
 
 - Corrige o ciclo de cancelamento e a limpeza segura dos arquivos temporários do FlashTester.
