@@ -1,3 +1,10 @@
+## WinOptimus 1.4.20
+
+- Autenticidade e capacidade: novo teste rápido por amostragem de até 576 regiões, com gravação, releitura, restauração e verificação da restauração.
+- Preserva o teste completo como padrão. Teste rápido limitado a mídias físicas USB/SD/MMC vazias e validadas, com acesso exclusivo; VHDs e discos internos não recebem gravações diretas.
+- Resultado amostral não certifica capacidade integral; falhas de restauração recebem alerta explícito. Usar somente mídia descartável com backup.
+- Novas regressões automatizadas de identificação, limites, cancelamento e restauração.
+
 ## WinOptimus 1.4.19
 
 - Autenticidade e capacidade: corrige o falso bloqueio em partições MBR comuns quando o Windows omite atributos de proteção, mediante confirmação independente da condição do volume.

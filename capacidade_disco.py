@@ -121,7 +121,7 @@ def candidatos(discos):
     for d in discos:
         for p in d.get("Partitions",[]):
             if not motivo(d,p):
-                row=dict(p,DiskNumber=d["Number"],DiskUniqueId=d.get("UniqueId"),DiskPath=d.get("Path"),DiskSize=d.get("Size"),BusType=d["BusType"],Model=d.get("Name"))
+                row=dict(p,DiskNumber=d["Number"],DiskUniqueId=d.get("UniqueId"),DiskPath=d.get("Path"),DiskSize=d.get("Size"),BusType=d["BusType"],Model=d.get("Name"),DiskBootFromDisk=d.get("BootFromDisk"),DiskIsClustered=d.get("IsClustered"),DiskPartitionStyle=d.get("PartitionStyle"),DiskIsBoot=d.get("IsBoot"),DiskIsSystem=d.get("IsSystem"),DiskIsOffline=d.get("IsOffline"),DiskIsReadOnly=d.get("IsReadOnly"))
                 if d.get("VhdTeste"):row["VhdTeste"]=d["VhdTeste"]
                 rows.append(row)
     return rows
@@ -181,11 +181,12 @@ def conferir_pasta_vazia(raiz,imagem=None):
                 raise ValueError("A mídia deve estar vazia. Faça backup e remova os arquivos antes de testar.")
     if imagem and not achou:raise ValueError("Imagem de teste indisponível no USB autorizado.")
 
-def revalidar(alvo):
+def revalidar(alvo,politica=None):
     """Reconsulta o inventário; impede substituição de mídia e pagefile."""
     from consultas_windows import mapa_discos
     encontrados=[p for p in candidatos(mapa_discos()) if identidade(p)==identidade(alvo)]
     if len(encontrados)!=1:raise ValueError("Mídia alterada ou não elegível.")
+    if politica:politica(encontrados[0])
     letra=alvo["DriveLetter"]
     prova=alvo.get("VhdTeste")
     letras=[letra]+([prova["HostLetter"]] if prova else [])

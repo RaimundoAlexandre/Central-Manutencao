@@ -1,0 +1,22 @@
+# Verificação rápida de capacidade — preparação
+
+Base: WinOptimus 1.4.19, commit `7824cd38b66c9ea610eaa5a68e334a54186b04b2`.
+
+## Pesquisa preventiva e decisões
+
+- [GRC ValiDrive — detalhes](https://www.grc.com/validrive/ui-details.htm) e [FAQ](https://www.grc.com/validrive/faq.htm): amostragem distribuída com gravação, releitura e restauração; não equivale à verificação integral. Implementação própria, sem copiar código ou interface.
+- [Microsoft FSCTL_LOCK_VOLUME](https://learn.microsoft.com/windows/win32/api/winioctl/ni-winioctl-fsctl_lock_volume): exigir exclusividade; abortar se houver arquivos abertos, sem desmontar forçosamente.
+- [Microsoft IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS](https://learn.microsoft.com/windows/win32/api/winioctl/ni-winioctl-ioctl_volume_get_volume_disk_extents) e [IOCTL_STORAGE_GET_DEVICE_NUMBER](https://learn.microsoft.com/windows-hardware/drivers/ddi/ntddstor/ni-ntddstor-ioctl_storage_get_device_number): exigir correlação de uma única extensão, dispositivo e partição no mesmo handle.
+- [Microsoft File Buffering](https://learn.microsoft.com/windows/win32/fileio/file-buffering), [STORAGE_ACCESS_ALIGNMENT_DESCRIPTOR](https://learn.microsoft.com/windows/win32/api/winioctl/ns-winioctl-storage_access_alignment_descriptor) e [IOCTL_DISK_GET_LENGTH_INFO](https://learn.microsoft.com/windows/win32/api/winioctl/ni-winioctl-ioctl_disk_get_length_info): buffers e posições alinhados, sem acessar a tabela de partição nem os limites reservados.
+- Modo completo segue como padrão; motor de arquivos existente permanece. Modo rápido independente: até 576 amostras distribuídas no volume montado autorizado, em ordem aleatória, blocos de 4 KiB ou maiores conforme alinhamento, margens de 1 MiB. Salvar originais em RAM antes de escrever, gravar padrões distintos, flush, verificar, restaurar e verificar restauração. Resultado não certifica regiões não amostradas, marca ou capacidade física total.
+- Segurança: somente volumes vazios, descartáveis USB/SD/MMC físicos, com identidade/estado confirmados; proteger disco 0, sistema, boot, internos, VHD, transportes ambíguos, volumes múltiplos/ocultos/somente leitura. Nenhuma gravação via PhysicalDrive. Revalidar inventário e handle antes/depois de exclusividade; não aceitar bypass no rápido. VHD de laboratório permanece limitado ao modo completo sob opt-in existente.
+- Risco residual: mesmo volume vazio tem metadados; interrupção abrupta, remoção ou mídia defeituosa podem causar corrupção; originais estão apenas em RAM, não há journal de recuperação persistente. Testar somente mídia dispensável e fazer backup. Controladores podem mascarar erros; a prova amostral não substitui integral. VHD dinâmico não reproduz necessariamente endereços falsos de firmware.
+
+## Validação
+
+- Linux: 47 casos executados nos módulos de segurança existentes e rápido, com dependência Windows `sistema` isolada por stub que falha se chamada sem mock; 45 aprovados, 2 testes Windows-only pulados. Compilação sintática dos módulos alterados aprovada. Nenhum disco real recebeu gravações.
+- Cobertura: geometria/limites, transportes e proteção, atributos MBR nulos com confirmação, divergência de identidade/extensão/bus, lock recusado, troca após lock, falhas de leitura/gravação parcial/flush/restauração, alias de armazenamento, cancelamento e desconexão; regressão do modo completo.
+- Pipeline Windows: incluir suíte rápida e teste de seleção UI, sem execução destrutiva em hardware do runner. Revisar eventuais falhas antes de publicação. Validação native e Qt ainda não executada localmente.
+- Validação orgânica indispensável: Windows 10/11 x64, app elevado e pendrive descartável vazio, com VHD desmontado e arquivo removido; confirmar rápido selecionável em USB e bloqueado em volume interno e virtual; testar bloqueio com arquivo aberto, concluir rápido e checar releitura/restauração, verificar se volume continua íntegro, testar cancelamento; depois executar modo completo em mídia descartável e teste de VHD opt-in. Se qualquer precondição falhar, não relaxar bloqueios. Não realizar teste bruto em disco interno. O VHD de 32 GiB em USB de 14,6 GiB é teste do completo, não evidência de detecção rápida de firmware falso.
+
+Implementação autorizada em 29/12/2026, candidata 1.4.20. Revalidação local de 47 casos também com os módulos originais do projeto (45 aprovados, 2 Windows-only pulados); compilação sintática aprovada. Publicação condicionada ao pipeline existente, sem gravações em disco real do runner. A validação orgânica permanece necessária.
