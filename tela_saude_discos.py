@@ -101,7 +101,7 @@ class TelaSaudeDiscos(QDialog):
         elif self.modo=="lista":
             self.carregado=True;self.alvos=[] if isinstance(r,Exception) else r;self.combo.clear()
             for nome,p,motivo in self.alvos:
-                self.combo.addItem(nome+(" · protegido" if motivo else ""),p)
+                self.combo.addItem(nome+(" · protegido" if motivo else " · VHD de teste" if p and p.get("VhdTeste") else ""),p)
                 self.combo.setItemData(self.combo.count()-1,motivo,Qt.ToolTipRole)
             self.etapa.setText("Selecione a unidade para consultar sua elegibilidade." if self.alvos else "Nenhuma unidade encontrada.")
             if isinstance(r,Exception):self.etapa.setText("Consulta indisponível.")
@@ -116,7 +116,7 @@ class TelaSaudeDiscos(QDialog):
             elif r["cancelado"]:estado="Teste cancelado"
             elif v==t:estado="Espaço testado íntegro"
             else:estado="Teste inconclusivo"
-            self.etapa.setText(f"{estado} · {formatar('Size',v*BLOCO)} verificados de {formatar('Size',r['livre'])} livres. "+r.get("detalhe",""))
+            self.etapa.setText(f"{estado} · {formatar('Size',v*BLOCO)} verificados de {formatar('Size',r['livre'])} livres · {formatar('Size',r['gravados']*BLOCO)} gravados. "+r.get("detalhe",""))
     def receber(self,aba,r):
         """Cartões enxutos; relatório completo permanece sob demanda."""
         while self.cards.count():
@@ -159,7 +159,8 @@ class TelaSaudeDiscos(QDialog):
     def autorizar(self,p):
         """Confirma só após preflight; a operação ainda revalida antes de gravar."""
         if self.job or getattr(self.parent(),"busy",False):return
-        if not confirmar(self,f"{p['DriveLetter']}: — {p.get('Model')}\nUse apenas mídia vazia, com backup. Uma capacidade adulterada pode corromper o sistema de arquivos. O teste grava arquivos temporários e pode demorar horas.","Iniciar teste"):return
+        aviso_vhd="\nVHD de diagnóstico: o pendrive anfitrião é descartável e pode ficar sem espaço; não remova durante o teste." if p.get("VhdTeste") else ""
+        if not confirmar(self,f"{p['DriveLetter']}: — {p.get('Model')}\nUse apenas mídia vazia, com backup. Uma capacidade adulterada pode corromper o sistema de arquivos. O teste grava arquivos temporários e pode demorar horas."+aviso_vhd,"Iniciar teste"):return
         self.cancelar.clear();self.inicio=time.monotonic();self.barra.setValue(0);self.mapa.set(0,0,0,None);self.etapa.setText("Revalidando a mídia…")
         self.executar("teste",lambda:verificar(dict(p),self.cancelar,self.andamento.emit))
     def atualizar_progresso(self,fase,g,v,t,erro):

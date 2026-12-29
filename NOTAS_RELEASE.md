@@ -1,3 +1,10 @@
+## WinOptimus 1.4.19
+
+- Autenticidade e capacidade: corrige o falso bloqueio em partições MBR comuns quando o Windows omite atributos de proteção, mediante confirmação independente da condição do volume.
+- Modo de laboratório opcional para a imagem virtual descartável WinOptimusTeste.vhdx hospedada em USB autorizado. Discos internos, do sistema e VHDs não autorizados continuam bloqueados.
+- O resultado distingue bytes gravados e verificados. Falhas de gravação não comprovam, isoladamente, falsificação; mídias físicas ainda exigem validação prática.
+- Amplia regressões de segurança antes da geração do instalador.
+
 ## WinOptimus 1.4.18
 
 - Busca de arquivos: enumeração Rust NTFS com até quatro leitores e buffers limitados, mantendo o SQLite e o fallback integral Python.

@@ -116,7 +116,7 @@ def mapa_discos():
         [ordered]@{Number=$d.Number;Name=$d.FriendlyName;Size=$d.Size;UniqueId=$d.UniqueId;Path=$d.Path;SerialNumber=$d.SerialNumber;BusType=$d.BusType.ToString();
             PartitionStyle=$d.PartitionStyle.ToString();BootFromDisk=$d.BootFromDisk;IsClustered=$d.IsClustered;HealthStatus=$d.HealthStatus.ToString();IsBoot=$d.IsBoot;IsSystem=$d.IsSystem;IsOffline=$d.IsOffline;IsReadOnly=$d.IsReadOnly;LargestFreeExtent=$d.LargestFreeExtent;
             Partitions=@($particoes | Where-Object DiskNumber -eq $d.Number |
-            Sort-Object Offset | ForEach-Object {$p=$_;$v=Get-Volume -Partition $p -ErrorAction SilentlyContinue; if(!$v -and $p.DriveLetter -and [int][char]$p.DriveLetter -ne 0){$v=Get-Volume -DriveLetter $p.DriveLetter -ErrorAction SilentlyContinue};$p | Select-Object DiskNumber,PartitionNumber,DriveLetter,Type,Offset,Size,IsSystem,IsBoot,IsHidden,IsReadOnly,IsOffline,Guid,UniqueId,GptType,@{n='MbrType';e={if($d.PartitionStyle -eq 'MBR'){[int]$p.MbrType}else{$null}}},@{n='DiskUniqueId';e={$d.UniqueId}},@{n='BusType';e={$d.BusType.ToString()}},@{n='FileSystem';e={$v.FileSystem}},@{n='FileSystemLabel';e={$v.FileSystemLabel}},@{n='VolumePath';e={if($v.Path){$v.Path}else{@($p.AccessPaths | Where-Object {$_ -like '*Volume{*}'}) | Select-Object -First 1}}},@{n='VolumeSize';e={$v.Size}},@{n='SizeRemaining';e={$v.SizeRemaining}}})}
+            Sort-Object Offset | ForEach-Object {$p=$_;$v=Get-Volume -Partition $p -ErrorAction SilentlyContinue; if(!$v -and $p.DriveLetter -and [int][char]$p.DriveLetter -ne 0){$v=Get-Volume -DriveLetter $p.DriveLetter -ErrorAction SilentlyContinue};$p | Select-Object DiskNumber,PartitionNumber,DriveLetter,Type,Offset,Size,IsSystem,IsBoot,IsHidden,IsReadOnly,IsOffline,@{n='OperationalStatus';e={$p.OperationalStatus.ToString()}},Guid,UniqueId,GptType,@{n='MbrType';e={if($d.PartitionStyle -eq 'MBR'){[int]$p.MbrType}else{$null}}},@{n='DiskUniqueId';e={$d.UniqueId}},@{n='BusType';e={$d.BusType.ToString()}},@{n='FileSystem';e={$v.FileSystem}},@{n='FileSystemLabel';e={$v.FileSystemLabel}},@{n='VolumePath';e={if($v.Path){$v.Path}else{@($p.AccessPaths | Where-Object {$_ -like '*Volume{*}'}) | Select-Object -First 1}}},@{n='VolumeSize';e={$v.Size}},@{n='SizeRemaining';e={$v.SizeRemaining}}})}
     })
     ConvertTo-Json -InputObject $discos -Depth 5 -Compress
     """)
@@ -139,6 +139,14 @@ def mapa_discos():
                     buf=C.create_unicode_buffer(128)
                     if fn(part["DriveLetter"]+":\\",buf,len(buf)):part["VolumePath"]=buf.value
                 except (AttributeError,OSError):pass
+    # Não transforme null em False: a evidência independente fica separada.
+    from capacidade_disco import mbr_comum,somente_leitura_volume,tipo_vhd,caminho_vhd_teste,marcar_vhd_teste
+    for d in dados:
+        if d.get("BusType") not in ("USB","SD","MMC") and not (caminho_vhd_teste() and tipo_vhd(d)):continue
+        for p in d.get("Partitions",[]):
+            if mbr_comum(d,p) and (p.get("IsHidden") is None or p.get("IsReadOnly") is None):
+                p["VolumeReadOnly"]=somente_leitura_volume(p.get("VolumePath"))
+    marcar_vhd_teste(dados)
     return dados
 
 
