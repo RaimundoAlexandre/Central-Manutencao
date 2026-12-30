@@ -1,3 +1,19 @@
+## WinOptimus 1.4.24 — versão estável
+
+- Verificação de capacidade rápida e completa com FlashTester, mapa de gravação e releitura em tempo real e cancelamento cooperativo, homologados em pendrive físico na versão 1.4.23.
+- Confirmação na própria tela, sem pop-up, com aviso explícito antes da gravação e da limpeza de resíduos conhecidos.
+- Fases de amostragem em português. Proteções de discos internos, identificação e revalidação do alvo preservadas. A amostragem não certifica a capacidade integral.
+
+## 1.4.23 — candidato de homologação
+
+- Mapa por posições e eventos reais de gravação e releitura, com regiões não amostradas preservadas.
+- Reconhecimento e limpeza explícita dos resíduos de teste anteriores, sem liberar arquivos desconhecidos.
+
+## 1.4.22 — candidato de homologação
+
+- Corrige o ciclo de cancelamento e a limpeza segura dos arquivos temporários do FlashTester.
+- Exige teste nativo em VHD descartável antes de gerar instalador; preserva o bloqueio de discos internos e virtuais em produção.
+
 ## WinOptimus 1.4.21
 
 - Candidato: novo motor FlashTester (MIT) para verificação de capacidade rápida e completa por arquivos temporários em USB/SD/MMC físicos. Não expõe operações raw de gravação, reparo ou formatação.

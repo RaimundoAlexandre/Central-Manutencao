@@ -1,8 +1,8 @@
 name: Publicar WinOptimus
 on:
   push:
-    branches: [main]
-    paths: ['versao.py']
+    branches: [main, homologacao-flash]
+    paths: ['versao.py', 'flash_engine/**', 'mapa_flash.py', 'capacidade_flash.py']
   workflow_dispatch:
     inputs:
       recover_run:
@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   gerar:
-    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || inputs.recover_run == '')
+    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/homologacao-flash') && (github.event_name != 'workflow_dispatch' || inputs.recover_run == '')
     runs-on: windows-2025
     timeout-minutes: 35
     outputs:
@@ -42,6 +42,13 @@ jobs:
           $version = (python -c "from versao import VERSION; print(VERSION)").Trim()
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Versão inválida' }
           $tag = "v$version"
+          if ($version -eq "1.4.23" -and $env:GITHUB_REF -eq "refs/heads/main") {
+            "tag=$tag" >> $env:GITHUB_OUTPUT
+            "version=$version" >> $env:GITHUB_OUTPUT
+            "existing=true" >> $env:GITHUB_OUTPUT
+            Write-Host "Candidato: use o artefato homologado na branch, sem recompilar."
+            exit 0
+          }
           "tag=$tag" >> $env:GITHUB_OUTPUT
           "version=$version" >> $env:GITHUB_OUTPUT
           $existing = gh release view $tag --json isDraft 2>$null
@@ -53,6 +60,12 @@ jobs:
             "existing=false" >> $env:GITHUB_OUTPUT
           }
           exit 0
+      - name: Compilar motor FlashTester restrito
+        if: steps.versao.outputs.existing == 'false'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force .buildenv | Out-Null
+          & flash_engine/preparar.ps1
       - name: Localizar Inno Setup
         if: steps.versao.outputs.existing == 'false'
         shell: pwsh
@@ -82,16 +95,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Auditor indisponível' }
           python -m pip_audit --path .buildenv/Lib/site-packages --strict --format json --output auditoria-dependencias.json
           if ($LASTEXITCODE -ne 0) { if (Test-Path auditoria-dependencias.json) { Get-Content auditoria-dependencias.json }; throw 'Auditoria de dependências não aprovada' }
+      - name: Homologar motor nativo em VHD descartável (cancelar, rápido e completo)
+        if: steps.versao.outputs.existing == 'false'
+        shell: pwsh
+        run: |
+          & flash_engine/testar_nativo.ps1
       - name: Compilar motor Rust e registrar licenças
         if: steps.versao.outputs.existing == 'false'
         shell: pwsh
         run: |
           & .github/workflows/preparar-rust.ps1
-      - name: Compilar motor FlashTester restrito
-        if: steps.versao.outputs.existing == 'false'
-        shell: pwsh
-        run: |
-          & flash_engine/preparar.ps1
       - name: Verificar interface e regressões antes da compilação
         if: steps.versao.outputs.existing == 'false'
         shell: pwsh
@@ -132,7 +145,7 @@ jobs:
           # internamente para medir viewports exatos.
           $env:QT_QPA_PLATFORM = 'windows'
           # As etapas da modernização são regressões obrigatórias do candidato final.
-          foreach ($t in @('testar_fundacao_visual.py','testar_painel.py','testar_otimizacoes.py','testar_programas.py','testar_consultas_visuais.py','testar_armazenamento_reversao.py','testar_visual.py','testar_auditoria.py','testar_correcoes_141.py','testar_discos_142.py','testar_capacidade_segura.py','testar_capacidade_rapida.py','testar_capacidade_flash.py','testar_refinamentos_148.py','testar_refinamentos_149.py')) {
+          foreach ($t in @('testar_fundacao_visual.py','testar_painel.py','testar_otimizacoes.py','testar_programas.py','testar_consultas_visuais.py','testar_armazenamento_reversao.py','testar_visual.py','testar_auditoria.py','testar_correcoes_141.py','testar_discos_142.py','testar_capacidade_segura.py','testar_capacidade_rapida.py','testar_capacidade_flash.py','testar_mapa_flash.py','testar_refinamentos_148.py','testar_refinamentos_149.py')) {
             if ($t -in @('testar_auditoria.py','testar_correcoes_141.py')) { $env:QT_QPA_PLATFORM = 'offscreen' }
             # As dimensões do diálogo de discos são verificadas no renderizador Windows real.
             if ($t -eq 'testar_discos_142.py') { $env:QT_QPA_PLATFORM = 'windows' }
@@ -207,10 +220,10 @@ jobs:
           .\.buildenv\Scripts\python.exe testar_atualizacoes.py
           if ($LASTEXITCODE -ne 0) { throw 'Migração direta não validada' }
       - name: Disponibilizar instalador de homologação
-        if: steps.versao.outputs.existing == 'false' && steps.versao.outputs.version == '1.4.21'
+        if: steps.versao.outputs.existing == 'false' && steps.versao.outputs.version == '1.4.23'
         uses: actions/upload-artifact@v4
         with:
-          name: WinOptimus-homologacao-1.4.21
+          name: WinOptimus-homologacao-1.4.23
           path: |
             release/WinOptimus-Setup.exe
             release/WinOptimus-Setup.exe.sha256
@@ -229,7 +242,7 @@ jobs:
   publicar:
     needs: gerar
     # 1.4.21: build candidato, homologação física e recuperação do mesmo artefato, sem outro commit.
-    if: always() && github.ref == 'refs/heads/main' && ((needs.gerar.result == 'success' && needs.gerar.outputs.existing == 'false' && needs.gerar.outputs.version != '1.4.21') || (github.event_name == 'workflow_dispatch' && inputs.recover_run != ''))
+    if: always() && github.ref == 'refs/heads/main' && ((needs.gerar.result == 'success' && needs.gerar.outputs.existing == 'false' && needs.gerar.outputs.version != '1.4.21' && needs.gerar.outputs.version != '1.4.22' && needs.gerar.outputs.version != '1.4.23') || (github.event_name == 'workflow_dispatch' && inputs.recover_run != ''))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -258,7 +271,7 @@ jobs:
           d=json.load(open("source.json"))
           sha=d["headSha"]
           assert re.fullmatch(r"[0-9a-f]{40}",sha)
-          if d["headBranch"]=="main":
+          if d["headBranch"] in ("main","homologacao-flash"):
               assert d["workflowName"]=="Publicar WinOptimus"
               assert any(j["name"]=="gerar" and j["conclusion"]=="success" for j in d["jobs"])
               assert sha==os.environ["GITHUB_SHA"], "A main não corresponde ao candidato testado"
@@ -335,3 +348,42 @@ jobs:
           printf '## Download oficial\n\n[Baixar WinOptimus-Setup.exe](https://github.com/%s/releases/download/%s/WinOptimus-Setup.exe)\n\n' "$GITHUB_REPOSITORY" "$TAG" > release-notes.md
           cat NOTAS_RELEASE.md >> release-notes.md
           gh release edit "$TAG" --notes-file release-notes.md --draft=false --latest
+  limpar_homologacoes:
+    needs: [gerar, publicar]
+    if: github.ref == 'refs/heads/main' && needs.publicar.result == 'success' && needs.gerar.outputs.version == '1.4.24'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Remover somente instaladores de homologação substituídos
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Somente artefatos dos três candidatos aprovados/substituídos.
+          # Preserva releases estáveis, código, logs e outros experimentos.
+          gh release view v1.4.24 --json isDraft,isPrerelease | python -c 'import json,sys; r=json.load(sys.stdin); assert not r["isDraft"] and not r["isPrerelease"]'
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" > artifacts.json
+          python - <<'PYARTIFACTS'
+          import json,os,subprocess
+          targets={
+              18150026471:("WinOptimus-homologacao-1.4.21",52532125184),
+              18149459413:("WinOptimus-release",52532125184),
+              18152433837:("WinOptimus-homologacao-1.4.22",52540742201),
+              18154305877:("WinOptimus-release",52540742201),
+              18191557657:("WinOptimus-homologacao-1.4.23",52632168630),
+              18191048430:("WinOptimus-release",52632168630),
+          }
+          records={a["id"]:a for page in json.load(open("artifacts.json")) for a in page["artifacts"]}
+          for aid,(name,run) in targets.items():
+              a=records.get(aid)
+              if a is not None:
+                  assert (a["name"],a["workflow_run"]["id"])==(name,run),aid
+          for aid in targets:
+              if aid in records:
+                  subprocess.check_call(["gh","api","--method","DELETE",f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/artifacts/{aid}"])
+                  print(f"Artefato de homologação removido: {aid}")
+          PYARTIFACTS
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" | python -c 'import json,sys; assert not {18150026471,18149459413,18152433837,18154305877,18191557657,18191048430}.intersection(a["id"] for p in json.load(sys.stdin) for a in p["artifacts"])'
