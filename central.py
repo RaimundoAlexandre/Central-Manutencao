@@ -1,6 +1,11 @@
 """Ponto de entrada WinOptimus. Mantém a interface pública usada pelos testes."""
 import ctypes
 import sys
+
+# O auxiliar usa somente Win32; não inicia Qt, atualização ou mutex da interface.
+if __name__=="__main__" and len(sys.argv)>=3 and sys.argv[1]=="--run-restricted":
+    from processo_restrito import executar_argumentos
+    sys.exit(executar_argumentos(sys.argv[2:]))
 from PySide6.QtCore import QLocale, QLibraryInfo, QTranslator
 from PySide6.QtWidgets import QApplication, QMessageBox
 from janela import Window

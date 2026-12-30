@@ -9,6 +9,7 @@ from sistema import ROOT, SYS
 from componentes import painel,barra_progresso,label
 import ferramentas as ferramentas_ext
 import os
+from processo_restrito import comando as comando_restrito
 
 
 def youtube_valido(url):
@@ -123,14 +124,13 @@ def midia(parent):
                 args += ["-x","--audio-format","mp3","--audio-quality",qualidade.currentText()+"K"]
             if capa.isChecked(): args += ["--embed-metadata","--embed-thumbnail"]
             args += ["--",url]
-        # A aplicação está elevada; nunca executar binários encontrados sem
-        # mostrar seus caminhos e obter confirmação específica.
+        # Mantém a revisão da procedência; execução administrativa não é necessária.
         ferramentas = [ff] if local else [yt, ff, probe, deno]
         aviso = QMessageBox(dlg)
         aviso.setIcon(QMessageBox.Warning)
         aviso.setWindowTitle("Confirmar ferramentas externas")
         aviso.setTextFormat(Qt.PlainText)
-        aviso.setText("Os seguintes executáveis serão utilizados com privilégios administrativos. Confira a procedência e a assinatura digital.")
+        aviso.setText("Os seguintes executáveis serão utilizados sem privilégios administrativos. Confira a procedência e a assinatura digital.")
         aviso.setInformativeText("\n".join(str(p) for p in ferramentas))
         aviso.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
         aviso.setDefaultButton(QMessageBox.No)
@@ -149,7 +149,10 @@ def midia(parent):
                 args[0:0] = ["--ffmpeg-location", str(ff.parent)]
         processo.setProcessEnvironment(env)
         processo.setWorkingDirectory(str(exe.parent))
-        processo.start(str(exe),args)
+        try:
+            cmd=comando_restrito(exe,args);processo.start(cmd[0],cmd[1:])
+        except OSError as erro:
+            texto.appendPlainText(str(erro));atualizar();parar.setEnabled(False)
     iniciar.clicked.connect(executar)
     def cancelar():
         if processo.state() != QProcess.NotRunning:

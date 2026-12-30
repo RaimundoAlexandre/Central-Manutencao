@@ -192,5 +192,50 @@ for tema in ("escuro","claro"):
         barra.setValue(0);roda(tabela.viewport(),120);roda(p,120)
         assert posicoes()==antes and barra.value()==0
         assert w.grab().save(str(dest/f"pagina-programas-{tema}-{largura}.png"))
+# Atualização incremental em widgets reais: não refaz a consulta WinGet sem alteração.
+from painel_programas import consulta_incremental,assinatura_inventario
+base=[{"DisplayName":f"Aplicativo {i:02d}","DisplayVersion":"1.0","Publisher":"Teste",
+       "PSPath":f"reg-{i}","UninstallString":r"C:\\Teste\\uninstall.exe"} for i in range(35)]
+with patch("painel_programas.consultar",return_value=(list(reversed(base)),None)) as consulta:
+    assert consulta_incremental(assinatura_inventario(base)) is None
+    consulta.assert_called_once_with("inventario",False)
+mudar=[dict(x) for x in base if x["PSPath"]!="reg-3"]
+mudar[4]["DisplayVersion"]="2.0";mudar.append({"DisplayName":"Aplicativo Novo","DisplayVersion":"1.0","PSPath":"novo"})
+with patch("painel_programas.consultar",side_effect=[(mudar,None),([],None),RuntimeError("WinGet")]):
+    upd=consulta_incremental(assinatura_inventario(base))
+assert upd[0]==mudar and isinstance(upd[1]["upgrade"],RuntimeError)
+with patch("painel_programas.comando",return_value=[r"C:\\Teste\\uninstall.exe"]):
+    p.mode="inventario";p.receber(base)
+    p.search.setText("Aplicativo");p.ordem.setCurrentIndex(0)
+    t=p.tables["inventario"];item=t.item(10,0);widget=t.cellWidget(10,6);item.setCheckState(Qt.Checked);t.selectRow(10)
+    t.verticalScrollBar().setValue(min(8,t.verticalScrollBar().maximum()));rolagem=t.verticalScrollBar().value()
+    p.receber_monitor(None);assert t.item(10,0) is item
+    p.receber_monitor(RuntimeError("Consulta temporariamente indisponível"));assert t.rowCount()==len(base)
+    p.receber_monitor((mudar,{"list":([],None),"upgrade":([],None)}))
+    assert t.rowCount()==len(mudar) and p.search.text()=="Aplicativo" and p.ordem.currentIndex()==0
+    assert item.checkState()==Qt.Checked and item.data(Qt.UserRole+2)=="reg-10" and t.currentItem() is item
+    assert t.cellWidget(item.row(),6) is widget
+    assert t.verticalScrollBar().value()==rolagem
+    assert not any(t.item(i,0).data(Qt.UserRole+2)=="reg-3" for i in range(t.rowCount()))
+    # Identidade alterada só no comando não conserva uma marca desatualizada.
+    muda_comando=[dict(x) for x in mudar]
+    next(x for x in muda_comando if x["PSPath"]=="reg-10")["UninstallString"]=r"C:\\Outro\\novo.exe"
+    p.receber_monitor((muda_comando,{"list":([],None),"upgrade":([],None)}));assert item.checkState()==Qt.Unchecked
+    # O timer não funciona fora da aba ou quando a janela está oculta.
+    w.live=True;p.estado_monitor();assert p.timer_inventario.isActive() and p.timer_inventario.interval()==60_000
+    from time import monotonic,sleep
+    def aguardar_monitor():
+        fim=monotonic()+5
+        while p.monitor_job and monotonic()<fim:app.processEvents();sleep(.01)
+        assert p.monitor_job is None
+    with patch("painel_programas.consulta_incremental",return_value=None) as consulta:
+        p.monitorar_inventario();j=p.monitor_job;assert j is not None and p.job is None
+        p.monitorar_inventario();assert p.monitor_job is j
+        aguardar_monitor();consulta.assert_called_once()
+    with patch("painel_programas.consulta_incremental",return_value=([],{"list":([],None),"upgrade":([],None)})):
+        p.monitorar_inventario();p.geracao_inventario+=1
+        aguardar_monitor();assert t.rowCount()==len(mudar),"Resultado obsoleto aplicado."
+    p.hide();app.processEvents();assert not p.timer_inventario.isActive()
+    w.live=False;p.show();app.processEvents()
 w.close()
 print("Programas: inventário independente, seleção, revalidação, catálogo, nativos, resíduos e capturas aprovados.")

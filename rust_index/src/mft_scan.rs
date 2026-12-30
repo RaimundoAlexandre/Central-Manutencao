@@ -177,7 +177,7 @@ impl MftScanner {
             || !(1..=8192).contains(&limit) {
             return Err(pyo3::exceptions::PyValueError::new_err("Curso MFT inválido"));
         }
-        let (next,count)=py.allow_threads(|| {
+        let (next,count)=py.detach(|| {
             walk_records(handle,record_size,cursor,limit,|reference,meta:Option<Metadata>| {
                 if let Some((size,ticks,names))=meta {
                     for (parent,name) in names {
@@ -199,7 +199,7 @@ impl MftScanner {
 
     fn next_batch(&mut self,py:Python<'_>,limit:usize)->PyResult<Batch> {
         if !(1..=8192).contains(&limit) {return Err(pyo3::exceptions::PyValueError::new_err("Lote inválido"))}
-        Ok(py.allow_threads(||self.scan(limit))?)
+        Ok(py.detach(||self.scan(limit))?)
     }
     fn approve_dirs(&mut self,approved:Vec<bool>)->PyResult<()> {
         if approved.len()!=self.offered.len() {return Err(pyo3::exceptions::PyValueError::new_err("Diretórios divergentes"))}
@@ -296,7 +296,7 @@ impl ParallelScanner {
         if limit < self.workers.len() || limit > 8192 {
             return Err(pyo3::exceptions::PyValueError::new_err("Lote inválido"));
         }
-        Ok(py.allow_threads(|| self.scan(limit))?)
+        Ok(py.detach(|| self.scan(limit))?)
     }
 
     /// Aplica aprovação antes de enfileirar; limita memória da fila de diretórios.

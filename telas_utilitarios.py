@@ -163,7 +163,7 @@ class TelaConversor(TarefaDialogo):
             ff=ferramentas.localizar("ff");probe=ferramentas.localizar("probe")
             if not ff or not probe:
                 self.status.setText("Localize FFmpeg e FFprobe ou obtenha a versão portátil oficial.");return
-            if not confirmar(self,"Executáveis externos com privilégios administrativos. Verifique a procedência:\n"+str(ff)+"\n"+str(probe),"Converter arquivos"):return
+            if not confirmar(self,"Executáveis externos sem privilégios administrativos. Verifique a procedência:\n"+str(ff)+"\n"+str(probe),"Converter arquivos"):return
             if not ferramentas._valid(ff) or not ferramentas._valid(probe):return
         formato=fmt.currentText();qualidade=qual.currentIndex();pasta=dest.text() or None
         self.status.setText("Preparando conversão…");self.ver_resultados.setEnabled(False)

@@ -135,7 +135,7 @@ impl Scanner {
         if !(1..=8192).contains(&limit) {
             return Err(PyValueError::new_err("Lote fora do intervalo 1–8192"));
         }
-        Ok(py.allow_threads(|| self.read_batch(limit))?)
+        Ok(py.detach(|| self.read_batch(limit))?)
     }
 
     /// Conserva as regras de exclusão Unicode decididas pelo Python.
@@ -150,7 +150,7 @@ impl Scanner {
     }
 }
 
-#[pymodule]
+#[pymodule(gil_used = true)]
 fn winoptimus_index(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Scanner>()?;
     #[cfg(windows)]

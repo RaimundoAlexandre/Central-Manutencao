@@ -101,7 +101,7 @@ pub fn mft_read_batch(py: Python<'_>, handle: usize, record_size: usize, referen
         || record_size%512 != 0 || references.len() > 4096 {
         return Err(PyValueError::new_err("Parâmetros MFT inválidos"));
     }
-    Ok(py.allow_threads(move || -> io::Result<Vec<ResultRow>> {
+    Ok(py.detach(move || -> io::Result<Vec<ResultRow>> {
         let mut buffer = vec![0u8;record_size+16];
         let mut results = Vec::with_capacity(references.len());
         for reference in references {
@@ -139,7 +139,7 @@ pub fn mft_walk_batch(py: Python<'_>, handle: usize, record_size: usize, cursor:
         || references.len()>100_000 {
         return Err(PyValueError::new_err("Parâmetros MFT inválidos"));
     }
-    Ok(py.allow_threads(move || -> io::Result<_> {
+    Ok(py.detach(move || -> io::Result<_> {
         use std::collections::HashSet;
         let wanted: HashSet<u64> = references.into_iter().collect();
         let mut results = Vec::new();

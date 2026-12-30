@@ -86,11 +86,25 @@ def localizar(key):
                          p/"smartmontools"/"bin", p/"Deno", p/"Programs"/"Deno",
                          p/"Programs"/"FFmpeg"/"bin", p/"Programs"/"3DP Chip",
                          p/"Microsoft"/"WinGet"/"Links"])
+    # Chocolatey instala FFmpeg em tools/ffmpeg/bin e publica um shim no PATH.
+    # Preferimos o executável real: shims podem abrir outro console, incompatível
+    # com a execução sem privilégios. Não executar ou interpretar arquivos .shim.
+    if key in ("ff","probe"):
+        choco=os.environ.get("ChocolateyInstall")
+        if not choco and os.environ.get("ProgramData"):
+            choco=str(Path(os.environ["ProgramData"])/"chocolatey")
+        if choco:
+            dirs.extend(Path(choco)/"lib"/pkg/"tools"/"ffmpeg"/"bin" for pkg in ("ffmpeg","ffmpeg-full","ffmpeg-shared"))
+        scoop=Path(os.environ.get("SCOOP") or str(Path.home()/"scoop"))
+        dirs.extend([scoop/"apps"/"ffmpeg"/"current"/"bin",scoop/"apps"/"ffmpeg-shared"/"current"/"bin"])
     dirs += [Path.home()/".deno"/"bin", Path.home()/"scoop"/"shims"]
     # Não procurar no diretório de trabalho implícito.
     dirs += _path_dirs()
     candidates.extend(d/n for d in dirs if d.is_absolute() for n in names)
     for p in candidates:
+        if key in ("ff","probe") and choco and p.parent==Path(choco)/"bin":
+            diretos=[Path(choco)/"lib"/pkg/"tools"/"ffmpeg"/"bin"/p.name for pkg in ("ffmpeg","ffmpeg-full","ffmpeg-shared")]
+            p=next((q for q in diretos if _valid(q)),p)
         if _nome_valido(key,p) and _valid(p):
             if key == "directx" and p.name.casefold() == "dxsetup.exe":
                 if not (p.parent / "dsetup.dll").is_file() or not any(p.parent.glob("*.cab")):

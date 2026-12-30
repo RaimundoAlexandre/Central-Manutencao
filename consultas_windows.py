@@ -107,8 +107,8 @@ def informacoes_rede():
         d["Dhcp"]={"Enabled":"Automática (DHCP)","Disabled":"Manual"}.get(d.get("Dhcp"),"Não informado")
     return dados
 
-def mapa_discos():
-    """Obtém geometria de discos e partições sem abrir ou alterar unidades."""
+def mapa_discos(para_recuperacao=False):
+    """Obtém geometria sem escrita; recuperação pode confirmar atributos MBR adicionais."""
     dados = read_json("""
     $particoes=@(Get-Partition -ErrorAction Stop)
     $discos=@(Get-Disk -ErrorAction Stop | Sort-Object Number | ForEach-Object {
@@ -142,7 +142,12 @@ def mapa_discos():
     # Não transforme null em False: a evidência independente fica separada.
     from capacidade_disco import mbr_comum,somente_leitura_volume,tipo_vhd,caminho_vhd_teste,marcar_vhd_teste
     for d in dados:
-        if d.get("BusType") not in ("USB","SD","MMC") and not (caminho_vhd_teste() and tipo_vhd(d)):continue
+        # Mantém a consulta homologada de capacidade exatamente como antes.
+        # Somente a recuperação pede evidência adicional de MBR físico/virtual.
+        permitido=d.get("BusType") in ("USB","SD","MMC") or (caminho_vhd_teste() and tipo_vhd(d))
+        if para_recuperacao:
+            permitido=permitido or d.get("BusType") in ("NVMe","SATA","ATA","SAS","SCSI") or tipo_vhd(d)
+        if not permitido:continue
         for p in d.get("Partitions",[]):
             if mbr_comum(d,p) and (p.get("IsHidden") is None or p.get("IsReadOnly") is None):
                 p["VolumeReadOnly"]=somente_leitura_volume(p.get("VolumePath"))

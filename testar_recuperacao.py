@@ -68,6 +68,29 @@ assert listar_destinos(origem, dados) == [destino]
 dados[1]["UniqueId"] = dados[0]["UniqueId"]
 assert not listar_destinos(origem, dados)
 
+# Evidência observada em pendrives MBR: null não significa False.
+mbr=disco(2);mbr.update(BusType="USB",PartitionStyle="MBR")
+mp=mbr["Partitions"][0]
+mp.update(MbrType=7,OperationalStatus="Online",IsHidden=None,IsReadOnly=None,VolumeReadOnly=False)
+assert len(volumes([mbr]))==len(volumes([mbr],destino=True))==1
+mp["VolumeReadOnly"]=True
+assert len(volumes([mbr]))==1 and not volumes([mbr],destino=True)
+mp["VolumeReadOnly"]=None
+assert not volumes([mbr]) and not volumes([mbr],destino=True)
+mp["VolumeReadOnly"]=False
+for campo,valor in (("IsHidden",True),("IsOffline",True),("MbrType",0x27),("OperationalStatus","Offline"),("VolumePath","E:\\")):
+    velho=mp[campo];mp[campo]=valor
+    assert not volumes([mbr]) and not volumes([mbr],destino=True),campo
+    mp[campo]=velho
+mp["IsSystem"]=True
+assert not volumes([mbr],destino=True)
+mp["IsSystem"]=False
+mbr["PartitionStyle"]="GPT"
+assert not volumes([mbr]) and not volumes([mbr],destino=True)
+mbr["PartitionStyle"]="MBR"
+mbr["IsReadOnly"]=True
+assert not volumes([mbr],destino=True)
+
 def mft_teste(ident, flags, nome, pai=5, pseq=1, seq=1):
     """Constrói registro FILE com atributos residentes e fixups para testar o parser."""
     d = bytearray(1024)
@@ -151,7 +174,7 @@ def teste_nativo():
     from consultas_windows import mapa_discos
     with tempfile.TemporaryDirectory(prefix="wo-recuperacao-") as tmp:
         anexos = []
-        def criar(nome, formato):
+        def criar(nome, formato, estilo="GPT"):
             vhd = Path(tmp) / (nome + ".vhd")
             script = Path(tmp) / (nome + ".txt")
             script.write_text(f'create vdisk file="{vhd}" maximum=256 type=fixed\nselect vdisk file="{vhd}"\nattach vdisk\n', encoding="ascii")
@@ -161,22 +184,22 @@ def teste_nativo():
             r = read_json(f"""
                 $d=Get-DiskImage -ImagePath {alvo} | Get-Disk
                 if(@($d).Count -ne 1 -or $d.BusType.ToString() -ne 'File Backed Virtual' -or $d.IsBoot -ne $false -or $d.IsSystem -ne $false -or $d.PartitionStyle -ne 'RAW'){{throw 'VHD não confirmado'}}
-                Initialize-Disk -InputObject $d -PartitionStyle GPT
+                Initialize-Disk -InputObject $d -PartitionStyle {estilo}
                 $p=New-Partition -DiskNumber $d.Number -UseMaximumSize -AssignDriveLetter
                 Format-Volume -Partition $p -FileSystem {formato} -Confirm:$false -Force | Out-Null
                 ConvertTo-Json -InputObject @($d.Number) -Compress
             """)
             assert len(r) == 1
             for _ in range(10):
-                vs = [v for v in volumes(mapa_discos(), virtual=True) if v.disco == r[0]]
+                vs = [v for v in volumes(mapa_discos(para_recuperacao=True), virtual=True) if v.disco == r[0]]
                 if len(vs) == 1:
                     return vs[0]
                 time.sleep(1)
             raise AssertionError("VHD sem volume elegível.")
         try:
-            destino = criar("destino", "NTFS")
-            for fs in ("NTFS", "FAT32", "exFAT"):
-                origem = criar("origem-" + fs, fs)
+            destino = criar("destino", "NTFS", "MBR")
+            for fs, estilo in (("NTFS","GPT"),("FAT32","MBR"),("exFAT","MBR")):
+                origem = criar("origem-" + fs, fs, estilo)
                 dados = b"WinOptimus recovery test " * 20
                 nome = "recuperar.txt"
                 raiz = Path(origem.letra + ":/")

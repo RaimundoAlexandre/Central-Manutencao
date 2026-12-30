@@ -1,12 +1,12 @@
-# WinOptimus 1.4.7
+# WinOptimus
 
 WinOptimus é um aplicativo gratuito de manutenção, limpeza, diagnóstico e gerenciamento de programas do Windows.
 Baixe sempre a distribuição oficial: **[WinOptimus-Setup.exe](https://github.com/RaimundoAlexandre/Central-Manutencao/releases/latest/download/WinOptimus-Setup.exe)**. Não pague por cópias apresentadas como oficiais. Código próprio: MIT.
 
 ### Busca de arquivos
-O índice local registra apenas nomes, caminhos, tamanhos e datas. A primeira indexação
-(ou migração de formato) é manual; enquanto a janela está aberta, a atualização automática
-consulta unidades já indexadas a cada 15 minutos desde a última atualização. Não há serviço
+O índice local registra apenas nomes, caminhos, tamanhos e datas. A primeira consulta inicia a indexação quando necessário. Enquanto a janela de busca está
+aberta, a atualização incremental usa o diário USN em NTFS a cada 60 segundos quando disponível,
+com atualização convencional a cada 15 minutos como alternativa. Não há serviço
 em segundo plano com a janela fechada. A busca não lê o conteúdo dos arquivos.
 
 ### Atualizações
@@ -16,6 +16,8 @@ A 1.3.3 migra instalações anteriores pelo instalador existente. A partir dela,
 
 - Painel inicial com telemetria e análise rápida iniciada pelo usuário, índice orientativo e detalhes em rolagem independente; 13 páginas com temas claro e escuro.
 - Limpeza, reparo, armazenamento, aplicativos, rede, ferramentas e histórico organizados por finalidade. Ctrl+K abre ferramentas e favoritos.
+- O inventário de programas instalados é consultado a cada 60 segundos enquanto a aba está aberta. Apenas alterações reais renovam as linhas e os vínculos WinGet; nenhum aplicativo é atualizado automaticamente.
+- A limpeza de referências do Registro salva os valores afetados em Dados/backup-registro antes de excluir; a visão 32/64 consta no nome do .reg. Revise antes de importar manualmente.
 - Alterações do Windows são revisadas antes de serem aplicadas. A central de reversão reúne os registros reversíveis existentes, sem prometer desfazer operações irreversíveis.
 - Algumas opções avançadas continuam nas ferramentas oficiais do Windows. O gerenciador integrado permite dividir volumes NTFS básicos, inclusive o Windows quando elegível, e reincorporar partições contíguas, além de criar, formatar e excluir volumes de dados elegíveis. Limpeza integral restrita a discos secundários identificados, com proteção de dependências do sistema, confirmação e backup. A verificação de capacidade usa arquivos exclusivos em mídia removível vazia, com aviso de risco e cobertura real; não certifica a marca.
 - Recuperação integrada de arquivos excluídos por metadados NTFS, FAT32 e exFAT, com seleção em lote, busca por unidade ou pasta (incluindo Imagens, Documentos e Downloads) e destino em disco físico distinto. A busca da Lixeira esvaziada tenta identificar nomes e caminhos originais pelos pares $I/$R ainda disponíveis.

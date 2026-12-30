@@ -1,11 +1,14 @@
 """Página Programas: compõe as ferramentas existentes sem duplicar os motores."""
 from collections import Counter, defaultdict
+import json
 from pathlib import Path
-from PySide6.QtCore import Qt, QSignalBlocker, QUrl
+from PySide6.QtCore import Qt, QSignalBlocker, QUrl, QTimer
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QHeaderView, QComboBox, QSizePolicy, QTableWidgetItem
 from componentes import button, label, icone
-from gerenciar_apps import TelaProgramas, consultar, formatar_tamanho, formatar_data
+from gerenciar_apps import TelaProgramas, consultar, linha_inventario, resumo_espaco
+from desempenho import Tarefa
+from selecao import icone_pacote
 from desinstalacao import comando
 from desinstalacao_ui import JanelaDesinstalacao
 from selecao import Seletor, CATALOGO, CATALOGO_EXTRA
@@ -22,6 +25,24 @@ def vinculos_exatos(inventario, identidades):
         pacotes[(dados[0].casefold().strip(),dados[2].strip())].append(ident)
     return {i:pacotes[k][0] for i,k in enumerate(chaves)
             if k[0] and k[1] not in ("","Não informado","Unknown") and contagem[k]==1 and len(pacotes[k])==1}
+
+
+def assinatura_inventario(rows):
+    """Compara todos os campos (inclusive comandos) sem depender da ordem da consulta."""
+    if not isinstance(rows,list) or any(not isinstance(r,dict) or not isinstance(r.get("DisplayName"),str) for r in rows):
+        raise ValueError("Inventário inválido.")
+    return Counter(json.dumps(r,ensure_ascii=False,sort_keys=True) for r in rows)
+
+
+def consulta_incremental(antes):
+    """Consulta somente o Registro; WinGet é consultado se houver alteração real."""
+    rows,_=consultar("inventario",False)
+    if assinatura_inventario(rows)==antes:return None
+    fontes={}
+    for modo in ("list","upgrade"):
+        try:fontes[modo]=consultar(modo,False)
+        except Exception as e:fontes[modo]=e
+    return rows,fontes
 
 
 class CatalogoIntegrado(Seletor):
@@ -109,6 +130,9 @@ class PainelProgramas(TelaProgramas):
         self.tabs.setTabIcon(1,icone("package"))
         self.tabs.setTabIcon(2,icone("monitor"))
         self.tabs.setTabIcon(3,icone("clean"))
+        self.monitor_job=None;self.geracao_inventario=0
+        self.timer_inventario=QTimer(self);self.timer_inventario.setInterval(60_000)
+        self.timer_inventario.timeout.connect(self.monitorar_inventario)
         self.aba()
 
     def ocupado(self):
@@ -123,6 +147,7 @@ class PainelProgramas(TelaProgramas):
 
     def aba(self,*args):
         idx=self.tabs.currentIndex()
+        self.estado_monitor()
         if idx==0:
             anterior=self.primeira
             if not self.owner.live:self.primeira=True
@@ -144,6 +169,7 @@ class PainelProgramas(TelaProgramas):
             if idx==0:
                 self.selecionar.show();self.limpar.show()
             self.estado_selecao()
+        self.estado_monitor()
 
     def carregar_inicial(self):
         """Uma consulta por fonte; falhas não impedem o inventário independente."""
@@ -154,6 +180,101 @@ class PainelProgramas(TelaProgramas):
         QWidget.showEvent(self,event)
         if self.primeira:
             self.primeira=False;self.carregar_inicial()
+        self.estado_monitor()
+
+    def hideEvent(self,event):
+        """Suspende novas consultas fora da página; não abandona threads em execução."""
+        if hasattr(self,"timer_inventario"):self.timer_inventario.stop()
+        QWidget.hideEvent(self,event)
+
+    def estado_monitor(self):
+        """Um único temporizador, ativo apenas na lista exibida ao usuário."""
+        if not hasattr(self,"timer_inventario"):return
+        ativo=self.owner.live and self.isVisible() and self.tabs.currentIndex()==0
+        if ativo and not self.timer_inventario.isActive():self.timer_inventario.start()
+        if not ativo:self.timer_inventario.stop()
+
+    def monitorar_inventario(self):
+        """Evita concorrência e redesenho periódico quando o Registro não mudou."""
+        if (not self.timer_inventario.isActive() or not self.isVisible() or self.tabs.currentIndex()!=0
+                or self.monitor_job or self.ocupado() or self.pendentes
+                or getattr(self,"_revisando_desinstalacao",False)):return
+        antes=assinatura_inventario(self.registros) if "inventario" in self.carregadas else None
+        self.resultado_monitor=None;self.geracao_monitor=self.geracao_inventario
+        # Consulta somente leitura: ações explícitas continuam disponíveis.
+        # Se outra operação começar, seu resultado anterior será descartado.
+        j=Tarefa(lambda:consulta_incremental(antes),self)
+        self.monitor_job=j;self.owner.jobs.add(j)
+        j.resultado.connect(self.guardar_monitor)
+        j.finished.connect(self.fim_monitor);j.start()
+
+    def guardar_monitor(self,r):
+        """Aguarda finished para atualizar os widgets sem bloquear ações elegíveis."""
+        self.resultado_monitor=r
+
+    def receber_monitor(self,r):
+        """Preserva inventário em falha transitória; só aplica resultados válidos e visíveis."""
+        if not self.isVisible() or self.tabs.currentIndex()!=0:return
+        if isinstance(r,Exception):
+            self.status.setText("Atualização automática indisponível; última consulta mantida.")
+            return
+        if r is None:return
+        rows,fontes=r
+        # Preserva a posição, a pesquisa e as seleções que não mudaram de identidade.
+        t=self.tables["inventario"];rolagem=t.verticalScrollBar().value()
+        atual=t.item(t.currentRow(),0) if t.currentRow()>=0 else None
+        marcados={x.get("PSPath"):x for x in self.registros if x.get("PSPath")}
+        novos={x.get("PSPath"):x for x in rows if x.get("PSPath")}
+        iguais={k for k in marcados.keys()&novos.keys() if marcados[k]==novos[k]}
+        def normalizar_linha(row):return tuple(str(x) if x not in (None,"") else "Não informado" for x in row)
+        def chave_linha(i):
+            item=t.item(i,0)
+            return (item.data(Qt.UserRole+1) or item.text(),*(t.item(i,j).text() for j in range(1,6)))
+        novas_linhas=list(dict.fromkeys(normalizar_linha(linha_inventario(x)) for x in rows))
+        existentes=set(novas_linhas)
+        t.setUpdatesEnabled(False)
+        try:
+            with QSignalBlocker(t):
+                for i in reversed(range(t.rowCount())):
+                    item=t.item(i,0)
+                    if chave_linha(i) not in existentes:t.removeRow(i)
+                    elif item.data(Qt.UserRole+2) not in iguais:item.setCheckState(Qt.Unchecked)
+                presentes={chave_linha(i) for i in range(t.rowCount())}
+                for valores in novas_linhas:
+                    if valores in presentes:continue
+                    i=t.rowCount();t.insertRow(i)
+                    for j,valor in enumerate((*valores,"")):
+                        item=QTableWidgetItem(valor);item.setToolTip(valor)
+                        if j==0:item.setIcon(icone_pacote(valor,valores[1],self.locais or {},self.provider))
+                        t.setItem(i,j,item)
+                idx=self.ordem.currentIndex()
+                t.sortItems(1 if idx==2 else 0,Qt.DescendingOrder if idx==1 else Qt.AscendingOrder)
+                self.registros=rows
+                self.resumos["inventario"].setText(str(t.rowCount()))
+                self.resumos["espaco"].setText(resumo_espaco(rows))
+                self.falhas.pop("inventario",None);self.carregadas.add("inventario")
+                # Atualiza apenas metadados das fontes ocultas antes de refazer vínculos.
+                anterior=getattr(self,"mode","inventario")
+                try:
+                    for modo,res in fontes.items():
+                        self.mode=modo
+                        super().receber(res)
+                finally:self.mode=anterior
+                self.reconstruir_acoes(incremental=True)
+                if atual is not None and any(t.item(i,0) is atual for i in range(t.rowCount())):t.selectRow(atual.row())
+                t.verticalScrollBar().setValue(rolagem)
+            if self.catalogo_ui:self.catalogo_ui.marcar_instalados(list(self.identidades.get("list",{}).values()))
+        finally:t.setUpdatesEnabled(True)
+        self.estado_selecao()
+
+    def fim_monitor(self):
+        """Restaura ações após terminar o worker, sem recarregar a tabela."""
+        j=self.monitor_job;self.monitor_job=None
+        self.owner.jobs.discard(j);j.deleteLater()
+        if (self.geracao_monitor==self.geracao_inventario and not self.ocupado()
+                and not getattr(self,"_revisando_desinstalacao",False)):
+            self.receber_monitor(self.resultado_monitor)
+        self.resultado_monitor=None
 
     def load(self,mode):
         if self.ocupado():return
@@ -163,6 +284,7 @@ class PainelProgramas(TelaProgramas):
 
     def executar(self,fn,mode):
         if self.ocupado():return
+        self.geracao_inventario+=1
         if mode=="residuos":self.tabs.setCurrentIndex(3)
         # Controles por linha são desabilitados também durante a consulta.
         for t in self.tables.values():t.setEnabled(False)
@@ -259,10 +381,18 @@ class PainelProgramas(TelaProgramas):
     def abrir_desinstalacao(self,alvos):
         """Uma revisão para a ação individual ou lote; atualiza as fontes após a operação."""
         if self.ocupado() or not alvos:return
-        dlg=JanelaDesinstalacao(self,alvos);dlg.exec();alterado=dlg.alterado;dlg.deleteLater()
+        self.geracao_inventario+=1
+        self._revisando_desinstalacao=True
+        try:
+            dlg=JanelaDesinstalacao(self,alvos);dlg.exec();alterado=dlg.alterado;dlg.deleteLater()
+        finally:self._revisando_desinstalacao=False
         if alterado:self.load("inventario")
     def acao(self,*args,**kwargs):
-        if not self.ocupado():super().acao(*args,**kwargs)
+        if self.ocupado():return
+        self.geracao_inventario+=1
+        self._revisando_desinstalacao=True
+        try:super().acao(*args,**kwargs)
+        finally:self._revisando_desinstalacao=False
     def abrir_pasta(self,local):
         """Abre somente diretórios locais existentes, nunca comandos do Registro."""
         p=Path(local)
@@ -276,7 +406,8 @@ class PainelProgramas(TelaProgramas):
             if antigo is not None:
                 antigo.hide();t.removeCellWidget(i,6)
 
-    def reconstruir_acoes(self):
+    def reconstruir_acoes(self,incremental=False):
+        """Recria apenas os widgets cujos vínculos mudaram na atualização automática."""
         if not hasattr(self,"vinculos"):return
         t=self.tables["inventario"]
         nomes=[(t.item(i,0).data(Qt.UserRole+1) or t.item(i,0).text(),t.item(i,1).text()) for i in range(t.rowCount())]
@@ -285,12 +416,12 @@ class PainelProgramas(TelaProgramas):
         def fmt(v):return str(v) if v not in (None,"") else "Não informado"
         registros=defaultdict(list)
         for r in self.registros:
-            chave=tuple(fmt(v) for v in (r.get("DisplayName"),r.get("DisplayVersion"),r.get("Publisher"),formatar_tamanho(r.get("EstimatedSize")),formatar_data(r.get("InstallDate")),r.get("InstallLocation")))
+            chave=tuple(fmt(v) for v in linha_inventario(r))
             registros[chave].append(r)
         self.vinculos=vinculos_exatos(nomes,self.identidades.get("list",{}))
         upgrades=vinculos_exatos(nomes,self.identidades.get("upgrade",{}))
         self.atualizaveis={i:k for i,k in upgrades.items() if self.vinculos.get(i)==k}
-        self.limpar_widgets_acoes()
+        if not incremental:self.limpar_widgets_acoes()
         with QSignalBlocker(t):
             for i in range(t.rowCount()):
                 item=t.item(i,0);ident=self.vinculos.get(i);up=self.atualizaveis.get(i)
@@ -310,7 +441,13 @@ class PainelProgramas(TelaProgramas):
                 else:item.setData(Qt.CheckStateRole,None);item.setFlags(item.flags()&~Qt.ItemIsUserCheckable)
                 item.setToolTip(item.text()+"\n"+(ident or ("Desinstalador registrado no Windows" if alvo else "Comando não confirmado; use o desinstalador clássico.")))
                 local=t.item(i,5).text()
-                w=QWidget();l=QHBoxLayout(w);l.setContentsMargins(2,0,2,0);l.setSpacing(3)
+                assinatura=(ident,up,local,json.dumps(alvo,sort_keys=True,ensure_ascii=False) if alvo else None)
+                antigo=t.cellWidget(i,6)
+                if incremental and antigo is not None:
+                    if getattr(antigo,"_assinatura_acoes",None)==assinatura:
+                        continue
+                    antigo.hide();t.removeCellWidget(i,6)
+                w=QWidget();w._assinatura_acoes=assinatura;l=QHBoxLayout(w);l.setContentsMargins(2,0,2,0);l.setSpacing(3)
                 for titulo,ico,fn,ok,estilo in (
                     ("Atualizar","refresh",lambda x=up:self.acao("upgrade",ids_explicitos=[x]),bool(up),"blue"),
                     ("Abrir pasta","file",lambda x=local:self.abrir_pasta(x),local!="Não informado",""),

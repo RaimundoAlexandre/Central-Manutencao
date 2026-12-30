@@ -1,7 +1,7 @@
 name: Publicar WinOptimus
 on:
   push:
-    branches: [main, homologacao-flash]
+    branches: [main, "validacao-winoptimus/**"]
     paths: ['versao.py', 'flash_engine/**', 'mapa_flash.py', 'capacidade_flash.py']
   workflow_dispatch:
     inputs:
@@ -12,24 +12,26 @@ on:
         default: ''
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: winoptimus-publicacao
   cancel-in-progress: false
 jobs:
   gerar:
-    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/homologacao-flash') && (github.event_name != 'workflow_dispatch' || inputs.recover_run == '')
+    if: (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/validacao-winoptimus/')) && (github.event_name != 'workflow_dispatch' || inputs.recover_run == '')
     runs-on: windows-2025
     timeout-minutes: 35
     outputs:
       tag: ${{ steps.versao.outputs.tag }}
       version: ${{ steps.versao.outputs.version }}
       existing: ${{ steps.versao.outputs.existing }}
+      reusar: ${{ steps.versao.outputs.reusar }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5 (Node 24)
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6 (Node 24)
         with:
           python-version: '3.12'
           architecture: x64
@@ -42,32 +44,36 @@ jobs:
           $version = (python -c "from versao import VERSION; print(VERSION)").Trim()
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Versão inválida' }
           $tag = "v$version"
-          if ($version -eq "1.4.23" -and $env:GITHUB_REF -eq "refs/heads/main") {
-            "tag=$tag" >> $env:GITHUB_OUTPUT
-            "version=$version" >> $env:GITHUB_OUTPUT
-            "existing=true" >> $env:GITHUB_OUTPUT
-            Write-Host "Candidato: use o artefato homologado na branch, sem recompilar."
-            exit 0
-          }
           "tag=$tag" >> $env:GITHUB_OUTPUT
           "version=$version" >> $env:GITHUB_OUTPUT
-          $existing = gh release view $tag --json isDraft 2>$null
-          if ($LASTEXITCODE -eq 0) {
+          $existing = gh release view $tag --repo "$env:GITHUB_REPOSITORY" --json isDraft 2>$null
+          $jaPublicado = $LASTEXITCODE -eq 0
+          if ($jaPublicado) {
             if (($existing | ConvertFrom-Json).isDraft) { throw "Release incompleta existente; revise antes de publicar." }
             "existing=true" >> $env:GITHUB_OUTPUT
             Write-Host 'A versão já foi publicada. Os arquivos existentes serão preservados.'
           } else {
             "existing=false" >> $env:GITHUB_OUTPUT
           }
+          # Uma revisão validada na branch temporária só pode ser reutilizada
+          # em main quando o SHA é idêntico e o artefato aprovado está disponível.
+          $reusar = ''
+          if (!$jaPublicado -and $env:GITHUB_REF -eq 'refs/heads/main') {
+            $runs = gh api -X GET "repos/$env:GITHUB_REPOSITORY/actions/workflows/publicar.yml/runs" -f branch="validacao-winoptimus/$version" -f head_sha="$env:GITHUB_SHA" -f status=success
+            if ($LASTEXITCODE -ne 0) { throw 'Falha ao consultar validação anterior' }
+            $candidatos = @(($runs | ConvertFrom-Json).workflow_runs | Where-Object { $_.head_sha -eq $env:GITHUB_SHA -and $_.head_branch -eq "validacao-winoptimus/$version" -and $_.conclusion -eq 'success' })
+            foreach ($run in $candidatos) {
+              $artefatos = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($run.id)/artifacts"
+              if ($LASTEXITCODE -ne 0) { throw 'Falha ao consultar artefato validado' }
+              $aprovados = @(($artefatos | ConvertFrom-Json).artifacts | Where-Object { $_.name -eq 'WinOptimus-release' -and !$_.expired })
+              if ($aprovados.Count -eq 1) {$reusar = [string]$run.id; break}
+            }
+            if ($reusar) { Write-Host "Reutilizar build aprovado do mesmo SHA: $reusar" }
+          }
+          "reusar=$reusar" >> $env:GITHUB_OUTPUT
           exit 0
-      - name: Compilar motor FlashTester restrito
-        if: steps.versao.outputs.existing == 'false'
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force .buildenv | Out-Null
-          & flash_engine/preparar.ps1
       - name: Localizar Inno Setup
-        if: steps.versao.outputs.existing == 'false'
+        if: steps.versao.outputs.existing == 'false' && steps.versao.outputs.reusar == ''
         shell: pwsh
         run: |
           $paths = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe")
@@ -82,7 +88,7 @@ jobs:
           if (-not $iscc) { throw 'ISCC.exe não encontrado' }
           "ISCC=$iscc" >> $env:GITHUB_ENV
       - name: Preparar dependências e auditar antes da compilação
-        if: steps.versao.outputs.existing == 'false'
+        if: steps.versao.outputs.existing == 'false' && steps.versao.outputs.reusar == ''
         shell: pwsh
         run: |
           python -m venv .buildenv
@@ -91,34 +97,73 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Falha no pip' }
           .\.buildenv\Scripts\python.exe -m pip install -r requirements.txt
           if ($LASTEXITCODE -ne 0) { throw 'Dependências indisponíveis' }
+          .\.buildenv\Scripts\python.exe -m pip freeze --all | Set-Content -Encoding utf8 dependencias-validadas.txt
           python -m pip install pip-audit
           if ($LASTEXITCODE -ne 0) { throw 'Auditor indisponível' }
           python -m pip_audit --path .buildenv/Lib/site-packages --strict --format json --output auditoria-dependencias.json
           if ($LASTEXITCODE -ne 0) { if (Test-Path auditoria-dependencias.json) { Get-Content auditoria-dependencias.json }; throw 'Auditoria de dependências não aprovada' }
-      - name: Homologar motor nativo em VHD descartável (cancelar, rápido e completo)
-        if: steps.versao.outputs.existing == 'false'
+      - name: Verificar segurança do Registro e ferramentas sem elevação
+        if: steps.versao.outputs.existing == 'false' && steps.versao.outputs.reusar == ''
         shell: pwsh
         run: |
-          & flash_engine/testar_nativo.ps1
-      - name: Compilar motor Rust e registrar licenças
-        if: steps.versao.outputs.existing == 'false'
-        shell: pwsh
-        run: |
-          & .github/workflows/preparar-rust.ps1
-      - name: Verificar interface e regressões antes da compilação
-        if: steps.versao.outputs.existing == 'false'
-        shell: pwsh
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: |
-          # Valida primeiro as funcionalidades recém-alteradas, antes das demais regressões.
           if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue) -or !(Get-Command ffprobe -ErrorAction SilentlyContinue)) {
             choco install ffmpeg --version=8.0.1 --yes --no-progress
             if ($LASTEXITCODE -ne 0) { throw 'FFmpeg de teste indisponível' }
           }
-          $env:QT_QPA_PLATFORM = 'windows'
-          .\.buildenv\Scripts\python.exe -u testar_utilitarios_1411.py
-          if ($LASTEXITCODE -ne 0) { throw 'Falha nas novas ferramentas' }
+          # O shim Chocolatey não é o binário de mídia; usar o executável real em todos os gates.
+          $nativeFF = Join-Path $env:ChocolateyInstall 'lib/ffmpeg/tools/ffmpeg/bin'
+          if (Test-Path (Join-Path $nativeFF 'ffmpeg.exe')) {
+            $env:PATH = "$nativeFF;$env:PATH"
+            "$nativeFF" >> $env:GITHUB_PATH
+          }
+          .\.buildenv\Scripts\python.exe -u testar_revisao_segura.py
+          if ($LASTEXITCODE -ne 0) { throw 'Falha na revisão de segurança' }
+      - name: Compilar motor Rust e registrar licenças
+        if: steps.versao.outputs.existing == 'false' && steps.versao.outputs.reusar == ''
+        shell: pwsh
+        run: |
+          & .github/workflows/preparar-rust.ps1
+      - name: Verificar em lote mídia, inventário, recuperação, Rust e atualização
+        if: steps.versao.outputs.existing == 'false' && steps.versao.outputs.reusar == ''
+        shell: pwsh
+        env:
+          WINOPTIMUS_TEST_NTFS_NATIVE: "1"
+          WINOPTIMUS_TEST_RECUPERACAO: "1"
+        run: |
+          # Exercita primeiro todos os componentes alterados, sem perder diagnósticos
+          # independentes se um teste falhar. Qualquer erro bloqueia o build final.
+          $falhas = @()
+          function Testar($arquivo, $qt) {
+            $env:QT_QPA_PLATFORM = $qt
+            & .\.buildenv\Scripts\python.exe -u $arquivo
+            if ($LASTEXITCODE -ne 0) { $script:falhas += $arquivo }
+          }
+          Testar 'testar_utilitarios_1411.py' 'windows'
+          Testar 'testar_programas.py' 'windows'
+          Testar 'testar_ntfs.py' 'offscreen'
+          Testar 'testar_indice_rust.py' 'offscreen'
+          Testar 'testar_incremental.py' 'offscreen'
+          & .\.buildenv\Scripts\python.exe preparar_tsk.py
+          if ($LASTEXITCODE -ne 0) { $falhas += 'preparar_tsk.py' }
+          else { Testar 'testar_recuperacao.py' 'offscreen' }
+          if ($falhas.Count -ne 0) { throw "Regressões não aprovadas: $($falhas -join ', ')" }
+      - name: Compilar motor FlashTester restrito
+        if: steps.versao.outputs.existing == 'false' && steps.versao.outputs.reusar == ''
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force .buildenv | Out-Null
+          & flash_engine/preparar.ps1
+      - name: Homologar motor nativo em VHD descartável (cancelar, rápido e completo)
+        if: steps.versao.outputs.existing == 'false' && steps.versao.outputs.reusar == ''
+        shell: pwsh
+        run: |
+          & flash_engine/testar_nativo.ps1
+      - name: Verificar interface e regressões antes da compilação
+        if: steps.versao.outputs.existing == 'false' && steps.versao.outputs.reusar == ''
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
           $env:QT_QPA_PLATFORM = 'offscreen'
           .\.buildenv\Scripts\python.exe -m compileall -q central.py visual.py ferramentas.py selecao.py tela_atualizacao.py
           if ($LASTEXITCODE -ne 0) { throw 'Falha de sintaxe' }
@@ -136,24 +181,19 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Falha na manutenção unificada' }
           .\.buildenv\Scripts\python.exe testar_consultas_windows.py
           if ($LASTEXITCODE -ne 0) { throw 'Falha nas consultas integradas' }
-          $env:WINOPTIMUS_TEST_NTFS_NATIVE = '1'
-          .\.buildenv\Scripts\python.exe testar_ntfs.py
-          if ($LASTEXITCODE -ne 0) { throw 'Falha no índice de arquivos NTFS' }
-          .\.buildenv\Scripts\python.exe testar_indice_rust.py
-          if ($LASTEXITCODE -ne 0) { throw 'Falha na equivalência do índice Rust' }
           # Usa a plataforma validada no Windows; o teste de painel seleciona offscreen
           # internamente para medir viewports exatos.
           $env:QT_QPA_PLATFORM = 'windows'
           # As etapas da modernização são regressões obrigatórias do candidato final.
-          foreach ($t in @('testar_fundacao_visual.py','testar_painel.py','testar_otimizacoes.py','testar_programas.py','testar_consultas_visuais.py','testar_armazenamento_reversao.py','testar_visual.py','testar_auditoria.py','testar_correcoes_141.py','testar_discos_142.py','testar_capacidade_segura.py','testar_capacidade_rapida.py','testar_capacidade_flash.py','testar_mapa_flash.py','testar_refinamentos_148.py','testar_refinamentos_149.py')) {
+          foreach ($t in @('testar_fundacao_visual.py','testar_painel.py','testar_otimizacoes.py','testar_consultas_visuais.py','testar_armazenamento_reversao.py','testar_visual.py','testar_auditoria.py','testar_correcoes_141.py','testar_discos_142.py','testar_capacidade_segura.py','testar_capacidade_rapida.py','testar_capacidade_flash.py','testar_mapa_flash.py','testar_refinamentos_148.py','testar_refinamentos_149.py')) {
             if ($t -in @('testar_auditoria.py','testar_correcoes_141.py')) { $env:QT_QPA_PLATFORM = 'offscreen' }
             # As dimensões do diálogo de discos são verificadas no renderizador Windows real.
             if ($t -eq 'testar_discos_142.py') { $env:QT_QPA_PLATFORM = 'windows' }
             .\.buildenv\Scripts\python.exe -u $t
             if ($LASTEXITCODE -ne 0) { throw "Falha: $t" }
           }
-      - uses: actions/upload-artifact@v4
-        if: always() && steps.versao.outputs.existing == 'false'
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6 (Node 24)
+        if: always() && steps.versao.outputs.existing == 'false' && steps.versao.outputs.reusar == ''
         with:
           name: capturas-programas
           path: |
@@ -163,33 +203,21 @@ jobs:
             capturas-armazenamento/*.png
             capturas-otimizacoes/*.png
             capturas-refinamentos-149/*.png
+            dependencias-validadas.txt
+            auditoria-dependencias.json
+            rust_index/Cargo.lock
+            auditoria-rust.json
           if-no-files-found: warn
           retention-days: 3
-      - name: Verificar recuperação integrada
-        if: steps.versao.outputs.existing == 'false'
-        shell: pwsh
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: |
-          .\.buildenv\Scripts\python.exe preparar_tsk.py
-          if ($LASTEXITCODE -ne 0) { throw 'Motor de recuperação indisponível' }
-          .\.buildenv\Scripts\python.exe testar_recuperacao.py
-          if ($LASTEXITCODE -ne 0) { throw 'Falha na recuperação integrada' }
-      - name: Verificar protocolo incremental
-        if: steps.versao.outputs.existing == 'false'
-        shell: pwsh
-        run: |
-          .\.buildenv\Scripts\python.exe testar_incremental.py
-          if ($LASTEXITCODE -ne 0) { throw 'Falha na atualização incremental' }
       - name: Gerar instalador e SHA-256 uma única vez
-        if: steps.versao.outputs.existing == 'false'
+        if: steps.versao.outputs.existing == 'false' && steps.versao.outputs.reusar == ''
         shell: cmd
         env:
           WINOPTIMUS_CI: "1"
           WINOPTIMUS_DEPS_READY: "1"
         run: call Instalar.bat
       - name: Verificar integridade do instalador e manifesto
-        if: steps.versao.outputs.existing == 'false'
+        if: steps.versao.outputs.existing == 'false' && steps.versao.outputs.reusar == ''
         shell: pwsh
         run: |
           $exe = 'release/WinOptimus-Setup.exe'
@@ -197,6 +225,9 @@ jobs:
           if ((Get-FileHash $exe -Algorithm SHA256).Hash.ToLower() -ne $hash) { throw 'SHA-256 incompatível' }
           .\.buildenv\Scripts\python.exe -c "from pathlib import Path; from incremental import verify_slot; p=Path('dist/WinOptimus/App/A'); verify_slot(p,(p/'WinOptimus-manifest.json').read_bytes())"
           if ($LASTEXITCODE -ne 0) { throw 'Manifesto não corresponde à compilação' }
+          # Confirma que o auxiliar empacotado mantém stdout e execução restrita.
+          .\.buildenv\Scripts\python.exe -c "import subprocess,shutil,pathlib; exe=pathlib.Path('dist/WinOptimus/App/A/WinOptimus.exe').resolve(); ff=shutil.which('ffmpeg'); assert ff; r=subprocess.run([str(exe),'--run-restricted',ff,'-version'],stdin=subprocess.DEVNULL,capture_output=True,timeout=30); assert r.returncode==0 and b'ffmpeg version' in r.stdout,(r.returncode,r.stdout,r.stderr)"
+          if ($LASTEXITCODE -ne 0) { throw 'Auxiliar restrito empacotado não funcional' }
           $flash = 'dist/WinOptimus/App/A/_internal/flash_engine'
           if (!(Test-Path "$flash/winoptimus_flash.exe")) { throw 'FlashTester ausente no pacote' }
           $meta = Get-Content "$flash/motor.json" -Raw | ConvertFrom-Json
@@ -211,7 +242,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Motor não funcional no pacote: $exe" }
           }
       - name: Validar migração e ativação real no Windows
-        if: steps.versao.outputs.existing == 'false'
+        if: steps.versao.outputs.existing == 'false' && steps.versao.outputs.reusar == ''
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -219,18 +250,8 @@ jobs:
         run: |
           .\.buildenv\Scripts\python.exe testar_atualizacoes.py
           if ($LASTEXITCODE -ne 0) { throw 'Migração direta não validada' }
-      - name: Disponibilizar instalador de homologação
-        if: steps.versao.outputs.existing == 'false' && steps.versao.outputs.version == '1.4.23'
-        uses: actions/upload-artifact@v4
-        with:
-          name: WinOptimus-homologacao-1.4.23
-          path: |
-            release/WinOptimus-Setup.exe
-            release/WinOptimus-Setup.exe.sha256
-          if-no-files-found: error
-          retention-days: 7
-      - uses: actions/upload-artifact@v4
-        if: steps.versao.outputs.existing == 'false'
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6 (Node 24)
+        if: steps.versao.outputs.existing == 'false' && steps.versao.outputs.reusar == ''
         with:
           name: WinOptimus-release
           path: |
@@ -241,27 +262,27 @@ jobs:
           retention-days: 7
   publicar:
     needs: gerar
-    # 1.4.21: build candidato, homologação física e recuperação do mesmo artefato, sem outro commit.
-    if: always() && github.ref == 'refs/heads/main' && ((needs.gerar.result == 'success' && needs.gerar.outputs.existing == 'false' && needs.gerar.outputs.version != '1.4.21' && needs.gerar.outputs.version != '1.4.22' && needs.gerar.outputs.version != '1.4.23') || (github.event_name == 'workflow_dispatch' && inputs.recover_run != ''))
+    # Publica somente artefato aprovado; recuperação manual reutiliza o mesmo conteúdo.
+    if: always() && github.ref == 'refs/heads/main' && ((needs.gerar.result == 'success' && needs.gerar.outputs.existing == 'false') || (github.event_name == 'workflow_dispatch' && inputs.recover_run != ''))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
       actions: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5 (Node 24)
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
-        if: github.event_name != 'workflow_dispatch' || inputs.recover_run == ''
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7 (Node 24)
+        if: (github.event_name != 'workflow_dispatch' || inputs.recover_run == '') && needs.gerar.outputs.reusar == ''
         with:
           name: WinOptimus-release
           path: release
       - name: Recuperar artefato validado
-        if: github.event_name == 'workflow_dispatch' && inputs.recover_run != ''
+        if: (github.event_name == 'workflow_dispatch' && inputs.recover_run != '') || needs.gerar.outputs.reusar != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN: ${{ inputs.recover_run }}
+          SOURCE_RUN: ${{ inputs.recover_run || needs.gerar.outputs.reusar }}
         run: |
           set -euo pipefail
           [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
@@ -271,7 +292,7 @@ jobs:
           d=json.load(open("source.json"))
           sha=d["headSha"]
           assert re.fullmatch(r"[0-9a-f]{40}",sha)
-          if d["headBranch"] in ("main","homologacao-flash"):
+          if d["headBranch"] in ("main","homologacao-flash") or re.fullmatch(r"validacao-winoptimus/\d+\.\d+\.\d+",d["headBranch"]):
               assert d["workflowName"]=="Publicar WinOptimus"
               assert any(j["name"]=="gerar" and j["conclusion"]=="success" for j in d["jobs"])
               assert sha==os.environ["GITHUB_SHA"], "A main não corresponde ao candidato testado"
@@ -348,42 +369,3 @@ jobs:
           printf '## Download oficial\n\n[Baixar WinOptimus-Setup.exe](https://github.com/%s/releases/download/%s/WinOptimus-Setup.exe)\n\n' "$GITHUB_REPOSITORY" "$TAG" > release-notes.md
           cat NOTAS_RELEASE.md >> release-notes.md
           gh release edit "$TAG" --notes-file release-notes.md --draft=false --latest
-  limpar_homologacoes:
-    needs: [gerar, publicar]
-    if: github.ref == 'refs/heads/main' && needs.publicar.result == 'success' && needs.gerar.outputs.version == '1.4.24'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: write
-    steps:
-      - name: Remover somente instaladores de homologação substituídos
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          # Somente artefatos dos três candidatos aprovados/substituídos.
-          # Preserva releases estáveis, código, logs e outros experimentos.
-          gh release view v1.4.24 --json isDraft,isPrerelease | python -c 'import json,sys; r=json.load(sys.stdin); assert not r["isDraft"] and not r["isPrerelease"]'
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" > artifacts.json
-          python - <<'PYARTIFACTS'
-          import json,os,subprocess
-          targets={
-              18150026471:("WinOptimus-homologacao-1.4.21",52532125184),
-              18149459413:("WinOptimus-release",52532125184),
-              18152433837:("WinOptimus-homologacao-1.4.22",52540742201),
-              18154305877:("WinOptimus-release",52540742201),
-              18191557657:("WinOptimus-homologacao-1.4.23",52632168630),
-              18191048430:("WinOptimus-release",52632168630),
-          }
-          records={a["id"]:a for page in json.load(open("artifacts.json")) for a in page["artifacts"]}
-          for aid,(name,run) in targets.items():
-              a=records.get(aid)
-              if a is not None:
-                  assert (a["name"],a["workflow_run"]["id"])==(name,run),aid
-          for aid in targets:
-              if aid in records:
-                  subprocess.check_call(["gh","api","--method","DELETE",f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/artifacts/{aid}"])
-                  print(f"Artefato de homologação removido: {aid}")
-          PYARTIFACTS
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" | python -c 'import json,sys; assert not {18150026471,18149459413,18152433837,18154305877,18191557657,18191048430}.intersection(a["id"] for p in json.load(sys.stdin) for a in p["artifacts"])'

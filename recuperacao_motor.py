@@ -12,6 +12,7 @@ import time
 import uuid
 
 from consultas_windows import mapa_discos
+from capacidade_disco import mbr_comum
 from sistema import ASSETS
 from recuperacao_ntfs import ler_mft, caminho_pai, nome_valido
 from recuperacao_fat import AlocacaoFAT
@@ -79,7 +80,7 @@ class Registro:
 def volumes(dados=None, destino=False, virtual=False):
     """Recusa topologias ambíguas; VHD é permitido somente em testes isolados."""
     saida = []
-    for d in mapa_discos() if dados is None else dados:
+    for d in mapa_discos(para_recuperacao=True) if dados is None else dados:
         if d.get("BusType") not in BARRAMENTOS | ({"File Backed Virtual"} if virtual else set()):
             continue
         if d.get("IsOffline") is not False or d.get("IsClustered") is not False or not d.get("UniqueId"):
@@ -91,11 +92,20 @@ def volumes(dados=None, destino=False, virtual=False):
             letra, caminho = p.get("DriveLetter"), p.get("VolumePath")
             if (fs not in FORMATOS or not isinstance(letra, str) or not re.fullmatch("[A-Z]", letra)
                     or not isinstance(caminho, str) or not GUID.fullmatch(caminho)
-                    or not p.get("UniqueId") or p.get("IsOffline") is not False or p.get("IsHidden") is not False
+                    or not p.get("UniqueId") or p.get("IsOffline") is not False
                     or type(p.get("Size")) is not int or p["Size"] <= 0
                     or type(p.get("Offset")) is not int or p["Offset"] < 0):
                 continue
-            if destino and (p.get("IsReadOnly") is not False or p.get("IsSystem") is not False):
+            # MBR pode informar atributos nulos. Só a partição de dados montada
+            # e confirmada independentemente pelo volume resolve essa lacuna.
+            leitura = p.get("VolumeReadOnly")
+            mbr_confirmado = mbr_comum(d,p) and type(leitura) is bool
+            oculto = p.get("IsHidden")
+            if oculto is not False and not (oculto is None and mbr_confirmado):
+                continue
+            if destino and (p.get("IsSystem") is not False or leitura is True
+                    or (p.get("IsReadOnly") is not False
+                        and not (p.get("IsReadOnly") is None and mbr_confirmado and leitura is False))):
                 continue
             saida.append(Volume(d["Number"], str(d["UniqueId"]), str(p["UniqueId"]), caminho,
                                 letra, fs, p["Size"], p["Offset"], str(p.get("FileSystemLabel") or d.get("Name") or "")))
@@ -110,7 +120,7 @@ def listar_destinos(origem, dados=None, virtual=False):
 
 def validar(origem, destino=None, virtual=False):
     """Reconsulta identidade, geometria e permissões antes de cada fase."""
-    dados = mapa_discos()
+    dados = mapa_discos(para_recuperacao=True)
     if origem not in volumes(dados, virtual=virtual):
         raise RuntimeError("Unidade de origem mudou ou foi desconectada.")
     if destino is not None and destino not in listar_destinos(origem, dados, virtual):

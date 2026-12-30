@@ -542,7 +542,7 @@ def _handle(self, r):
             for i,e in enumerate(entradas)], pacotes=True, remoto=False)
         itens = [entradas[int(i)] for i in dlg.selecionados()] if dlg.exec() else []
         dlg.deleteLater()
-        if itens and self.confirm("Excluir permanentemente as referências selecionadas? Sem backup.\n\n" + "\n".join(e.chave+" "+e.nome for e in itens)):
+        if itens and self.confirm("Remover as referências selecionadas após salvar backup do Registro?\n\n" + "\n".join(e.chave+" "+e.nome for e in itens)):
             self.dispatch(name, "", lambda: registro.corrigir(itens))
         return
     if mode == "residuos" and not isinstance(r, Exception):

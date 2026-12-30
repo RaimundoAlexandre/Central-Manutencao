@@ -24,6 +24,17 @@ def formatar_data(valor):
     try:return datetime.strptime(str(valor),"%Y%m%d").strftime("%d/%m/%Y") if len(str(valor))==8 else None
     except ValueError:return None
 
+def linha_inventario(r):
+    """Representação compartilhada do Registro, sem alterar a identidade original."""
+    return (r.get("DisplayName"),r.get("DisplayVersion"),r.get("Publisher"),
+            formatar_tamanho(r.get("EstimatedSize")),formatar_data(r.get("InstallDate")),r.get("InstallLocation"))
+
+def resumo_espaco(r):
+    """Evita somar duplicatas visuais e distingue tamanho desconhecido."""
+    conhecidos={(x.get("DisplayName"),x.get("DisplayVersion"),x.get("Publisher"),x.get("EstimatedSize"),x.get("InstallDate"),x.get("InstallLocation")) for x in r}
+    tamanhos=[x[3] for x in conhecidos if type(x[3]) in (int,float) and 0<x[3]<float("inf")]
+    return ("≥ " if len(tamanhos)<len(conhecidos) else "")+(formatar_tamanho(sum(tamanhos)) or "—") if tamanhos else "—"
+
 def consultar(modo,carregar_icones=False):
     """Consulta independente e coleta opcional dos caminhos de ícones fora da UI."""
     rows=programas() if modo=="inventario" else package_rows(modo,timeout=60)
@@ -300,14 +311,8 @@ class TelaProgramas(QDialog):
             r,locais=r
             if locais is not None:self.locais=locais
         if self.mode=="inventario":
-            if self.integrado:
-                conhecidos={(x.get("DisplayName"),x.get("DisplayVersion"),x.get("Publisher"),x.get("EstimatedSize"),x.get("InstallDate"),x.get("InstallLocation")) for x in r}
-                tamanhos=[x[3] for x in conhecidos if type(x[3]) in (int,float) and 0<x[3]<float("inf")]
-                total=sum(tamanhos)
-                self.resumos["espaco"].setText(("≥ " if len(tamanhos)<len(conhecidos) else "")+(formatar_tamanho(total) or "—") if tamanhos else "—")
-            r=[[x.get("DisplayName"),x.get("DisplayVersion"),x.get("Publisher"),
-                formatar_tamanho(x.get("EstimatedSize")),
-                formatar_data(x.get("InstallDate")),x.get("InstallLocation")] for x in r]
+            if self.integrado:self.resumos["espaco"].setText(resumo_espaco(r))
+            r=[linha_inventario(x) for x in r]
         # Não colapsa registros de inventário distintos (x86/x64), mas remove
         # duplicatas visualmente idênticas; IDs WinGet iguais são executados uma vez.
         r=list(dict.fromkeys(tuple(v) for v in r))

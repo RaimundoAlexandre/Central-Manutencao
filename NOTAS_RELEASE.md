@@ -1,3 +1,11 @@
+## WinOptimus 1.4.25 — revisão de estabilidade
+
+- Inventário de programas atualizado incrementalmente em segundo plano enquanto a lista estiver visível; seleção, filtro e posição preservados, sem atualizar aplicativos automaticamente.
+- Recuperação de arquivos: atributos ausentes de partições MBR confirmados pelo volume; regras de destino físico distinto e origem somente leitura mantidas.
+- Limpeza de referências do Registro com backup .reg anterior à remoção, visão 32/64 identificada e nova conferência do alvo.
+- Ferramentas de mídia sem privilégios administrativos; auditoria de dependências e testes nativos obrigatórios na publicação.
+- PyO3 atualizado para 0.29.3 para corrigir duas vulnerabilidades, preservando a API e o motor de indexação.
+
 ## WinOptimus 1.4.24 — versão estável
 
 - Verificação de capacidade rápida e completa com FlashTester, mapa de gravação e releitura em tempo real e cancelamento cooperativo, homologados em pendrive físico na versão 1.4.23.

@@ -2,7 +2,7 @@
 import os
 import shutil
 import subprocess
-import tempfile
+from testar_revisao_segura import pasta_usuario_teste
 import wave
 from pathlib import Path
 from threading import Event
@@ -26,7 +26,7 @@ def recusa(fn):
     except (ValueError,OSError,RuntimeError):return
     raise AssertionError("Operação deveria ser recusada.")
 
-with tempfile.TemporaryDirectory() as tmp:
+with pasta_usuario_teste() as tmp:
     p=Path(tmp);orig=p/"imagem.png";img=QImage(35,27,QImage.Format_ARGB32);img.fill(QColor(10,20,30,128));assert img.save(str(orig));original=orig.read_bytes()
     for fmt in cv.FORMATOS["Imagens"]:
         r=cv.converter_lote([orig],p,"Imagens",fmt,0,Event(),lambda *_:None)

@@ -4,6 +4,7 @@ import os
 import json
 import queue
 import subprocess
+from processo_restrito import comando as comando_restrito
 import tempfile
 import threading
 from PySide6.QtCore import Qt
@@ -106,9 +107,9 @@ def argumentos(origem,temp,formato,qualidade):
 def duracao(probe,origem):
     """Duração real via ffprobe; ausência implica progresso indeterminado."""
     try:
-        r=subprocess.run([str(probe),"-v","error","-protocol_whitelist","file,pipe","-f",DEMUX[extensao(origem)],
-            "-show_entries","format=duration","-of","json",str(origem)],cwd=str(probe.parent),
-            capture_output=True,timeout=15,creationflags=subprocess.CREATE_NO_WINDOW,check=True)
+        r=subprocess.run(comando_restrito(probe,["-v","error","-protocol_whitelist","file,pipe","-f",DEMUX[extensao(origem)],
+            "-show_entries","format=duration","-of","json",str(origem)]),cwd=str(probe.parent),
+            stdin=subprocess.DEVNULL,capture_output=True,timeout=15,creationflags=subprocess.CREATE_NO_WINDOW,check=True)
         n=float(json.loads(r.stdout)["format"]["duration"])
         return n if 0<n<float("inf") else None
     except (OSError,ValueError,KeyError,subprocess.SubprocessError):return None
@@ -120,7 +121,7 @@ def transcodificar(ff,probe,origem,temp,formato,qualidade,cancelar,progresso):
     progresso(0 if total else None)
     args=argumentos(origem,temp,formato,qualidade)
     with tempfile.TemporaryFile() as erros:
-        with subprocess.Popen([str(ff),*args],cwd=str(ff.parent),stdout=subprocess.PIPE,stderr=erros,
+        with subprocess.Popen(comando_restrito(ff,args),cwd=str(ff.parent),stdout=subprocess.PIPE,stderr=erros,
             stdin=subprocess.DEVNULL,creationflags=subprocess.CREATE_NO_WINDOW) as proc:
             linhas=queue.Queue(maxsize=128)
             def ler():

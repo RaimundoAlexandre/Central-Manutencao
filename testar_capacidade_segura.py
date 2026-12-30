@@ -73,6 +73,14 @@ class Seguranca(TestCase):
                 r=consultas.mapa_discos()
         self.assertEqual(len(cap.candidatos(r)),1);fn.assert_called_once_with(self.usb["Partitions"][0]["VolumePath"])
 
+    def test_recuperacao_tem_consulta_mbr_isolada_da_capacidade(self):
+        with patch.object(consultas,"read_json",return_value=[self.usb,self.interno]),patch.object(cap,"somente_leitura_volume",return_value=False) as fn:
+            with patch.dict(os.environ,{"WINOPTIMUS_TEST_VHD":""}):
+                r=consultas.mapa_discos(para_recuperacao=True)
+        self.assertEqual(fn.call_count,2)
+        self.assertEqual(len(cap.candidatos(r)),1)
+        self.assertEqual(cap.candidatos(r)[0]["DriveLetter"],"E")
+
     def test_c_ate_usb_protegido(self):
         for bus in ("USB","SATA","NVMe","RAID","Storage Spaces"):
             self.assertFalse(cap.candidatos([disco(0,"C",bus)]))
