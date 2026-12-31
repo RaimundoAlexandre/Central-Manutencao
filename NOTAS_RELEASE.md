@@ -1,3 +1,11 @@
+## WinOptimus 1.4.35 — refinamento visual e correções
+
+- Banner integrado, indicadores de telemetria reorganizados e iluminação discreta nos cartões; identidade visual estendida aos demais setores nos dois temas.
+- Hardware: agrupamento de informações da placa-mãe e BIOS e ocupação real dos volumes fixos; armazenamento com cartões por unidade.
+- Rede: acesso direto pelo Início, diagnóstico com grandezas reais e velocímetro adaptativo, preservando consentimento e cancelamento.
+- Proteção: informações de cobertura mais claras, identificação de aliases por tag e preservação da seleção e do feedback das pendências.
+- Mantém os recursos existentes; melhorias adicionais de fidelidade visual serão avaliadas após os testes de uso.
+
 ## WinOptimus 1.4.34 — padrão visual ilustrado
 
 - Seis setores reorganizados conforme a proposta aprovada, com ilustrações locais originais e compatibilidade com os dois temas.
