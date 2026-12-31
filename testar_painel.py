@@ -6,7 +6,9 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 # O teste exige 1280×720 lógicos, inclusive em runners com tela menor.
 # Offscreen usa os widgets e fontes Qt reais sem limitação do monitor virtual.
-os.environ["QT_QPA_PLATFORM"]="offscreen"
+os.environ["QT_QPA_PLATFORM"]=os.environ.get("WINOPTIMUS_QT_PLATFORM","offscreen")
+if os.name=="nt":
+    os.environ.setdefault("QT_QPA_FONTDIR",str(Path(os.environ["WINDIR"])/"Fonts"))
 import idioma
 idioma.IDIOMA="pt"
 assert idioma.tr("Identificar arquivos bloqueados")=="Desbloquear arquivos em uso"
@@ -73,6 +75,8 @@ with patch("consultas_windows.volumes_locais",return_value=[
     assert ar.volumes_locais()==[("C:",100,25),("D:",300,120)]
 
 app=QApplication([]);app.setStyle("Fusion")
+from testar_fonte_qt import verificar_fonte
+verificar_fonte()
 destino=Path(os.environ.get("WINOPTIMUS_CAPTURAS_PAINEL","capturas-painel"));destino.mkdir(parents=True,exist_ok=True)
 with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analise_rapida.analisar") as consulta:
     cache=Path(tmp)/"analise_rapida.json"

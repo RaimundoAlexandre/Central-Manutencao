@@ -66,7 +66,8 @@ class PainelProtecao(QWidget):
             row=box(direita,True,weight=1);row.setContentsMargins(12,9,12,9);row.setSpacing(9)
             row.addWidget(IconeLabel(icone,27,"actionIcon",42),0,Qt.AlignVCenter)
             col=QVBoxLayout();col.setSpacing(3);row.addLayout(col,1)
-            col.addWidget(label(titulo,"section"));d=label(descricao,"sub");d.setWordWrap(True);col.addWidget(d)
+            t=label(titulo,"section");t.setWordWrap(True);t.setMinimumWidth(0);col.addWidget(t)
+            d=label(descricao,"sub");d.setWordWrap(True);d.setMinimumWidth(0);col.addWidget(d)
             if titulo=="Configurações de segurança":
                 self.defender=button("Defender",lambda:self.abrir("windowsdefender:"));row.addWidget(self.defender)
             elif titulo=="Portas e conexões":
@@ -141,7 +142,8 @@ class PainelProtecao(QWidget):
         self.selecao()
     def reflow(self,largura):
         """Empilha o resumo em janelas estreitas ou fontes ampliadas."""
-        amplo=largura>=800 and self.fontMetrics().height()<24
+        minimo=sum(self.composicao_geral.itemAt(i).minimumSize().width() for i in range(self.composicao_geral.count()) if self.composicao_geral.itemAt(i)) + self.composicao_geral.spacing()
+        amplo=largura>=800 and minimo+16<=largura
         self.composicao_geral.setDirection(QBoxLayout.LeftToRight if amplo else QBoxLayout.TopToBottom)
 
     def alternar_vista(self):

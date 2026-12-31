@@ -129,6 +129,9 @@ class PainelReversao(QWidget):
         titulo=label("Restauração segura","heading");titulo.setWordWrap(True);titulo.setAlignment(Qt.AlignCenter);explicacao.addWidget(titulo)
         texto=label("Desfaça preferências e políticas registradas pelo WinOptimus. Revise cada alteração antes de restaurar.","sub");texto.setWordWrap(True);explicacao.addWidget(texto)
         self.resumos=resumo_cards(explicacao,("Disponíveis","Bloqueios / falhas"))
+        # O resumo não exige a soma das larguras dos dois contadores.
+        for valor in self.resumos:
+            quadro=valor.parentWidget();quadro.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
         self.composicao.setAlignment(explicacao.parentWidget(),Qt.AlignTop)
         lista=QWidget();self.grid=QGridLayout(lista);self.grid.setContentsMargins(0,0,0,0);self.grid.setSpacing(7)
         self.composicao.addWidget(lista,2);corpo_layout.addStretch()
@@ -153,7 +156,8 @@ class PainelReversao(QWidget):
     def reflow(self,largura):
         """Preserva duas colunas no painel amplo e empilha cartões em telas estreitas."""
         self.acoes.setDirection(QBoxLayout.LeftToRight if largura>=800 else QBoxLayout.TopToBottom)
-        colunas=2 if largura>=800 else 1
+        minimo=sum(self.composicao.itemAt(i).minimumSize().width() for i in range(self.composicao.count()))+self.composicao.spacing()
+        colunas=2 if largura>=800 and minimo+16<=largura else 1
         if self.colunas==colunas:return
         self.colunas=colunas
         self.composicao.setDirection(QBoxLayout.LeftToRight if colunas==2 else QBoxLayout.TopToBottom)

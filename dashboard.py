@@ -80,7 +80,7 @@ def dashboard(self,l):
     titulo=label("Bem-vindo ao WinOptimus","heading");titulo.setWordWrap(True);col.addWidget(titulo)
     self.os=label("Manutenção, otimização e ferramentas para o seu Windows","sub");self.os.setWordWrap(True);col.addWidget(self.os)
     welcome.addLayout(col,1)
-    self.arte_inicio=ilustracao("monitor",220,81);welcome.addWidget(self.arte_inicio)
+    self.arte_inicio=ilustracao("monitor",280,103);welcome.addWidget(self.arte_inicio)
 
     self.stats=QGridLayout();self.stats.setSpacing(6);l.addLayout(self.stats)
     for nome,ico,acento in (("CPU","cpu","azul"),("GPU","monitor","violeta"),("Memória RAM","activity","turquesa"),
@@ -99,7 +99,7 @@ def dashboard(self,l):
         self.gauges.append(None)
         v.addWidget(a);v.addWidget(d);v.addWidget(c)
         self.metrics.append((f,a,d,c))
-    self.central_painel=QBoxLayout(QBoxLayout.LeftToRight);self.central_painel.setSpacing(8);l.addLayout(self.central_painel)
+    self.central_painel=QBoxLayout(QBoxLayout.LeftToRight);self.central_painel.setSpacing(8);l.addLayout(self.central_painel,1)
     analise=box(self.central_painel,weight=1);analise.setSpacing(4)
     analise.parentWidget().setProperty("blocoInicio",True)
     montar_analise(self,analise)
@@ -107,9 +107,8 @@ def dashboard(self,l):
     rapido.parentWidget().setProperty("blocoInicio",True)
     titulo_rapido=label("Ações rápidas","section");titulo_rapido.setProperty("tituloInicio",True)
     topo_rapido=QHBoxLayout();topo_rapido.addWidget(titulo_rapido,1);rapido.addLayout(topo_rapido)
-    self.atalhos_grid=QGridLayout();self.atalhos_grid.setSpacing(5);rapido.addLayout(self.atalhos_grid)
+    self.atalhos_grid=QGridLayout();self.atalhos_grid.setSpacing(5);rapido.addLayout(self.atalhos_grid,1)
     self.atalhos_cards=[_cartao_atalho(self,*item,acento=acento) for item,acento in zip(ATALHOS,("azul","azul","turquesa","azul","violeta","azul","turquesa","violeta"))]
-    rapido.addStretch()
     categorias=box(l);categorias.setContentsMargins(12,7,12,7);categorias.setSpacing(5)
     categorias.parentWidget().setProperty("blocoInicio",True)
     alternar=button("Mais",lambda:alternar_categorias());alternar.setToolTip("Todas as categorias");topo_rapido.addWidget(alternar)
@@ -156,7 +155,9 @@ def reflow_painel(self,largura):
     cols=4 if largura>=850 or not horizontal and largura>=510 else 2
     for b in self.atalhos_cards:
         fm=b.titulo_atalho.fontMetrics()
-        b.setFixedHeight(max(62,8+3+b.icone_atalho.height()+2*fm.lineSpacing()))
+        altura=max(62,8+3+b.icone_atalho.height()+2*fm.lineSpacing())
+        b.setMinimumHeight(altura);b.setMaximumHeight(16777215 if horizontal else altura)
+        b.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Expanding if horizontal else QSizePolicy.Fixed)
     _grade(self.atalhos_grid,self.atalhos_cards,cols)
     _grade(self.categorias_grid,self.categorias_cards,4 if largura>=830 else 2 if largura>=380 else 1)
 

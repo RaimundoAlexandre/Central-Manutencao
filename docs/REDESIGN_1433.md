@@ -30,3 +30,6 @@ A 1.4.33 foi rejeitada pelo criador por não reproduzir a composição ilustrada
 | Reversão | Arte de restauração, categorias expansíveis e contagens reais | Abrir registros e revisar cada restauração; nenhuma execução automática |
 
 Validação Windows: reutilizar a matriz e capturas já presentes no teste do painel, com prova de carregamento das seis imagens e cálculo da memória. Publicação bloqueada até comparar capturas renderizadas com a proposta; nenhum resultado visual deve ser afirmado a partir de testes estáticos.
+
+### Segunda validação — correção dirigida
+A execução 53047106487 aprovou as regressões gerais e os testes nativos, mas o teste do painel registrou rolagem horizontal com fonte ampliada em Proteção, Reversão e Otimização. As capturas offscreen apresentaram glifos ausentes, portanto não servem como aprovação visual. A correção quebra texto de títulos, calcula as larguras mínimas reais antes de escolher duas colunas e abrevia a ação de restauração sem alterar seu destino. A grade inicial e de hardware ocupa o espaço útil. O teste registra fontes do Windows e comprova os glifos por QRawFont; o fluxo isolado seleciona renderizador legível antes de executar só os testes afetados, sem compilação dos motores nem publicação.

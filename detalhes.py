@@ -85,7 +85,7 @@ def montar_resumo_hardware(grid,cartoes,largura):
         frame.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
         corpo=QHBoxLayout(frame);corpo.setContentsMargins(12,10,12,10);corpo.setSpacing(10)
         if arte:
-            corpo.addWidget(ilustracao(arte,126 if arte=="pc" else 48,98 if arte=="pc" else 48),0,Qt.AlignVCenter)
+            corpo.addWidget(ilustracao(arte,154 if arte=="pc" else 60,119 if arte=="pc" else 60),0,Qt.AlignVCenter)
         else:
             corpo.addWidget(IconeLabel(icone,24,"actionIcon",36,acento="turquesa" if titulo=="Memória RAM" else "azul"),0,Qt.AlignTop)
         coluna_texto=QVBoxLayout();coluna_texto.setSpacing(4);corpo.addLayout(coluna_texto,1)
@@ -97,7 +97,7 @@ def montar_resumo_hardware(grid,cartoes,largura):
             t.setTextInteractionFlags(Qt.TextSelectableByMouse);t.setToolTip(valor);coluna_texto.addWidget(t)
         if not campos:coluna_texto.addWidget(label("Não disponível","sub"))
         coluna_texto.addStretch()
-        frame.setMinimumHeight(124 if arte else 97)
+        frame.setMinimumHeight(146 if arte else 110)
         grid.addWidget(frame,linha,coluna,1,span)
         return frame
 
@@ -112,7 +112,7 @@ def montar_resumo_hardware(grid,cartoes,largura):
         if titulo=="Memória RAM":campos={"Total":ram,**campos}
         construir("Armazenamento" if titulo=="Discos" else titulo,campos,icones.get(titulo,"settings"),1+i//colunas,i%colunas)
     for i in range(colunas):grid.setColumnStretch(i,1)
-    grid.setRowStretch(1+(len(outros)+colunas-1)//colunas,1)
+    for linha in range(1+(len(outros)+colunas-1)//colunas):grid.setRowStretch(linha,1)
 
 
 # Organiza os dados em cartões e oferece exportação mediante solicitação.
