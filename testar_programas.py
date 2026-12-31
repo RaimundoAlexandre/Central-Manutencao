@@ -16,6 +16,9 @@ from apps_nativos import TelaAppsNativos,APPS,BLOAT
 from selecao import Seletor,CATALOGO,CATALOGO_EXTRA
 from residuos import PreviaResiduos,remover
 
+from testar_catalogo_winget import testar as testar_catalogo
+testar_catalogo()
+
 assert formatar_data("20261223")=="23/12/2026" and formatar_data("20260230") is None
 assert formatar_tamanho(None) is None and formatar_tamanho(-1) is None
 assert formatar_tamanho(1024)=="1.0 MiB"
@@ -262,5 +265,29 @@ with patch("painel_programas.comando",return_value=[r"C:\\Teste\\uninstall.exe"]
         aguardar_monitor();assert t.rowCount()==len(mudar),"Resultado obsoleto aplicado."
     p.hide();app.processEvents();assert not p.timer_inventario.isActive()
     w.live=False;p.show();app.processEvents()
+# Catálogo integrado: páginas limitadas, seleção persistente e falha não destrutiva.
+from catalogo_integrado import CatalogoIntegrado
+from catalogo_winget import Modelo, Consulta, PAGINA
+from time import time
+with patch("selecao.Seletor.icone_online"), patch.object(w,"worker") as worker:
+    ampliado=CatalogoIntegrado(p)
+    assert ampliado.lista.count()<=PAGINA
+    worker.assert_not_called()
+    remotos=tuple((f"Aplicativo {i}",f"Teste.App{i}","1.0") for i in range(500))
+    ampliado.receber_catalogo((Modelo(ampliado.curados,remotos),Consulta(remotos,time())))
+    assert ampliado.lista.count()==PAGINA
+    primeiro=ampliado.lista.item(0)
+    ident=primeiro.data(Qt.UserRole)[2]
+    primeiro.setCheckState(Qt.Checked)
+    ampliado.mudar_pagina(1)
+    assert ampliado.lista.count()<=PAGINA and ampliado.selecionados()==[ident]
+    ampliado.busca.setText("Teste.App499")
+    ampliado.aplicar_filtro()
+    assert ampliado.lista.count()==1 and ampliado.selecionados()==[ident]
+    ampliado.receber_catalogo(RuntimeError("Sem fonte"))
+    assert ampliado.lista.count()==1 and ampliado.selecionados()==[ident]
+    ampliado.desmarcar()
+    assert not ampliado.selecionados()
+    ampliado.hide();ampliado.deleteLater()
 w.close()
 print("Programas: inventário independente, seleção, revalidação, catálogo, nativos, resíduos e capturas aprovados.")

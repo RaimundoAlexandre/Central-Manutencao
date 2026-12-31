@@ -1,3 +1,9 @@
+## WinOptimus 1.4.28 — catálogo ampliado
+
+- Instalar aplicativos: catálogo oficial WinGet sob demanda, páginas de 50 itens, filtro por nome/ID e cache local de 24 horas.
+- A lista recomendada continua disponível sem consulta; o catálogo anterior permanece utilizável em caso de falha. Seleção preservada entre páginas, com revisão antes da instalação.
+- A quantidade disponível depende da fonte WinGet e da saída válida da consulta; nenhum pacote é instalado automaticamente.
+
 ## WinOptimus 1.4.25 — revisão de estabilidade
 
 - Inventário de programas atualizado incrementalmente em segundo plano enquanto a lista estiver visível; seleção, filtro e posição preservados, sem atualizar aplicativos automaticamente.

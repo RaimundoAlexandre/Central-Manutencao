@@ -11,7 +11,7 @@ from desempenho import Tarefa
 from selecao import icone_pacote
 from desinstalacao import comando
 from desinstalacao_ui import JanelaDesinstalacao
-from selecao import Seletor, CATALOGO, CATALOGO_EXTRA
+from catalogo_integrado import CatalogoIntegrado
 from apps_nativos import TelaAppsNativos
 from residuos import PreviaResiduos, analisar_detalhado, remover
 from visual import confirmar, resultado
@@ -44,27 +44,6 @@ def consulta_incremental(antes):
         try:fontes[modo]=consultar(modo,False)
         except Exception as e:fontes[modo]=e
     return rows,fontes
-
-
-class CatalogoIntegrado(Seletor):
-    """Catálogo já aprovado, mantendo a revisão e a fila de instalação da janela."""
-    def __init__(self,painel):
-        registros=[(g,n,k,k) for g,apps in CATALOGO.items() for n,k in apps.items()]
-        extras=[(g,n,k,k) for g,apps in CATALOGO_EXTRA.items() for n,k in apps.items()]
-        super().__init__(painel,"Instalar aplicativos",registros,pacotes=True,mais=extras)
-        self.painel_programas=painel
-        self.setWindowFlags(Qt.Widget)
-    def accept(self):
-        p=self.painel_programas
-        if p.ocupado():return
-        term=self.consulta;self.consulta=""
-        if term:
-            from sistema import package_rows
-            p.owner.dispatch("Instalar aplicativos","packages:install",lambda:package_rows("search",term,timeout=60))
-        else:
-            p.owner.revisar_fila("Instalar aplicativos","install",self.selecionados())
-    def reject(self):
-        self.desmarcar()
 
 
 class NativosIntegrados(TelaAppsNativos):
