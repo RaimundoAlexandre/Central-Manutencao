@@ -12,7 +12,7 @@ from componentes import (box,button,label,painel,cartao_grade,configurar_grade,
 from dicas import icone_acao
 from sistema import ACTIONS
 from tema import aplicar_tema,folha,CORES,PALETAS,estado_visual
-from visual import confirmar,cor_estado
+from visual import confirmar,cor_estado,montar_resultado,resumo_limpeza_visual
 
 
 def captura(widget, destino):
@@ -79,6 +79,16 @@ for tema,p in PALETAS.items():
     assert contraste(p["botao_texto"],p["primario"])>=4.5
     assert contraste(p["icone"],p["icone_fundo"])>=3
     captura(w,out/f"componentes-{tema}.png")
+    exemplo=("Espaço livre em C: (variação): +458.39 MiB (variação não exclusiva da limpeza).\n"
+             "Arquivos revisados: Parcial — Arquivos removidos: 53 • Tamanho lógico: 361.00 MiB.\n"
+             "Lixeira de todas as unidades: Executado — Redução estimada da Lixeira: 97.28 MiB · 42 item(ns).")
+    det="Ignorados por alteração, indisponibilidade ou uso: 3."
+    saldo,etapas=resumo_limpeza_visual(exemplo,det)
+    assert saldo==("C:","+458.39 MiB")
+    assert etapas[0]==("Arquivos removidos","Parcial","53","Tamanho lógico: 361.00 MiB · Ignorados: 3")
+    assert etapas[1]==("Lixeira","Executado","97.28 MiB","42 item(ns) · redução estimada")
+    dlg=montar_resultado(w,"Limpeza completa","Parcial",exemplo,det)
+    captura(dlg,out/f"resultado-limpeza-{tema}.png");dlg.close();dlg.deleteLater()
     imagens.append(ico.pixmap().toImage())
     assert lista.visualItemRect(lista.item(0)).y()==lista.visualItemRect(lista.item(1)).y(),(tema,lista.viewport().size(),lista.gridSize(),lista.visualItemRect(lista.item(0)),lista.visualItemRect(lista.item(1)))
     assert check.isChecked() and mixed.checkState()==Qt.PartiallyChecked

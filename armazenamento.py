@@ -2,7 +2,7 @@
 import os
 import psutil
 from consultas_windows import volumes_locais
-from componentes import painel, cartao_grade, label, button, Job, barra_progresso, box
+from componentes import painel, cartao_grade, label, button, Job, barra_progresso, box, colunas_legiveis
 from consulta_componentes import resumo_cards,mostrar_resumo
 from consultas_windows import formatar
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QScrollArea,QWidget,
@@ -173,6 +173,7 @@ class TelaResultadoArmazenamento(QDialog):
             for i,row in enumerate(linhas):
                 for j,v in enumerate(row):
                     item=QTableWidgetItem(v);item.setToolTip(v);t.setItem(i,j,item)
+            colunas_legiveis(t,0,{1:130})
             tabs.addTab(t,titulo)
         duplicados=QPlainTextEdit();duplicados.setReadOnly(True)
         duplicados.setPlainText("\n\n".join(dados["repetidos"]) if dados["total_repetidos"] else "Não pesquisados." if dados["total_repetidos"] is None else "Nenhum grupo encontrado no escopo consultado.")

@@ -71,19 +71,71 @@ def confirmar(parent, mensagem, acao="Continuar"):
     dlg.deleteLater()
     return resultado
 
+def resumo_limpeza_visual(mensagem, detalhes):
+    """Extrai somente campos conhecidos do relatório existente; preserva linhas não reconhecidas."""
+    saldo=None;linhas=[]
+    for linha in str(mensagem).splitlines():
+        if not linha.strip():continue
+        match=re.fullmatch(r"Espaço livre em (.+?) \(variação\): (.+?) \(variação não exclusiva da limpeza\)\.",linha)
+        if match:
+            saldo=(match[1],match[2]);continue
+        titulo,sep,conteudo=linha.partition(": ")
+        if not sep:
+            linhas.append((linha,"","",""));continue
+        estado,_,descricao=conteudo.partition(" — ")
+        if titulo=="Arquivos revisados":
+            m=re.fullmatch(r"Arquivos removidos: (\d+) • Tamanho lógico: (.+?)\.",descricao)
+            if m:
+                ignorados=re.search(r"(?m)^Ignorados por alteração, indisponibilidade ou uso: (\d+)\.",str(detalhes or ""))
+                nota="Tamanho lógico: "+m[2]
+                if ignorados:nota+=" · Ignorados: "+ignorados[1]
+                linhas.append(("Arquivos removidos",estado,m[1],nota));continue
+        if titulo=="Lixeira de todas as unidades":
+            m=re.fullmatch(r"Redução estimada da Lixeira: (.+?) · (\d+) item\(ns\)\.",descricao)
+            if m:
+                linhas.append(("Lixeira",estado,m[1],m[2]+" item(ns) · redução estimada"));continue
+        linhas.append((titulo,estado,"",descricao))
+    return saldo,linhas
+
+
+def render_resultado_limpeza(layout,mensagem,detalhes):
+    """Exibe o saldo observado e as etapas separadamente, sem somar grandezas diferentes."""
+    saldo,linhas=resumo_limpeza_visual(mensagem,detalhes)
+    if saldo:
+        card=box(layout)
+        card.setContentsMargins(12,9,12,9);card.setSpacing(3)
+        card.addWidget(texto("Variação do espaço livre em "+saldo[0],"sub"))
+        card.addWidget(texto(saldo[1],"metric"))
+        card.addWidget(texto("A variação pode incluir outras atividades do sistema.","sub"))
+    for titulo,estado,valor,nota in linhas:
+        card=box(layout);card.setContentsMargins(12,7,12,7);card.setSpacing(3)
+        row=QHBoxLayout();card.addLayout(row)
+        row.addWidget(texto(titulo,"section"),1)
+        if estado:
+            rotulo=texto(estado,"sub");estado_visual(rotulo,papel_estado(estado));row.addWidget(rotulo)
+        if valor:card.addWidget(texto(valor,"metric"))
+        if nota:card.addWidget(texto(nota,"sub"))
+
 # Apresenta o estado final e os detalhes opcionais da operação.
-def resultado(parent, titulo, estado, mensagem, detalhes=None):
+def montar_resultado(parent, titulo, estado, mensagem, detalhes=None):
+    """Constrói o diálogo para exibição e testes visuais, sem executar ações."""
     dlg=QDialog(parent)
     dlg.setWindowTitle(titulo)
     layout=QVBoxLayout(dlg)
     layout.setContentsMargins(20,18,20,18)
-    painel(layout,titulo,"","activity")
-    h=texto(estado,"section")
+    limpeza=titulo==tr("Limpeza completa")
+    painel(layout,titulo,"","clean" if limpeza else "activity")
+    h=texto("Concluída parcialmente" if limpeza and estado=="Parcial" else estado,"section")
     estado_visual(h,papel_estado(estado))
     layout.addWidget(h)
-    card=QFrame();card.setObjectName("card");body=QVBoxLayout(card)
-    body.addWidget(texto(mensagem))
-    layout.addWidget(card)
+    if limpeza:
+        render_resultado_limpeza(layout,mensagem,detalhes)
+        if estado=="Parcial":
+            layout.addWidget(texto("Alguns itens não foram removidos ou consultados. Confira os detalhes.","sub"))
+    else:
+        card=QFrame();card.setObjectName("card");body=QVBoxLayout(card)
+        body.addWidget(texto(mensagem))
+        layout.addWidget(card)
     if detalhes:
         area=QPlainTextEdit()
         area.setReadOnly(True);area.setPlainText(str(detalhes));area.hide()
@@ -105,7 +157,13 @@ def resultado(parent, titulo, estado, mensagem, detalhes=None):
     copiar=QPushButton(tr("Copiar"));copiar.clicked.connect(lambda:QApplication.clipboard().setText(f"{titulo}\n{estado}\n\n{mensagem}\n\n{detalhes or ''}"));footer.addWidget(copiar);footer.addStretch()
     b=QPushButton(tr("Fechar"));b.setObjectName("blue");b.clicked.connect(dlg.accept)
     footer.addWidget(b);layout.addLayout(footer)
-    dlg.resize(490,dlg.sizeHint().height())
+    dlg.resize(530 if limpeza else 490,dlg.sizeHint().height())
+    return dlg
+
+
+def resultado(parent,titulo,estado,mensagem,detalhes=None):
+    """Abre o diálogo de resultado e libera o widget ao fechar."""
+    dlg=montar_resultado(parent,titulo,estado,mensagem,detalhes)
     dlg.exec()
     dlg.deleteLater()
 

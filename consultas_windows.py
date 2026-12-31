@@ -27,7 +27,7 @@ CONSULTAS = {
         ("TaskName","TaskPath","State"),("Tarefa","Pasta","Estado")),
     "Recursos opcionais": ("Get-WindowsOptionalFeature -Online | Select-Object FeatureName,@{n='State';e={$_.State.ToString()}}",
         ("FeatureName","State"),("Recurso","Estado")),
-    "Eventos": ("Get-WinEvent -LogName System -MaxEvents 200 | Select-Object @{n='Date';e={$_.TimeCreated.ToString('yyyy-MM-dd HH:mm:ss')}},LevelDisplayName,Id,ProviderName,Message",
+    "Eventos": ("Get-WinEvent -LogName System -MaxEvents 200 | Select-Object @{n='Date';e={$_.TimeCreated.ToString('yyyy-MM-dd HH:mm:ss')}},LevelDisplayName,Id,ProviderName,Message,@{n='ServiceTarget';e={if($_.ProviderName -eq 'Service Control Manager' -and $_.Id -in 7031,7034){try{([xml]$_.ToXml()).Event.EventData.Data | Where-Object {$_.GetAttribute('Name') -eq 'param1'} | ForEach-Object {$_.InnerText}}catch{}}}}",
         ("Date","LevelDisplayName","Id","ProviderName","Message"),("Data","Nível","Evento","Origem","Descrição")),
     "Som": ("Get-CimInstance Win32_SoundDevice | Select-Object Name,Manufacturer,Status,PNPDeviceID",
         ("Name","Manufacturer","Status","PNPDeviceID"),("Dispositivo","Fabricante","Estado","Identificador")),

@@ -86,6 +86,17 @@ with pasta_usuario_teste() as tmp:
     release=QKeyEvent(QEvent.KeyRelease,Qt.Key_A,Qt.NoModifier,30,65,0,"a")
     QCoreApplication.sendEvent(perif.teclado,press);assert 30 in perif.teclado.ativas
     QCoreApplication.sendEvent(perif.teclado,release);assert 30 in perif.teclado.testadas and not perif.teclado.ativas
+    # O teclado internacional compartilha os scan codes, mas conserva teste independente.
+    assert len(perif.teclado.teclas)==107 and len(perif.teclado_ansi.teclas)==104
+    assert not ({86,115,126} & perif.teclado_ansi.teclas.keys())
+    assert perif.teclado_ansi.teclas[39].text()=="; :"
+    perif.tabs.setCurrentWidget(perif.teclado_ansi)
+    QCoreApplication.sendEvent(perif.teclado_ansi,press)
+    QCoreApplication.sendEvent(perif.teclado_ansi,release)
+    assert 30 in perif.teclado_ansi.testadas and not perif.teclado_ansi.ativas
+    perif.teclado_ansi.limpar()
+    assert not perif.teclado_ansi.testadas and 30 in perif.teclado.testadas
+    assert perif.tabs.tabText(perif.tabs.indexOf(perif.pagina_mouse))=="Mouse"
     out=Path("capturas-utilitarios-1411");out.mkdir(exist_ok=True)
     for tema in ("escuro","claro"):
         aplicar_tema(app,tema)

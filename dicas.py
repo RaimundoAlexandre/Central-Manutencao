@@ -98,7 +98,7 @@ DICAS.update({
 
 DICAS.update({
     "Buscar arquivos": "Localiza arquivos por nome usando um índice local atualizado sob demanda.",
-    "Identificar arquivos bloqueados": "Consulta processos que utilizam um arquivo, sem encerrá-los.",
+    "Identificar arquivos bloqueados": "Identifica processos que utilizam um arquivo e permite solicitar o fechamento normal de aplicativos.",
 })
 
 
@@ -116,8 +116,8 @@ DESCRICOES = {
     "Verificar integridade":"Arquivos e imagem do Windows", "Reparar Windows":"Reparar imagem e arquivos",
     "Reparar disco":"Corrigir erros da unidade do Windows", "Recuperação do Windows":"Reiniciar em opções avançadas",
     "Limpeza de componentes":"Componentes antigos do Windows",
-    "Gerar QR Code":"Criar códigos offline", "Identificar arquivos bloqueados":"Identificar processos que usam arquivos",
-    "Recuperar arquivos apagados":"Buscar e recuperar arquivos",
+    "Gerar QR Code":"Criar códigos offline", "Identificar arquivos bloqueados":"Identificar e liberar arquivos em uso",
+    "Recuperar arquivos apagados":"Tentar restaurar arquivos já excluídos",
 }
 def descricao_acao(nome):
     return DESCRICOES.get(nome,"")
@@ -177,7 +177,7 @@ DESCRICOES["Gerenciar aplicativos"]="Inventário, atualização e desinstalaçã
 for _nome in ("Arquivos temporários","Pasta temporária","Temporários Windows","Limpeza de disco","Esvaziar lixeira","Cache da Store","Pasta Prefetch","Limpeza seletiva","Limpeza de componentes"):
     DICAS.pop(_nome,None)
 DICAS["Limpeza completa"]="Analise temporários, caches e relatórios. Inclui opções de Lixeira e componentes do Windows, com revisão."
-DESCRICOES["Limpeza completa"]="Analisar e liberar espaço"
+DESCRICOES["Limpeza completa"]="Remover temporários, caches e itens da Lixeira"
 
 DICAS["Instalar aplicativos"]=DICAS.pop("Instalar com WinGet")
 DICAS.pop("Revisar resíduos de aplicativos",None)

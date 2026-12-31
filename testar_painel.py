@@ -9,6 +9,8 @@ from unittest.mock import patch
 os.environ["QT_QPA_PLATFORM"]="offscreen"
 import idioma
 idioma.IDIOMA="pt"
+assert idioma.tr("Identificar arquivos bloqueados")=="Desbloquear arquivos em uso"
+assert idioma.tr("Recuperar arquivos apagados")=="Recuperar arquivos excluídos"
 
 from PySide6.QtWidgets import QApplication,QWidget,QScrollArea
 from PySide6.QtTest import QTest
@@ -76,6 +78,15 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
     cache=Path(tmp)/"analise_rapida.json"
     assert ar.ler_cache(cache) is None
     w=Window(False);w.show();app.processEvents()
+    # Rótulos de servidor não exibem host técnico e preservam a identidade real.
+    rede=w.painel_rede
+    fixture=[{"cidade":"Fortaleza","pais":"BR","machine":"a.measurement-lab.org"},
+             {"cidade":"Fortaleza","pais":"BR","machine":"b.measurement-lab.org"}]
+    rede.receber_servidores(fixture);rede.combo.hidePopup()
+    assert rede.combo.itemText(1)=="Fortaleza · BR · Servidor 1"
+    assert rede.combo.itemText(2)=="Fortaleza · BR · Servidor 2"
+    assert rede.combo.itemData(1)==fixture[0]["machine"] and rede.combo.itemData(2)==fixture[1]["machine"]
+    rede.combo.clear();rede.combo.addItem("Servidor automático",None)
     consulta.assert_not_called()
     assert not cache.exists() and not w.analise_ativa
     with patch.object(w,"start") as start:

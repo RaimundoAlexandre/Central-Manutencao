@@ -203,11 +203,11 @@ from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QPushButton,
     QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView,QFileIconProvider)
 from visual import texto
 from idioma import tr
-from componentes import painel,box,RotuloElidido
+from componentes import painel,box,RotuloElidido,colunas_legiveis
 
 class PreviaResiduos(QDialog):
     """Prévia compacta; mantém a seleção e a confirmação independentes."""
-    def __init__(self,parent,itens,evidencias,tamanhos=None):
+    def __init__(self,parent,itens,evidencias,tamanhos=None,integrado=False):
         super().__init__(parent)
         self.itens=itens
         self.identidades={str(p):identidade_pasta(p) for _,p in itens}
@@ -215,7 +215,8 @@ class PreviaResiduos(QDialog):
         self.setWindowTitle(tr("Revisar resíduos de aplicativos"))
         self.resize(920 if itens else 580,490 if itens else 290)
         layout=QVBoxLayout(self);layout.setContentsMargins(18,16,18,16);layout.setSpacing(10)
-        painel(layout,"Revisar resíduos de aplicativos","Possíveis sobras identificadas por registros de desinstalação.","clean")
+        if not integrado:painel(layout,"Revisar resíduos de aplicativos","Possíveis sobras identificadas por registros de desinstalação.","clean")
+        else:layout.setContentsMargins(4,8,4,4)
         row=QHBoxLayout();layout.addLayout(row)
         for title,value in (("Registros consultados",evidencias),("Possíveis resíduos",len(itens)),("Tamanho estimado",self.resumo(itens))):
             v=box(row,weight=1);v.setContentsMargins(12,8,12,8);v.setSpacing(2)
@@ -232,7 +233,7 @@ class PreviaResiduos(QDialog):
             self.table.verticalHeader().setDefaultSectionSize(40);self.table.setIconSize(QSize(26,26))
             self.table.setAlternatingRowColors(True);self.table.setShowGrid(False)
             self.table.setSelectionBehavior(QAbstractItemView.SelectRows);self.table.setSelectionMode(QAbstractItemView.SingleSelection)
-            self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
             icon=QFileIconProvider().icon(QFileIconProvider.IconType.Folder)
             for i,(name,path) in enumerate(itens):
                 item=QTableWidgetItem(icon,name)
@@ -245,21 +246,27 @@ class PreviaResiduos(QDialog):
                 self.table.setItem(i,0,item)
                 self.table.setItem(i,1,QTableWidgetItem(self.resumo([(name,path)])))
                 p=QTableWidgetItem(str(path));p.setToolTip(str(path));self.table.setItem(i,2,p)
+            colunas_legiveis(self.table,2,{0:220,1:110})
             layout.addWidget(self.table,1)
             self.caminho=RotuloElidido("Selecione uma linha para ver o caminho completo.","sub")
             layout.addWidget(self.caminho);self.table.itemSelectionChanged.connect(self.mostrar_caminho)
             indisponiveis=sum(v is None for v in self.identidades.values())
             if indisponiveis:layout.addWidget(texto(f"{indisponiveis} pasta(s) sem identidade confirmada; bloqueadas para remoção.","warning"))
         else:
-            layout.addWidget(texto("Nenhum resíduo pôde ser identificado com segurança.","success"))
+            layout.addWidget(texto("Não há registros de desinstalação disponíveis para analisar." if not evidencias else "Nenhum resíduo elegível identificado.", "sub" if not evidencias else "success"))
             nota=texto("A análise usa registros de desinstalação disponíveis; não identifica todas as pastas antigas.","sub");nota.setWordWrap(True);layout.addWidget(nota)
-        row=QHBoxLayout()
-        self.selection_label=texto("0 selecionado(s)","sub");row.addWidget(self.selection_label,1)
-        if self.table:
-            self.review=QPushButton(tr("Revisar selecionados"));self.review.setObjectName("blue")
-            self.review.setEnabled(False);self.review.clicked.connect(self.accept);row.addWidget(self.review)
-            self.table.itemChanged.connect(self.atualizar_selecao)
-        close=QPushButton(tr("Fechar"));close.clicked.connect(self.reject);row.addWidget(close);layout.addLayout(row)
+        if self.table or not integrado:
+            row=QHBoxLayout()
+            if self.table:
+                self.selection_label=texto("0 selecionado(s)","sub");row.addWidget(self.selection_label,1)
+                self.review=QPushButton(tr("Revisar selecionados"));self.review.setObjectName("blue")
+                self.review.setEnabled(False);self.review.clicked.connect(self.accept);row.addWidget(self.review)
+                self.table.itemChanged.connect(self.atualizar_selecao)
+            else:row.addStretch()
+            if not integrado:
+                close=QPushButton(tr("Fechar"));close.clicked.connect(self.reject);row.addWidget(close)
+            layout.addLayout(row)
+        if not self.table:layout.addStretch()
     def mostrar_caminho(self):
         """Mostra o alvo integral no tooltip mesmo se o caminho for longo."""
         i=self.table.currentRow()

@@ -9,6 +9,12 @@ from componentes import box,label,button,barra_progresso
 from tema import tom
 from rede_motor import diagnosticar,recomenda_dns,recomendacoes,otimizar_rede,desfazer_rede,diario_rede,servidores,medir
 
+def nome_servidor(alvo):
+    """Rótulo de localização; nome técnico permanece acessível no tooltip."""
+    cidade=str(alvo.get("cidade") or "Local não informado").strip()
+    pais=str(alvo.get("pais") or "").strip()
+    return " · ".join(x for x in (cidade,pais) if x)
+
 class Velocimetro(QWidget):
     """Ponteiro animado de 0 a 2500 Mbps; número não é limitado pela escala."""
     def __init__(self,parent=None):
@@ -194,7 +200,12 @@ class PainelRede(QWidget):
     def receber_servidores(self,r):
         if isinstance(r,Exception):self.status_teste.setText("Servidores indisponíveis. Tente novamente.");return
         self.combo.clear();self.combo.addItem("Servidor automático",None)
-        for p in r:self.combo.addItem(f"{p['cidade']} · {p['pais']} — {p['machine'].split('.')[0]}",p["machine"])
+        nomes=[nome_servidor(p) for p in r];vistos={}
+        for p,nome in zip(r,nomes):
+            vistos[nome]=vistos.get(nome,0)+1
+            rotulo=nome+f" · Servidor {vistos[nome]}" if nomes.count(nome)>1 else nome
+            self.combo.addItem(rotulo,p["machine"])
+            self.combo.setItemData(self.combo.count()-1,p["machine"],Qt.ToolTipRole)
         self.combo.showPopup();self.status_teste.setText(f"{len(r)} servidor(es) retornados pelo M-Lab.")
     def iniciar_teste(self):
         if self.ativo or self.janela.busy or not self.consentimento():return
@@ -206,7 +217,7 @@ class PainelRede(QWidget):
             alvo=next((p for p in alvos if p["machine"]==escolhido),None) if escolhido else alvos[0]
             if alvo is None:raise RuntimeError("Servidor selecionado indisponível. Escolha novamente.")
             if self.stop.is_set():raise InterruptedError("Teste cancelado.")
-            self.servidor_atual.emit(f"{alvo['cidade']} · {alvo['pais']} — {alvo['machine'].split('.')[0]}")
+            self.servidor_atual.emit(nome_servidor(alvo))
             return medir(alvo,self.amostra.emit,self.stop)
         self.executar(tarefa,self.receber_teste)
     def receber_amostra(self,modo,v,ping):

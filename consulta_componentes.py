@@ -27,6 +27,16 @@ def resumo_cards(layout,titulos,posicao=None):
         t=label(titulo,"sub");t.setWordWrap(True);c.addWidget(t);valores.append(v)
     return valores
 
+def resumo_linha(layout,titulos):
+    """Contadores discretos para listas longas, sem consumir duas caixas grandes."""
+    row=QHBoxLayout();row.setSpacing(8);layout.addLayout(row);valores=[]
+    for titulo in titulos:
+        row.addWidget(label(titulo,"sub"))
+        v=label("—","section");row.addWidget(v);valores.append(v)
+        row.addSpacing(10)
+    row.addStretch()
+    return valores
+
 def mostrar_resumo(widgets,valores=None):
     """Atualiza todos os contadores sempre, inclusive em falha."""
     for i,w in enumerate(widgets):w.setText(str(valores[i]) if valores is not None else "—")

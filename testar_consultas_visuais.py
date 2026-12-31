@@ -8,7 +8,8 @@ os.environ.setdefault("QT_QPA_PLATFORM","windows" if os.name=="nt" else "offscre
 # Asserções e capturas em português não dependem do idioma da VM.
 import idioma
 idioma.IDIOMA="pt"
-from PySide6.QtWidgets import QApplication,QLabel
+from PySide6.QtWidgets import QApplication,QLabel,QHeaderView
+from PySide6.QtCore import Qt
 from central import Window
 from tema import aplicar_tema
 from integradas import TelaIntegrada,LISTAS_DETALHES
@@ -35,8 +36,32 @@ def textos(p):
 
 def captura(d,nome,tamanho=(920,550)):
     d.resize(*tamanho);d.show();app.processEvents()
+    if isinstance(d,TelaIntegrada) and d.nome in LISTAS_DETALHES:
+        principal=5 if d.nome in ("Eventos","Confiabilidade") else 0
+        h=d.table.horizontalHeader()
+        assert h.sectionResizeMode(principal)==QHeaderView.Stretch and not h.stretchLastSection()
+        assert d.table.horizontalScrollBarPolicy()!=Qt.ScrollBarAlwaysOff
     assert d.grab().save(str(dest/(nome+".png")))
     d.hide()
+
+# Desbloqueio selecionado exige caminho atual e confirmação; não encerra processos no teste.
+from arquivos_bloqueados import TelaBloqueios,Bloqueio
+bloqueios=TelaBloqueios(w)
+bloqueios.consultado="C:/teste/arquivo.txt";bloqueios.path.setText(bloqueios.consultado)
+editor=Bloqueio("Editor de texto",54321,"",1234,1,1)
+servico=Bloqueio("Serviço",54322,"Spooler",1235,3,0)
+bloqueios.resultado(([editor,servico],0))
+assert not bloqueios.unlock.isEnabled()
+bloqueios.table.selectRow(0);assert bloqueios.unlock.isEnabled()
+with patch("arquivos_bloqueados.confirmar",return_value=False),patch.object(bloqueios,"iniciar") as iniciar:
+    bloqueios.unlock.click();iniciar.assert_not_called()
+with patch("arquivos_bloqueados.confirmar",return_value=True),patch.object(bloqueios,"iniciar") as iniciar:
+    bloqueios.unlock.click();iniciar.assert_called_once()
+bloqueios.table.selectRow(1);assert not bloqueios.unlock.isEnabled()
+bloqueios.table.selectRow(0);bloqueios.path.setText("C:/outro.txt");assert not bloqueios.unlock.isEnabled()
+bloqueios.path.setText(bloqueios.consultado);assert bloqueios.unlock.isEnabled()
+captura(bloqueios,"desbloquear-arquivos",(850,455))
+bloqueios.close()
 
 s=consulta("Segurança","consulta",[dict(AntivirusEnabled=True,RealTimeProtectionEnabled=False,
     AntivirusSignatureVersion="1.450.209.0",AntivirusSignatureAge=0,QuickScanAge=3,FullScanAge=4294967295)])
@@ -94,6 +119,35 @@ with TemporaryDirectory() as tmp:
     with open(path,encoding="utf-8-sig") as f:linhas=list(csv.reader(f,delimiter=";"))
     assert len(linhas[0])==5 and linhas[1][-1]=="'=1+1"
 d.table.selectRow(0)
+# O botão Corrigir só é liberado após uma verificação da seleção atual.
+assert d.verificar_btn.isEnabled() and not d.corrigir_btn.isEnabled()
+with patch.object(d,"executar") as execucao:
+    d.verificar_btn.click()
+    assert execucao.call_args.args[1]=="evento_verificar"
+receber(d,"evento_verificar",("Falha atual","Serviço parado","Spooler"));d.estado()
+assert d.corrigir_btn.isEnabled()
+with patch("integradas.confirmar",return_value=False),patch.object(d,"executar") as execucao:
+    d.corrigir_btn.click();execucao.assert_not_called()
+with patch("integradas.confirmar",return_value=True),patch.object(d,"executar") as execucao:
+    d.corrigir_btn.click();assert execucao.call_args.args[1]=="evento_corrigir"
+d.table.selectRow(1);assert not d.corrigir_btn.isEnabled()
+receber(d,"consulta",d.dados);d.table.selectRow(0)
+
+# O ID 19 só é sucesso para a origem reconhecida, não para qualquer evento.
+conf=listas["Confiabilidade"]
+exemplo={"Date":"2026-12-31 07:03:21","SourceName":"Microsoft-Windows-WindowsUpdateClient","EventIdentifier":19,
+         "ProductName":"Atualização cumulativa de segurança para Windows","Message":"Instalação bem-sucedida."}
+receber(conf,"consulta",[exemplo,dict(exemplo,SourceName="Outro")])
+assert "Atualização instalada" in conf.table.item(0,5).text()
+assert "Atualização instalada" not in conf.table.item(1,5).text()
+conf.table.selectRow(0);assert "Microsoft-Windows-WindowsUpdateClient" in conf.detalhe.toPlainText()
+conf.busca.setText("Atualização instalada");assert not conf.table.isRowHidden(0) and conf.table.isRowHidden(1)
+conf.busca.clear()
+with TemporaryDirectory() as tmp:
+    path=str(Path(tmp)/"confiabilidade.csv")
+    with patch("integradas.QFileDialog.getSaveFileName",return_value=(path,"")):conf.exportar()
+    with open(path,encoding="utf-8-sig") as f:linhas=list(csv.reader(f,delimiter=";"))
+    assert len(linhas[0])==5 and linhas[1][2]=="19"
 
 wu=consulta("Windows Update","historico",[
     {"Title":"Atualização de segurança","Date":"2026-12-22","Result":3,"Operation":1}])
@@ -125,7 +179,7 @@ for g,c in limp.checks.items():c.setChecked(not g.startswith("Prefetch"))
 for tema in ("escuro","claro"):
     aplicar_tema(app,tema)
     for nome,dlg in (("seguranca",s),("rotas",rotas),("estatisticas",estat),
-        ("eventos",d),("som",som),("adaptadores",adapt),("limpeza",limp),("windows-update",wu)):
+        ("som",som),("adaptadores",adapt),("limpeza",limp),("windows-update",wu),*((nome,dlg) for nome,dlg in listas.items())):
         captura(dlg,nome+"-"+tema,(850,545) if tema=="claro" else (960,560))
 # Falhas não mantêm registros antigos disponíveis.
 receber(s,"consulta",RuntimeError("indisponível"));assert "indisponível" in textos(s.cards_widget)

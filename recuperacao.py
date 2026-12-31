@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QComboBox, QLi
                                QTableView, QHeaderView, QInputDialog, QAbstractItemView, QFileDialog)
 from componentes import box, label, button, painel, barra_progresso, icone, RotuloElidido
 from consultas_windows import formatar
+from idioma import tr
 import recuperacao_motor as motor
 
 CATEGORIAS = {
@@ -162,7 +163,7 @@ class TelaRecuperacao(QDialog):
     """Fluxo de duas ações: pesquisar excluídos e recuperar a seleção."""
     def __init__(self, parent, carregar=True):
         super().__init__(parent)
-        self.setWindowTitle("Recuperar arquivos apagados")
+        self.setWindowTitle(tr("Recuperar arquivos apagados"))
         self.resize(960, 550)
         self.job = None
         self.modo = ""

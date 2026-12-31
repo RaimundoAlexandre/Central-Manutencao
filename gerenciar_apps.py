@@ -2,7 +2,7 @@
 from PySide6.QtCore import Qt,QSize,QSignalBlocker,Signal
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QTableWidget,QTableWidgetItem,
     QAbstractItemView,QHeaderView,QTabWidget,QLineEdit,QWidget,QFileIconProvider,QGridLayout)
-from componentes import button,label,box,painel,icone,RotuloElidido,barra_progresso,IconeLabel
+from componentes import button,label,box,painel,icone,RotuloElidido,barra_progresso,IconeLabel,colunas_legiveis
 from tema import estado_visual
 import re
 from datetime import datetime
@@ -116,7 +116,7 @@ class TelaProgramas(QDialog):
             t.setIconSize(QSize(28,28));t.verticalHeader().setDefaultSectionSize(42)
             t.setShowGrid(False);t.setWordWrap(False)
             t.horizontalHeader().setSectionResizeMode(0,QHeaderView.Stretch)
-            t.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            t.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
             # O painel lateral mantém todos os detalhes, sem colunas enormes.
             visiveis=({"inventario":(0,1,3,4),"upgrade":(0,2,3),"list":(0,2)} if integrado else {"inventario":(0,1),"upgrade":(0,2,3),"list":(0,2)})[mode]
             for j in range(len(cols)):t.setColumnHidden(j,j not in visiveis)
@@ -333,8 +333,9 @@ class TelaProgramas(QDialog):
                         item.setFlags(item.flags()&~Qt.ItemIsUserCheckable)
                         item.setToolTip(value+" • Identificador ambíguo ou inválido; use o desinstalador oficial.")
                 t.setItem(i,j,item)
-        for j in range(1,t.columnCount()):
-            if not t.isColumnHidden(j):t.setColumnWidth(j,94)
+        colunas_legiveis(t,0,{1:118,2:118,3:110,4:150})
+        if self.integrado and self.mode=="inventario" and t.columnCount()==7:
+            t.horizontalHeader().setSectionResizeMode(6,QHeaderView.Fixed);t.setColumnWidth(6,146)
         t.blockSignals(False)
         self.carregadas.add(self.mode);self.resumos[self.mode].setText(str(len(r)));self.status.setToolTip("");self.filtrar();self.detalhar();self.estado_selecao()
     def filtrar(self,*_):

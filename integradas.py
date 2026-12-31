@@ -1,24 +1,27 @@
 """Consultas nativas em tabelas Qt, sem executar alterações ao abrir a janela."""
 import csv
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer, QElapsedTimer
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QTableWidget,
     QTableWidgetItem, QAbstractItemView, QHeaderView, QLineEdit, QLabel,
     QTabWidget, QWidget, QComboBox, QFileDialog, QMessageBox, QScrollArea, QButtonGroup,QGridLayout,QPlainTextEdit)
-from componentes import button, label, box, painel, cartao_grade,barra_progresso
+from componentes import button, label, box, painel, cartao_grade,barra_progresso,colunas_legiveis
 from tema import estado_visual
-from consulta_componentes import resumo_cards,mostrar_resumo,render_seguranca,render_estatisticas
+from consulta_componentes import resumo_cards,resumo_linha,mostrar_resumo,render_seguranca,render_estatisticas
 from desempenho import Tarefa
 from sistema import ps, launch, verificar_defender
 from visual import confirmar, resultado
+from eventos_diagnostico import verificar_evento, corrigir_evento
+from apresentacao_eventos import resumos_registros
 
 from consultas_windows import CONSULTAS, FALLBACK, consultar, formatar, rastrear, atualizacoes_disponiveis,historico_atualizacoes
 
 # Consultas longas usam lista compacta + detalhes sem popup ao selecionar.
 LISTAS_DETALHES={
     "Dispositivos":(0,1,2),"Serviços":(0,2,3),"Agendador":(0,2),
-    "Recursos opcionais":(0,1),"Eventos":(0,1,2),"Confiabilidade":(0,1,2),
+    "Recursos opcionais":(0,1),"Eventos":(0,1,5),"Confiabilidade":(0,5),
     "Recursos":(0,1,3),"Conexões ativas":(0,2,4),
 }
+HISTORICOS=("Eventos","Confiabilidade")
 ICONES_CONSULTA={"Segurança":"shield","Firewall":"shield","Ameaças":"shield",
     "Rotas de rede":"network","Estatísticas":"network","Conexões ativas":"network",
     "Eventos":"history","Confiabilidade":"activity","Recursos":"cpu","Serviços":"settings",
@@ -33,17 +36,21 @@ class TelaIntegrada(QDialog):
         self.nome=nome;self.job=None;self.dados=[];self.first=True
         self.setWindowTitle(nome);self.resize(960 if nome in LISTAS_DETALHES else 920,550)
         self.estado_consultas={};self.resumos={};self.botoes_consulta=[]
+        if nome=="Eventos":
+            self.evento_verificado=None;self.evento_em_operacao=None;self.evento_selecionado=None
+        self.relogio_operacao=QElapsedTimer();self.timer_operacao=QTimer(self)
+        self.timer_operacao.setInterval(500);self.timer_operacao.timeout.connect(self.progresso_operacao)
         layout=QVBoxLayout(self)
         layout.setContentsMargins(18,16,18,16);layout.setSpacing(10)
         icone="monitor" if nome in ("Informações do sistema","Versão do Windows") else ICONES_CONSULTA.get(nome,"repair")
-        subtitulo={"Segurança":"Estado do Microsoft Defender e das proteções do Windows.", "Estatísticas":"Contadores acumulados por adaptador.", "Rotas de rede":"Tabela de roteamento local e rastreamento sob demanda.", "Recursos":"Processos e consumo registrados pelo Windows; consulta somente leitura.", "Windows Update":"Histórico e disponibilidade consultados pelo Windows Update."}.get(nome,"Consulta integrada do Windows.")
+        subtitulo={"Eventos":"Histórico do sistema; selecione um registro para avaliar o estado atual.", "Confiabilidade":"Histórico de falhas e operações registradas pelo Windows.", "Segurança":"Estado do Microsoft Defender e das proteções do Windows.", "Estatísticas":"Contadores acumulados por adaptador.", "Rotas de rede":"Tabela de roteamento local e rastreamento sob demanda.", "Recursos":"Processos e consumo registrados pelo Windows; consulta somente leitura.", "Windows Update":"Histórico e disponibilidade consultados pelo Windows Update."}.get(nome,"Consulta integrada do Windows.")
         painel(layout,nome,subtitulo,icone)
         self.tabs=QTabWidget();layout.addWidget(self.tabs,1)
         page=QWidget();body=QVBoxLayout(page);self.tabs.addTab(page,"Consulta")
         if nome in LISTAS_DETALHES:
-            self.resumos["consulta"]=resumo_cards(body,("Registros consultados","Exibidos no filtro"))
+            self.resumos["consulta"]=resumo_linha(body,("Registros","Visíveis"))
         self.busca=QLineEdit();self.busca.setClearButtonEnabled(True);self.busca.setPlaceholderText("Filtrar resultados…");body.addWidget(self.busca)
-        self.table=self.tabela(CONSULTAS[nome][2]);body.addWidget(self.table,1)
+        self.table=self.tabela(CONSULTAS[nome][2]+(("Resumo",) if nome in HISTORICOS else ()));body.addWidget(self.table,1)
         self.busca.textChanged.connect(self.filtrar)
         if nome in LISTAS_DETALHES:
             body.removeWidget(self.table);area=QHBoxLayout();body.addLayout(area,1);area.addWidget(self.table,3)
@@ -53,8 +60,7 @@ class TelaIntegrada(QDialog):
             card.addWidget(self.detalhe,1)
             visiveis=LISTAS_DETALHES[nome]
             for j in range(self.table.columnCount()):self.table.setColumnHidden(j,j not in visiveis)
-            self.table.horizontalHeader().setSectionResizeMode(0,QHeaderView.Stretch)
-            self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            colunas_legiveis(self.table,5 if nome in HISTORICOS else 0,{0:210,1:130})
             self.table.cellDoubleClicked.disconnect()
             if nome=="Conexões ativas":self.table.setHorizontalHeaderLabels(("Local","Porta local","Remoto","Porta remota","Estado","PID"))
             self.table.itemSelectionChanged.connect(self.detalhar_linha)
@@ -77,6 +83,12 @@ class TelaIntegrada(QDialog):
             row.addWidget(button("Ver detalhes",lambda:self.detalhes_registro(self.table,self.table.currentRow())))
         row.addStretch()
         self.acoes=[]
+        if nome=="Eventos":
+            self.verificar_btn=button("Verificar",self.verificar_selecionado,style="blue")
+            self.corrigir_btn=button("Corrigir",self.corrigir_selecionado)
+            self.verificar_btn.setToolTip("Verifica o estado atual do registro selecionado, sem fazer alterações.")
+            self.corrigir_btn.setToolTip("Corrige apenas a falha identificada, após confirmação.")
+            row.insertWidget(2,self.verificar_btn);row.insertWidget(3,self.corrigir_btn)
         if nome in FALLBACK:
             row.addWidget(button("Abrir no Windows",self.avancado))
         if nome=="Windows Update":
@@ -139,7 +151,9 @@ class TelaIntegrada(QDialog):
         """Leitura automática; a seleção e a consulta nunca iniciam reparos."""
         if self.nome=="Windows Update":
             self.executar(historico_atualizacoes,"historico")
-        else:self.executar(lambda:consultar(self.nome),"consulta")
+        else:
+            if self.nome=="Eventos":self.evento_verificado=None
+            self.executar(lambda:consultar(self.nome),"consulta")
 
     def render_cartoes(self):
         """Apresentações específicas para dados curtos e inicialização."""
@@ -195,8 +209,18 @@ class TelaIntegrada(QDialog):
         """Mostra todos os campos da linha atual, inclusive colunas ocultas."""
         if not hasattr(self,"detalhe"):return
         i=self.table.currentRow()
+        if self.nome=="Eventos":
+            atual=self.evento_atual()
+            if atual is not self.evento_selecionado:
+                self.evento_selecionado=atual;self.evento_verificado=None
+                if not self.job:self.status.setText("Selecione Verificar para avaliar o estado atual." if atual else self.estado_consultas.get("consulta","Selecione um registro."))
         if i<0 or self.table.isRowHidden(i) or not self.table.selectedItems():self.detalhe.clear();return
-        self.detalhe.setPlainText("\n\n".join(f"{self.table.horizontalHeaderItem(j).text()}: {self.table.item(i,j).text()}" for j in range(self.table.columnCount()) if self.table.item(i,j)))
+        if self.nome in HISTORICOS and self.table.item(i,5):
+            resumo=self.table.item(i,5).text()
+            campos=[f"{self.table.horizontalHeaderItem(j).text()}: {self.table.item(i,j).text()}" for j in range(5) if self.table.item(i,j)]
+            self.detalhe.setPlainText(resumo+"\n\n"+"\n\n".join(campos))
+        else:
+            self.detalhe.setPlainText("\n\n".join(f"{self.table.horizontalHeaderItem(j).text()}: {self.table.item(i,j).text()}" for j in range(self.table.columnCount()) if self.table.item(i,j)))
 
     def status_aba(self,*_):
         """Evita exibir o resultado de uma aba como se pertencesse a outra."""
@@ -231,15 +255,51 @@ class TelaIntegrada(QDialog):
         self.detalhar_linha()
         self.estado()
 
+    def evento_atual(self):
+        """Retorna o registro visível selecionado, sem usar texto formatado ou índice obsoleto."""
+        i=self.table.currentRow()
+        if 0<=i<len(self.dados) and self.table.selectedItems() and not self.table.isRowHidden(i):
+            return self.dados[i]
+        return None
+
+    def verificar_selecionado(self):
+        """Consulta o estado atual do evento em worker, sem alterações."""
+        evento=self.evento_atual()
+        if self.job or evento is None or self.manutencao_ativa():return
+        self.evento_verificado=None;self.evento_em_operacao=evento
+        self.executar(lambda:verificar_evento(evento),"evento_verificar")
+
+    def corrigir_selecionado(self):
+        """Confirma somente o alvo verificado; o motor revalida antes de iniciar."""
+        evento=self.evento_atual();verificado=self.evento_verificado
+        if self.job or evento is None or not verificado or verificado[0] is not evento or self.manutencao_ativa():return
+        alvo=verificado[1]
+        if not confirmar(self,f"Iniciar somente o serviço {alvo}? O estado será revalidado.","Corrigir"):return
+        self.evento_verificado=None;self.evento_em_operacao=evento
+        self.executar(lambda:corrigir_evento(evento,alvo),"evento_corrigir")
+
+    def progresso_operacao(self):
+        """Apresenta tempo real e etapa atual, sem inventar percentual."""
+        if not self.job:return
+        segundos=self.relogio_operacao.elapsed()//1000
+        etapa={"evento_verificar":"Verificando estado atual","evento_corrigir":"Revalidando / corrigindo serviço","updates":"Consultando atualizações","historico":"Consultando histórico","trace":"Rastreando rota","defender_rapido":"Verificando proteção","operacao":"Executando operação"}.get(self.modo,"Consultando "+self.nome)
+        self.status.setText(f"{etapa} • {segundos//60:02d}:{segundos%60:02d}")
+
     def estado(self,*_):
         self.consulta.setEnabled(not self.job);self.fechar.setEnabled(not self.job)
         for b in self.botoes_consulta:b.setEnabled(not self.job)
         for b in self.acoes:b.setEnabled(not self.job and not getattr(self.parent(),"busy",False))
         if hasattr(self,"update_button"):self.update_button.setEnabled(not self.job)
         if hasattr(self,"tracebutton"):self.tracebutton.setEnabled(not self.job)
+        if self.nome=="Eventos":
+            atual=self.evento_atual();livre=not self.job and not getattr(self.parent(),"busy",False)
+            self.verificar_btn.setEnabled(livre and atual is not None)
+            self.corrigir_btn.setEnabled(livre and atual is not None and bool(self.evento_verificado) and self.evento_verificado[0] is atual)
+            self.table.setEnabled(not self.job);self.busca.setEnabled(not self.job)
     def executar(self,fn,modo):
         if self.job:return
         self.modo=modo;self.job=Tarefa(fn,self);self.status.setText("Em andamento…");estado_visual(self.status,"info");self.barra_consulta.show();self.estado()
+        self.relogio_operacao.start();self.timer_operacao.start();self.progresso_operacao()
         self.job.resultado.connect(self.concluido);self.job.finished.connect(self.fim);self.job.start()
     def preencher(self,table,rows):
         table.setUpdatesEnabled(False);table.blockSignals(True);table.clearSelection()
@@ -247,18 +307,22 @@ class TelaIntegrada(QDialog):
         for i,row in enumerate(rows):
             for j,v in enumerate(row):
                 item=QTableWidgetItem(str(v));item.setToolTip(str(v));table.setItem(i,j,item)
-        table.resizeColumnsToContents()
-        for j in range(table.columnCount()):
-            if table.isColumnHidden(j):continue
-            if table is self.table and self.nome in LISTAS_DETALHES:
-                # A primeira coluna ocupa o espaço restante; os demais campos têm largura compacta.
-                if j:table.setColumnWidth(j,min(125,max(75,table.columnWidth(j))))
-            else:
-                # Cabeçalhos compactos não devem perder texto em telas menores.
-                largura=table.fontMetrics().horizontalAdvance(table.horizontalHeaderItem(j).text())+22
-                table.setColumnWidth(j,min(360,max(85,largura,table.columnWidth(j))))
+        if table is self.table and self.nome in LISTAS_DETALHES:
+            colunas_legiveis(table,5 if self.nome in HISTORICOS else 0,{0:210,1:130})
+        else:
+            # Preserva uma coluna textual larga e evita cortar as demais em janelas compactas.
+            colunas_legiveis(table,table.columnCount()-1 if table is getattr(self,"traces",None) else 0,{1:210,2:175,3:175})
         table.blockSignals(False);table.setUpdatesEnabled(True)
     def concluido(self,r):
+        self.timer_operacao.stop()
+        if self.nome=="Eventos" and self.modo.startswith("evento_"):
+            if isinstance(r,Exception):
+                self.evento_verificado=None;self.status.setText("Não concluído: "+str(r)[:320]);estado_visual(self.status,"aviso");return
+            estado,explicacao,alvo=r
+            self.evento_verificado=(self.evento_em_operacao,alvo) if self.modo=="evento_verificar" and alvo and self.evento_atual() is self.evento_em_operacao else None
+            self.status.setText(f"{estado} — {explicacao}")
+            estado_visual(self.status,"neutro" if estado in ("Em funcionamento","Corrigido") else "aviso")
+            return
         if isinstance(r,Exception):
             modo=self.modo
             msg="Consulta indisponível: "+str(r)[:320] if modo in ("consulta","historico","updates","Firewall","Ameaças","trace") else "Não concluído: "+str(r)[:320]
@@ -274,7 +338,10 @@ class TelaIntegrada(QDialog):
             self.estado_consultas[modo]=msg;self.status.setText(msg);estado_visual(self.status,"aviso");self.estado();return
         if self.modo=="consulta":
             self.dados=r;self.estado_consultas["consulta"]=f"{len(r)} registro(s) encontrados."
-            self.preencher(self.table,[[formatar(k,d.get(k)) for k in CONSULTAS[self.nome][1]] for d in r]);self.filtrar()
+            rows=[[formatar(k,d.get(k)) for k in CONSULTAS[self.nome][1]] for d in r]
+            if self.nome in HISTORICOS:
+                for row,resumo in zip(rows,resumos_registros(r)):row.append(resumo)
+            self.preencher(self.table,rows);self.filtrar()
             if hasattr(self,"cards_layout") and self.nome not in ("Inicialização","Estatísticas"):self.render_cartoes()
             if self.nome=="Rotas de rede":mostrar_resumo(self.resumos["rotas"],(sum(formatar("AddressFamily",d.get("AddressFamily"))=="IPv4" for d in r),sum(formatar("AddressFamily",d.get("AddressFamily"))=="IPv6" for d in r)))
             self.status.setText(self.estado_consultas["consulta"])
@@ -301,6 +368,7 @@ class TelaIntegrada(QDialog):
         if self.modo in ("consulta","historico","updates","Firewall","Ameaças","trace"):
             self.estado_consultas[self.modo]=self.status.text();estado_visual(self.status,"neutro")
     def fim(self):
+        self.timer_operacao.stop()
         self.job.deleteLater();self.job=None;self.barra_consulta.hide();self.estado()
         if self.modo in ("consulta","historico","updates","Firewall","Ameaças","trace") and self.nome in ("Segurança","Windows Update","Rotas de rede"):self.status_aba()
     def manutencao_ativa(self):
@@ -332,10 +400,11 @@ class TelaIntegrada(QDialog):
                 # Evita fórmulas em planilhas ao exportar conteúdo de nomes e eventos.
                 def safe(s):return "'"+s if s.startswith(("=","+","-","@","\t","\r")) else s
                 with open(path,"w",encoding="utf-8-sig",newline="") as f:
-                    w=csv.writer(f,delimiter=";");w.writerow([table.horizontalHeaderItem(j).text() for j in range(table.columnCount())])
+                    colunas=range(len(CONSULTAS[self.nome][1])) if table is self.table and self.nome in HISTORICOS else range(table.columnCount())
+                    w=csv.writer(f,delimiter=";");w.writerow([table.horizontalHeaderItem(j).text() for j in colunas])
                     for i in range(table.rowCount()):
                         if not table.isRowHidden(i):
-                            w.writerow([safe(table.item(i,j).text()) if table.item(i,j) else "" for j in range(table.columnCount())])
+                            w.writerow([safe(table.item(i,j).text()) if table.item(i,j) else "" for j in colunas])
             except OSError as exc:QMessageBox.warning(self,"Erro",str(exc))
     def reject(self):
         if not self.job:super().reject()

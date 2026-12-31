@@ -14,7 +14,7 @@ class JanelaDesinstalacao(QDialog):
         self.setWindowTitle("Desinstalar aplicativos");self.resize(620,360)
         l=QVBoxLayout(self);l.setContentsMargins(18,16,18,16);l.setSpacing(10)
         painel(l,"Desinstalar aplicativos","Escolha como deseja remover os programas selecionados.","clean")
-        self.lista=QListWidget();self.lista.setSelectionMode(QAbstractItemView.NoSelection)
+        self.lista=QListWidget();self.lista.setSelectionMode(QAbstractItemView.NoSelection);self.lista.setWordWrap(True)
         for registro,_ in alvos:self.lista.addItem(registro["DisplayName"])
         l.addWidget(self.lista,1)
         self.normal=QRadioButton("Desinstalação normal");self.normal.setChecked(True)
@@ -49,12 +49,21 @@ class JanelaDesinstalacao(QDialog):
         """Mostra resultado e, quando há candidatos, transforma a janela em revisão."""
         self.lista.clear();self.cancelar.setText("Fechar")
         if isinstance(r,Exception):
-            self.nota.setText("Não foi possível concluir: "+str(r));return
+            self.nota.setText("Não foi possível concluir.");self.lista.addItem(str(r));self.acao.hide();return
         mensagens,self.registros,itens,tamanhos,self.chaves=r
         self.nota.setText("\n".join(mensagens))
         self.itens=itens;self.identidades={str(p):identidade_pasta(p) for _,p in itens}
         if not itens and not self.chaves:
-            if self.modo_profundo:self.nota.setText(self.nota.text()+"\nNenhum resíduo seguro foi encontrado nesta operação.")
+            self.acao.hide()
+            # O resultado fica na lista, não escondido em um rodapé de uma janela vazia.
+            for mensagem in mensagens:
+                item=QListWidgetItem(mensagem);item.setToolTip(mensagem);self.lista.addItem(item)
+            texto=f"{len(self.registros)} de {len(self.alvos)} remoções confirmadas pelo inventário."
+            if self.modo_profundo:
+                if not self.registros:texto+=" Análise de resíduos não executada: remoção não confirmada."
+                elif any(m.startswith("Análise incompleta:") for m in mensagens):texto+=" Análise de resíduos incompleta."
+                else:texto+=" Nenhum resíduo elegível identificado nos aplicativos confirmados."
+            self.nota.setText(texto)
             return
         self.revisando=True;self.resize(740,460)
         self.nota.setText(self.nota.text()+"\nMarque apenas o que deseja remover. Pastas vão à Lixeira; chaves recebem backup. Componentes compartilhados e não confirmados são preservados.")
@@ -79,7 +88,11 @@ class JanelaDesinstalacao(QDialog):
         self.revisando=False
         self.trabalhar(lambda:limpar_residuos(self.registros,pastas,self.identidades,chaves),self.resultado_limpeza)
     def resultado_limpeza(self,r):
-        self.lista.clear();self.nota.setText(str(r) if isinstance(r,Exception) else r[0]+" • "+r[1])
+        self.lista.clear()
+        relato=str(r) if isinstance(r,Exception) else r[0]+" • "+r[1]
+        for linha in relato.splitlines():
+            item=QListWidgetItem(linha);item.setToolTip(linha);self.lista.addItem(item)
+        self.nota.setText("Revisão de resíduos concluída." if not isinstance(r,Exception) and r[0]=="Concluído" else "Consulte o resultado da revisão de resíduos.")
         self.acao.hide()
     def reject(self):
         if not self.job:super().reject()

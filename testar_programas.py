@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM","windows" if os.name=="nt" else "offscreen")
-from PySide6.QtWidgets import QApplication,QScrollArea
+from PySide6.QtWidgets import QApplication,QScrollArea,QPushButton
 from PySide6.QtCore import Qt,QPoint,QPointF
 from PySide6.QtGui import QWheelEvent
 import idioma
@@ -135,6 +135,20 @@ with patch("painel_programas.JanelaDesinstalacao") as dlg,patch.object(p,"execut
     p.desinstalar_instalados();dlg.assert_called_once();ex.assert_not_called()
 assert [p.tabs.tabText(i) for i in range(p.tabs.count())]==["Programas instalados","Instalar aplicativos","Aplicativos nativos","Resíduos"]
 assert p.selecionar.text()=="Marcar todos"
+# A prévia integrada não é um diálogo a fechar, e a análise sempre deixa estado terminal.
+p.tabs.setCurrentIndex(3);p.mode="residuos";p.status.setText("Em andamento…")
+p.receber(([],0,{}))
+assert "Análise concluída" in p.status.text() and "nenhum registro" in p.status.text()
+assert p.previa.table is None and not p.previa.findChildren(QPushButton)
+p.tabs.setCurrentIndex(0);p.tabs.setCurrentIndex(3)
+assert "Análise concluída" in p.status.text()
+for tema in ("escuro","claro"):
+    aplicar_tema(app,tema);captura(w,f"residuos-integrados-sem-registros-{tema}")
+p.receber(([],4,{}));assert "Análise concluída" in p.status.text() and "0 possível" in p.status.text()
+with patch("painel_programas.resultado"):
+    p.receber(RuntimeError("Falha de consulta"))
+assert p.previa is None and "não concluída" in p.status.text()
+p.tabs.setCurrentIndex(0)
 with patch("painel_programas.comando",return_value=["C:/Exemplo/uninstall.exe"]):
     p.reconstruir_acoes();assert len(p.alvos)==2 and p.alvos[1][1] is None
     p.marcar_visiveis();assert len(p.alvos_selecionados())==2
@@ -155,8 +169,19 @@ with patch("desinstalacao.inventario_completo",return_value=[{**registro,"Displa
 with patch("desinstalacao.inventario_completo",return_value=[registro]),patch("desinstalacao.comando",return_value=["C:/Exemplo/uninstall.exe"]),patch("desinstalacao.subprocess.run") as proc,patch("desinstalacao.analisar_detalhado") as analisar:
     proc.return_value.returncode=3010
     assert not desinstalar_alvos([(registro,None)],True)[1];analisar.assert_not_called()
+with patch("desinstalacao.inventario_completo",side_effect=[[registro],[registro],[]]),patch("desinstalacao.comando",return_value=["C:/Exemplo/uninstall.exe"]),patch("desinstalacao.subprocess.run") as proc,patch("desinstalacao.time.sleep"),patch("desinstalacao.registrar_removidos"):
+    proc.return_value.returncode=0
+    assert desinstalar_alvos([(registro,None)],False)[1]==[registro]
+with patch("desinstalacao.inventario_completo",return_value=[registro]),patch("desinstalacao.comando",return_value=["C:/Exemplo/uninstall.exe"]),patch("desinstalacao.subprocess.run") as proc,patch("desinstalacao.time.sleep"),patch("desinstalacao.analisar_detalhado") as analisar:
+    proc.return_value.returncode=0
+    pendente=desinstalar_alvos([(registro,None)],True)
+    assert not pendente[1] and "sem erro" in pendente[0][0]
+    analisar.assert_not_called()
 for tema in ("escuro","claro"):
-    aplicar_tema(app,tema);dlg=JanelaDesinstalacao(p,[(registro,None)]);captura(dlg,f"desinstalacao-integrada-{tema}");dlg.reject()
+    aplicar_tema(app,tema);dlg=JanelaDesinstalacao(p,[(registro,None)]);captura(dlg,f"desinstalacao-integrada-{tema}")
+    dlg.modo_profundo=True;dlg.receber(pendente)
+    assert dlg.lista.count()==1 and "não executada" in dlg.nota.text() and dlg.acao.isHidden()
+    captura(dlg,f"desinstalacao-pendente-{tema}");dlg.reject()
 p.limpar_selecao()
 # Reproduz lista extensa, roda interna e propagação no limite de rolagem.
 p.mode="inventario"

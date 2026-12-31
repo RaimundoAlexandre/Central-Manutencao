@@ -22,22 +22,30 @@ EXTRAS=[[(0x152,"Ins"),(0x147,"Home"),(0x149,"PgUp"),(69,"Num"),(0x135,"/"),(55,
 [(0x153,"Del"),(0x14f,"End"),(0x151,"PgDn"),(71,"7"),(72,"8"),(73,"9"),(78,"+")],
 [(0x148,"↑"),(0x14b,"←"),(0x150,"↓"),(75,"4"),(76,"5"),(77,"6"),(0x11c,"Enter")],
 [(0x14d,"→"),(79,"1"),(80,"2"),(81,"3"),(82,"0"),(83,","),(126,".")]]
+# ANSI de 104 teclas: mesmos scan codes físicos, sem as três teclas adicionais ABNT2.
+# O leiaute Estados Unidos (Internacional) usa as mesmas posições ANSI.
+ANSI_ROTULOS={41:"` ~",26:"[ {",27:"] }",43:"\\ |",39:"; :",40:"' \"",53:"/ ?",83:".",0x138:"AltGr"}
+ROWS_ANSI=[[(scan,ANSI_ROTULOS.get(scan,nome)) for scan,nome in row if scan not in (86,115)] for row in ROWS]
+# ANSI: barra invertida na fileira do Q e Enter na fileira do A.
+ROWS_ANSI[2][-1],ROWS_ANSI[3][-1]=ROWS_ANSI[3][-1],ROWS_ANSI[2][-1]
+EXTRAS_ANSI=[[(scan,ANSI_ROTULOS.get(scan,nome)) for scan,nome in row if scan!=126] for row in EXTRAS]
+
 class Teclado(QWidget):
-    """Mapa ABNT2 indicativo; registra apenas eventos recebidos no próprio painel."""
-    def __init__(self):
+    """Mapa físico indicativo; cada instância registra apenas seus próprios eventos."""
+    def __init__(self, rows=ROWS, extras=EXTRAS):
         super().__init__();self.setFocusPolicy(Qt.StrongFocus)
         self.teclas={};self.testadas=set();self.ativas=set();self.repeticoes=0
         l=QVBoxLayout(self);l.setContentsMargins(4,4,4,4);l.setSpacing(4)
         self.info=label("Clique nesta área e pressione as teclas. Atalhos reservados ao Windows podem não chegar ao app.","sub");self.info.setWordWrap(True);l.addWidget(self.info)
         card=box(l);card.setContentsMargins(6,5,6,5);card.setSpacing(3)
-        for row in ROWS:
+        for row in rows:
             r=QHBoxLayout();r.setSpacing(3);card.addLayout(r)
             for scan,nome in row:self.criar(r,scan,nome)
         extra=box(l);extra.setContentsMargins(6,5,6,5);extra.setSpacing(3)
-        for row in EXTRAS:
+        for row in extras:
             r=QHBoxLayout();r.setSpacing(3);extra.addLayout(r)
             for scan,nome in row:self.criar(r,scan,nome)
-        self.estado=label("0 teclas testadas","section");l.addWidget(self.estado)
+        self.estado=label(f"0/{len(self.teclas)} testadas • 0 pressionadas • 0 autorrepetições","section");l.addWidget(self.estado)
         r=QHBoxLayout();r.addWidget(button("Reiniciar teste",self.limpar));r.addStretch();l.addLayout(r)
         l.addStretch()
     def criar(self,row,scan,nome):
@@ -69,11 +77,12 @@ class Teclado(QWidget):
     def focusOutEvent(self,e):
         anteriores=set(self.ativas);self.ativas.clear()
         for scan in anteriores:self.pintar(scan)
+        self.estado.setText(f"{len(self.testadas)}/{len(self.teclas)} testadas • 0 pressionadas • {self.repeticoes} autorrepetições")
         super().focusOutEvent(e)
     def limpar(self):
         self.ativas.clear();self.testadas.clear();self.repeticoes=0
         for scan in self.teclas:self.pintar(scan)
-        self.estado.setText("0 teclas testadas");self.setFocus()
+        self.estado.setText(f"0/{len(self.teclas)} testadas • 0 pressionadas • 0 autorrepetições");self.setFocus()
 
 class DesenhoMouse(QWidget):
     """Representação vetorial dos botões, colorida conforme o teste."""
@@ -138,9 +147,10 @@ class TelaPerifericos(QDialog):
         super().__init__(parent);self.resize(930,590);self.setWindowTitle("Testar teclado e mouse")
         l=QVBoxLayout(self);painel(l,"Testar teclado e mouse","Teste interativo de teclas, botões, rolagem e movimento.","mouse")
         self.tabs=QTabWidget();l.addWidget(self.tabs,1);self.teclado=Teclado();self.tabs.addTab(self.teclado,"Teclado ABNT2")
+        self.teclado_ansi=Teclado(ROWS_ANSI,EXTRAS_ANSI);self.tabs.addTab(self.teclado_ansi,"Internacional (US)")
         pg=QWidget();col=QVBoxLayout(pg);self.mouse=AreaMouse();col.addWidget(self.mouse,1)
         nota=label("Taxa de eventos Raw Input observada; não equivale necessariamente ao polling USB nominal.","sub");nota.setWordWrap(True);col.addWidget(nota)
-        col.addWidget(button("Reiniciar teste",self.mouse.limpar));self.tabs.addTab(pg,"Mouse")
+        col.addWidget(button("Reiniciar teste",self.mouse.limpar));self.tabs.addTab(pg,"Mouse");self.pagina_mouse=pg
         row=QHBoxLayout();row.addStretch();row.addWidget(button("Fechar",self.reject));l.addLayout(row)
         self.registrado=False;self.tabs.currentChanged.connect(self.aba)
         self.timer=QTimer(self);self.timer.setInterval(500);self.timer.timeout.connect(self.atualizar_hz)
@@ -154,11 +164,15 @@ class TelaPerifericos(QDialog):
             elif ativar:self.mouse.hz.setText("Raw Input indisponível.")
         except (OSError,AttributeError):self.mouse.hz.setText("Raw Input indisponível.")
     def aba(self,i):
-        self.raw(i==1 and self.isVisible());self.mouse.amostras.clear()
-        if i==0:self.timer.stop();self.teclado.setFocus()
+        """Ativa a captura do mouse somente na aba correspondente; foca o teclado selecionado."""
+        pagina=self.tabs.widget(i);mouse=pagina is self.pagina_mouse
+        self.raw(mouse and self.isVisible());self.mouse.amostras.clear()
+        if not mouse:
+            self.timer.stop()
+            if isinstance(pagina,Teclado):pagina.setFocus()
         elif self.isVisible():self.timer.start()
     def nativeEvent(self,t,m):
-        if getattr(self,'registrado',False) and self.isActiveWindow() and self.tabs.currentIndex()==1:
+        if getattr(self,'registrado',False) and self.isActiveWindow() and self.tabs.currentWidget() is self.pagina_mouse:
             msg=W.MSG.from_address(int(m))
             if msg.message==0x00ff:
                 get=C.windll.user32.GetRawInputData;get.argtypes=[W.HANDLE,W.UINT,C.c_void_p,C.POINTER(W.UINT),W.UINT];get.restype=W.UINT

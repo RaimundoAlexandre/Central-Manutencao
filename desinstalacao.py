@@ -4,6 +4,7 @@ import os
 import re
 import stat
 import subprocess
+import time
 import uuid
 from pathlib import Path
 from datetime import datetime
@@ -75,6 +76,17 @@ def comando(registro):
     try:return [str(exe),*_argumentos(m.group(2) or "")]
     except (ValueError,OSError):return None
 
+def registro_removido(pspath):
+    """Confere a ausência da entrada após código de saída zero; tolera atraso curto.
+
+    Reconsulta apenas se ainda consta no inventário. Não apaga a entrada nem
+    interpreta o sucesso do desinstalador como prova de remoção total.
+    """
+    for tentativa in range(3):
+        if not any(x["PSPath"]==pspath for x in inventario_completo()):return True
+        if tentativa<2:time.sleep(0.75)
+    return False
+
 def desinstalar_alvos(alvos,profunda):
     """Processa alvos sequencialmente, interrompendo em falha ou ausência não confirmada."""
     removidos=[];mensagens=[]
@@ -96,8 +108,8 @@ def desinstalar_alvos(alvos,profunda):
                 r=subprocess.run(args,executable=args[0],shell=False,cwd=str(SYS))
                 if r.returncode in (1641,3010):raise RuntimeError("Reinício necessário; limpeza profunda adiada.")
                 if r.returncode!=0:raise RuntimeError(f"Desinstalador cancelado ou falhou (código {r.returncode}).")
-            if any(x["PSPath"]==registro["PSPath"] for x in inventario_completo()):
-                raise RuntimeError("O registro ainda existe; remoção não confirmada.")
+            if not registro_removido(registro["PSPath"]):
+                raise RuntimeError("O desinstalador terminou sem erro, mas a entrada ainda consta no Registro. Remoção integral não confirmada; atualize a lista.")
             removidos.append(registro);mensagens.append(nome+": remoção confirmada.")
         except Exception as e:
             mensagens.append(nome+": "+str(e).splitlines()[0][:300]);break

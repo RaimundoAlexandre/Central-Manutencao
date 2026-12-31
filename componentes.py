@@ -166,6 +166,26 @@ class Botao(QPushButton):
             self.atualizar_icone()
 
 
+def colunas_legiveis(tabela, principal, limites=None):
+    """Reserva espaço ao texto principal, sem esconder conteúdo essencial.
+
+    As demais colunas são limitadas pela fonte e pelo tipo de dado; tooltips,
+    detalhes e rolagem interna preservam valores que não cabem.
+    """
+    from PySide6.QtWidgets import QHeaderView
+    h=tabela.horizontalHeader();h.setStretchLastSection(False);h.setResizeContentsPrecision(80)
+    h.setSectionResizeMode(QHeaderView.Interactive)
+    h.setSectionResizeMode(principal,QHeaderView.Stretch)
+    tabela.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+    tabela.setTextElideMode(Qt.ElideRight)
+    fm=tabela.fontMetrics()
+    for j in range(tabela.columnCount()):
+        if j==principal or tabela.isColumnHidden(j):continue
+        item=tabela.horizontalHeaderItem(j)
+        cabecalho=fm.horizontalAdvance(item.text())+26 if item else 75
+        cap=(limites or {}).get(j,150)
+        tabela.setColumnWidth(j,max(cabecalho,min(cap,max(75,tabela.sizeHintForColumn(j)))))
+
 def barra_progresso(altura=18, indeterminado=False, texto=True):
     """Cria barra real; não estima progresso nem modifica a tarefa associada."""
     barra = QProgressBar()

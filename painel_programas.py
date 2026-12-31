@@ -15,6 +15,7 @@ from selecao import Seletor, CATALOGO, CATALOGO_EXTRA
 from apps_nativos import TelaAppsNativos
 from residuos import PreviaResiduos, analisar_detalhado, remover
 from visual import confirmar, resultado
+from tema import estado_visual
 
 
 def vinculos_exatos(inventario, identidades):
@@ -84,6 +85,7 @@ class PainelProgramas(TelaProgramas):
     def __init__(self,owner):
         super().__init__(owner,integrado=True);self.setWindowFlags(Qt.Widget)
         self.catalogo_ui=None;self.nativos_ui=None;self.previa=None;self.pendentes=[]
+        self.residuos_estado=("","neutro")
         self.setProperty("visualProgramas",True);self.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Ignored)
         # A área central cede altura ao cabeçalho e rodapé; só os itens internos rolam.
         self.tabs.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Ignored)
@@ -157,6 +159,7 @@ class PainelProgramas(TelaProgramas):
             for b in self.controls:b.hide()
             self.search.hide();self.selecionar.hide();self.limpar.hide()
             self.status.setText("")
+            if idx==3:self.mostrar_estado_residuos()
             if self.owner.live and idx==1 and self.catalogo_ui is None:
                 self.catalogo_ui=CatalogoIntegrado(self);self.extras["Instalar aplicativos"].addWidget(self.catalogo_ui)
                 if "list" in self.carregadas:self.catalogo_ui.marcar_instalados(list(self.identidades.get("list",{}).values()))
@@ -282,10 +285,19 @@ class PainelProgramas(TelaProgramas):
         if mode=="inventario":super().load(mode)
         else:self.executar(lambda:consultar(mode,self.locais is None),mode)
 
+    def mostrar_estado_residuos(self,mensagem=None,papel="neutro"):
+        """Persiste apenas o resultado da aba Resíduos; não depende de fechar a prévia."""
+        if mensagem is not None:self.residuos_estado=(mensagem,papel)
+        if self.tabs.currentIndex()==3:
+            texto,estado=self.residuos_estado
+            self.status.setText(texto);estado_visual(self.status,estado)
+
     def executar(self,fn,mode):
         if self.ocupado():return
         self.geracao_inventario+=1
         if mode=="residuos":self.tabs.setCurrentIndex(3)
+        self.residuos_btn.setEnabled(False)
+        if mode in ("residuos","remover_residuos") and self.previa:self.previa.setEnabled(False)
         # Controles por linha são desabilitados também durante a consulta.
         for t in self.tables.values():t.setEnabled(False)
         if hasattr(self,"lote_instalados"):self.lote_instalados.setEnabled(False)
@@ -294,25 +306,32 @@ class PainelProgramas(TelaProgramas):
     def receber(self,r):
         if self.mode=="residuos" and not isinstance(r,Exception):
             itens,evidencias,*tamanhos=r
-            if self.previa is not None:self.previa.deleteLater()
-            self.previa=PreviaResiduos(self,itens,evidencias,tamanhos[0] if tamanhos else None)
+            if self.previa is not None:
+                self.previa.hide();self.previa.deleteLater()
+            self.previa=PreviaResiduos(self,itens,evidencias,tamanhos[0] if tamanhos else None,integrado=True)
             self.resumos["residuos"].setText(self.previa.resumo(itens))
             self.previa.setWindowFlags(Qt.Widget)
             if self.previa.table:
                 self.previa.review.clicked.disconnect()
                 self.previa.review.clicked.connect(self.revisar_residuos)
-            self.previa.rejected.connect(self.previa.hide)
             self.extras["Resíduos"].insertWidget(2,self.previa,1);self.previa.show()
+            mensagem=("Análise concluída • nenhum registro de desinstalação disponível." if not evidencias and not itens
+                      else f"Análise concluída • {len(itens)} possível(is) resíduo(s).")
+            self.mostrar_estado_residuos(mensagem,"neutro")
             return
         if self.mode=="remover_residuos":
             self.resumos["residuos"].setText("—")
-            if self.previa:self.previa.deleteLater();self.previa=None
-            if isinstance(r,Exception):resultado(self,"Resíduos","Erro",str(r))
-            else:resultado(self,"Resíduos",r[0],r[1])
+            if self.previa:self.previa.hide();self.previa.deleteLater();self.previa=None
+            if isinstance(r,Exception):
+                self.mostrar_estado_residuos("Remoção não concluída.","erro");resultado(self,"Resíduos","Erro",str(r))
+            else:
+                self.mostrar_estado_residuos(r[0]+" • "+r[1],"sucesso" if r[0]=="Concluído" else "aviso")
+                resultado(self,"Resíduos",r[0],r[1])
             return
         if self.mode=="residuos" and isinstance(r,Exception):
             self.resumos["residuos"].setText("—")
-            if self.previa:self.previa.deleteLater();self.previa=None
+            if self.previa:self.previa.hide();self.previa.deleteLater();self.previa=None
+            self.mostrar_estado_residuos("Análise não concluída. Tente novamente.","erro")
             resultado(self,"Resíduos","Erro",str(r));return
         if self.mode=="inventario":
             self.registros=[] if isinstance(r,Exception) else (r[0] if isinstance(r,tuple) else r)
@@ -335,10 +354,14 @@ class PainelProgramas(TelaProgramas):
         super().fim()
         if self.job:return
         for t in self.tables.values():t.setEnabled(True)
+        self.residuos_btn.setEnabled(True)
         self.reconstruir_acoes()
         if self.pendentes and not self.ocupado():
             modo=self.pendentes.pop(0);self.executar(lambda:consultar(modo,self.locais is None),modo)
-        else:self.estado_selecao()
+        else:
+            self.estado_selecao()
+            if self.tabs.currentIndex()==3:self.mostrar_estado_residuos()
+            elif self.tabs.currentIndex()!=0:self.status.clear()
 
     def detalhar(self,*args):
         if self.tabs.currentIndex()==0:super().detalhar(*args)

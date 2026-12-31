@@ -4,6 +4,26 @@ from unittest.mock import patch
 import consultas_windows as c
 
 class Consultas(unittest.TestCase):
+    def test_desbloqueio_revalida_identidade_e_nao_forca(self):
+        import arquivos_bloqueados as b
+        alvo=b.Bloqueio("Editor",54321,"",1234,1,1)
+        reutilizado=b.Bloqueio("Outro",54321,"",5678,1,1)
+        servico=b.Bloqueio("Serviço",54322,"Spooler",1235,3,0)
+        with patch.object(b,"identificar",return_value=([reutilizado],0)),patch.object(b,"fechar_aplicativo") as fechar:
+            self.assertIn("não está mais associado",b.desbloquear("arquivo",alvo)[2])
+            fechar.assert_not_called()
+        with patch.object(b,"fechar_aplicativo") as fechar:
+            with self.assertRaises(ValueError):b.desbloquear("arquivo",servico)
+            fechar.assert_not_called()
+        with patch.object(b,"identificar",side_effect=[([alvo],0),([],0)]),patch.object(b,"fechar_aplicativo") as fechar,patch.object(b.time,"sleep"):
+            self.assertIn("Nenhum processo",b.desbloquear("arquivo",alvo)[2])
+            fechar.assert_called_once_with(alvo)
+        with patch.object(b,"identificar",return_value=([alvo],0)),patch.object(b,"fechar_aplicativo") as fechar,patch.object(b.time,"sleep"):
+            self.assertIn("ainda utiliza",b.desbloquear("arquivo",alvo)[2])
+            fechar.assert_called_once_with(alvo)
+        with patch.object(b,"identificar",side_effect=[([alvo],0),([servico],0)]),patch.object(b,"fechar_aplicativo"),patch.object(b.time,"sleep"):
+            self.assertIn("outros processos",b.desbloquear("arquivo",alvo)[2])
+
     def test_rejeita_host_invalido(self):
         with patch.object(c,"run") as run:
             for host in ("", "-d", "a; whoami", "a b"):
@@ -87,5 +107,42 @@ class Consultas(unittest.TestCase):
         with patch.object(energia,"run") as run:
             with self.assertRaises(ValueError):energia.aplicar("x;whoami",{0:600},True)
             run.assert_not_called()
+
+class Eventos(unittest.TestCase):
+    """Testes sem chamadas administrativas reais: alvo, revalidação e resultado."""
+    def test_servico_isolado(self):
+        import eventos_diagnostico as e
+        evento={"ProviderName":"Service Control Manager","Id":7031,"ServiceTarget":"Áudio do Windows"}
+        parado={"Name":"Audiosrv","DisplayName":"Áudio do Windows","State":"Stopped","StartMode":"Auto"}
+        ativo=dict(parado,State="Running")
+        with patch.object(e,"consultar",return_value=[parado]) as consultar,patch.object(e,"ps") as ps:
+            self.assertEqual(e.verificar_evento(evento)[2],"Audiosrv")
+            consultar.assert_called_once_with("Serviços");ps.assert_not_called()
+        with patch.object(e,"consultar",side_effect=[[parado],[ativo]]),patch.object(e,"ps",return_value="Iniciado") as ps:
+            self.assertEqual(e.corrigir_evento(evento,"Audiosrv")[0],"Corrigido")
+            cmd=ps.call_args.args[0]
+            self.assertIn("$nome='Audiosrv'",cmd);self.assertNotIn("Set-Service",cmd)
+        with patch.object(e,"consultar",return_value=[ativo]),patch.object(e,"ps") as ps:
+            self.assertEqual(e.corrigir_evento(evento,"Audiosrv")[0],"Sem alteração");ps.assert_not_called()
+        for serv in (dict(parado,StartMode="Disabled"),dict(parado,Name="terceiro"),dict(parado,StartMode="Manual")):
+            with patch.object(e,"consultar",return_value=[serv]),patch.object(e,"ps") as ps:
+                self.assertIsNone(e.verificar_evento(evento)[2]);ps.assert_not_called()
+        with patch.object(e,"consultar",return_value=[parado]),patch.object(e,"ps",return_value="Dependencias"):
+            self.assertEqual(e.corrigir_evento(evento,"Audiosrv")[0],"Não corrigido")
+        with patch.object(e,"consultar",return_value=[parado]),patch.object(e,"ps",return_value="Iniciado"):
+            self.assertEqual(e.corrigir_evento(evento,"Audiosrv")[0],"Não confirmado")
+        with patch.object(e,"consultar") as consultar,patch.object(e,"ps") as ps:
+            self.assertEqual(e.verificar_evento(dict(evento,ProviderName="outro"))[0],"Revisão manual")
+            self.assertIsNone(e.verificar_evento(dict(evento,ServiceTarget=None))[2])
+            consultar.assert_not_called();ps.assert_not_called()
+
+class ApresentacaoEventos(unittest.TestCase):
+    def test_classificar_e_agrupar_sem_inventar_falhas(self):
+        from apresentacao_eventos import resumos_registros
+        sucesso={"SourceName":"Microsoft-Windows-WindowsUpdateClient","EventIdentifier":19,"ProductName":"KB123","Message":"Instalado"}
+        falha=dict(sucesso,EventIdentifier=20,Message="Erro")
+        textos=resumos_registros([sucesso,dict(sucesso,SourceName="Outro"),falha,falha,dict(falha,ProductName="KB999")])
+        self.assertIn("Sucesso",textos[0]);self.assertNotIn("Sucesso",textos[1])
+        self.assertIn("2 registros semelhantes",textos[2]);self.assertNotIn("semelhantes",textos[4])
 
 if __name__=="__main__":unittest.main()

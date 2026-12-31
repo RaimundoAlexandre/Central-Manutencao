@@ -83,6 +83,7 @@ def row(self, row, refiltrar=True):
     t.insertRow(0)
     for j, v in enumerate(row[:3]):
         cell = QTableWidgetItem(v)
+        cell.setToolTip(v)
         cell.setData(Qt.UserRole, row[3])
         if j == 2:
             cell.setForeground(QColor(cor_estado(v)))
@@ -116,7 +117,7 @@ def complete(self, name, result, detalhes=None, registrar_detalhes=True, mostrar
         if name == "Esvaziar lixeira" and state == "Executado" and not msg:
             msg = "A lixeira foi esvaziada."
         # Saída de console extensa não é o resumo da operação.
-        if len(msg) > 350 or msg.count("\n") > 6:
+        if name!="Limpeza completa" and (len(msg) > 350 or msg.count("\n") > 6):
             detalhes = msg + ("\n\n"+str(detalhes) if detalhes else "")
             msg = "Consulte os detalhes técnicos para conferir a saída do Windows."
         resultado(self, tr(name), state, msg or "Operação concluída pelo Windows.", detalhes)
