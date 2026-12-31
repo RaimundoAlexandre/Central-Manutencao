@@ -2,11 +2,12 @@
 import os
 import psutil
 from consultas_windows import volumes_locais
-from componentes import painel, cartao_grade, label, button, Job, barra_progresso, box, colunas_legiveis
+from componentes import painel, cartao_grade, label, button, Job, barra_progresso, box, colunas_legiveis, IconeLabel
 from consulta_componentes import resumo_cards,mostrar_resumo
 from consultas_windows import formatar
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QScrollArea,QWidget,
     QGridLayout,QRadioButton,QButtonGroup,QProgressBar,QFileDialog,QSpinBox,QCheckBox,QSizePolicy)
+from PySide6.QtCore import Qt
 
 
 def unidades():
@@ -69,13 +70,16 @@ class PainelCapacidade(QWidget):
             self.barra.setValue(round(100*(total-livre)/total));self.barra.show()
         else:
             self.info.setText("Capacidade não informada.");self.barra.hide()
-        for caminho,nome,_,t,f in dados:
-            linha=box(self.volumes);linha.setContentsMargins(9,6,9,6);linha.setSpacing(3)
-            titulo=label(f"{nome} ({caminho})","section");titulo.setWordWrap(True);linha.addWidget(titulo)
+        for caminho,nome,midia,t,f in dados:
+            linha=box(self.volumes,True);linha.setContentsMargins(12,8,12,8);linha.setSpacing(12)
+            linha.addWidget(IconeLabel("disk",28,"actionIcon",44,acento="azul"),0,Qt.AlignVCenter)
+            dados_linha=QVBoxLayout();dados_linha.setSpacing(4);linha.addLayout(dados_linha,1)
+            titulo=label(f"{nome} ({caminho})","section");titulo.setWordWrap(True);dados_linha.addWidget(titulo)
+            tipo=label(midia,"sub");tipo.setWordWrap(True);dados_linha.addWidget(tipo)
             if type(t) is int and type(f) is int and t>0 and 0<=f<=t:
-                b=barra_progresso(7,False,False);b.setValue(round(100*(t-f)/t));linha.addWidget(b)
-                detalhe=label(f"{(t-f)/2**30:.1f} GiB usados • {f/2**30:.1f} GiB livres • {t/2**30:.1f} GiB total","sub");detalhe.setWordWrap(True);linha.addWidget(detalhe)
-            else:linha.addWidget(label("Capacidade não informada","sub"))
+                b=barra_progresso(7,False,False);b.setValue(round(100*(t-f)/t));dados_linha.addWidget(b)
+                detalhe=label(f"{(t-f)/2**30:.1f} GiB usados • {f/2**30:.1f} GiB livres • {t/2**30:.1f} GiB total","sub");detalhe.setWordWrap(True);dados_linha.addWidget(detalhe)
+            else:dados_linha.addWidget(label("Capacidade não informada","sub"))
 
 
 class TelaArmazenamento(QDialog):

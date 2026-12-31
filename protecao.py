@@ -289,6 +289,10 @@ def _regular(p,info=None):
     try:
         st=os.stat(p,follow_symlinks=False)
         if info is not None:info["tamanho"]=st.st_size
+        # APPEXECLINK é um alias de pacote, não um binário verificável.
+        # Nunca executar, resolver ou abrir seu destino por tentativa.
+        if getattr(st,"st_reparse_tag",0)==0x8000001B:
+            return falha("Alias de execução do Windows; o destino não foi verificado")
         if getattr(st,"st_file_attributes",0)&0x400 or _normal(os.path.realpath(p))!=_normal(p):
             return falha("Link, redirecionamento ou caminho não verificável")
         if not stat.S_ISREG(st.st_mode):return falha("Não é um arquivo regular")

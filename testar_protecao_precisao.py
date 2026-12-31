@@ -166,6 +166,12 @@ def testar():
         info={};assert p._regular(caminhos[0],info) is None and info["motivo"]=="Arquivo não localizado"
     with patch.object(p,"_local",return_value=True),patch.object(p.os,"stat",side_effect=PermissionError()):
         info={};assert p._regular(caminhos[0],info) is None and info["motivo"]=="Acesso negado"
+    # Alias do Windows não é aberto, não é classificado como seguro nem removido.
+    alias=SimpleNamespace(st_size=0,st_file_attributes=0x400,st_reparse_tag=0x8000001B)
+    with patch.object(p,"_local",return_value=True),patch.object(p.os,"stat",return_value=alias),patch("builtins.open") as abertura:
+        resultado=p.verificar_pendencia(p.PendenciaArquivo(caminhos[0],"Link"))
+        assert resultado.pendencia is not None and "Alias" in resultado.pendencia.motivo
+        assert resultado.achado is None;abertura.assert_not_called()
     # Leitura real de dados inofensivos e limite individual; nenhum inventário ou Defender.
     import tempfile,hashlib
     from pathlib import Path

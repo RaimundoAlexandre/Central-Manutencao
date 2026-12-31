@@ -78,7 +78,7 @@ def montar_interface(self, live):
     for chave,nome,icone in PAGINAS:
         w = QWidget()
         w.setObjectName("page")
-        if chave in ("inicio","sistema","programas","protecao","otimizacao","reversao"):w.setProperty("visualRedesign",True)
+        w.setProperty("visualRedesign",True)  # Identidade compartilhada, sem substituir os leiautes especializados.
         l = QVBoxLayout(w)
         l.setContentsMargins(10, 8, 10, 8)
         l.setSpacing(8)
@@ -321,11 +321,13 @@ def grid(self, l, names, i):
         b.setAccessibleName(tr(n))
         b.setMinimumWidth(0)
         b.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
-        b.setFixedHeight(62)
+        b.setMinimumHeight(76)
+        b.setMaximumHeight(100)
+        b.setProperty("acaoSetor",True)
         h = QHBoxLayout(b)
-        h.setContentsMargins(9, 5, 8, 5)
+        h.setContentsMargins(12, 8, 10, 8)
         h.setSpacing(8)
-        badge = IconeLabel(icone_acao(n, i),21,"actionIcon",34)
+        badge = IconeLabel(icone_acao(n, i),27,"actionIcon",44,acento="azul")
         h.addWidget(badge)
         words = QVBoxLayout()
         words.setSpacing(1)
@@ -364,6 +366,9 @@ def reflow(self):
             g.setColumnStretch(c, 1 if c < cols else 0)
             g.setColumnMinimumWidth(c, 0)
         for j, b in enumerate(bs):
+            # Altura proporcional à fonte, sem cortar títulos em acessibilidade.
+            altura=max(76,16+2*b.fontMetrics().lineSpacing()+28)
+            b.setMaximumHeight(altura);b.setMinimumHeight(altura)
             g.addWidget(b, j // cols, j % cols)
     k = max(1, min(5, (largura + 6) // 154))
     if largura<800:

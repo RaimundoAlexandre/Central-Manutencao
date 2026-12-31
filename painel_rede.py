@@ -3,9 +3,9 @@ import math
 import time
 from threading import Event
 from PySide6.QtCore import Qt,QRectF,QPointF,Signal,Property,QPropertyAnimation,QEasingCurve,QTimer
-from PySide6.QtGui import QPainter,QColor,QPen,QFont
-from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QGridLayout,QComboBox,QSizePolicy,QBoxLayout
-from componentes import box,label,button,barra_progresso
+from PySide6.QtGui import QPainter,QColor,QPen,QFont,QConicalGradient,QBrush
+from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QGridLayout,QComboBox,QSizePolicy,QBoxLayout,QFrame
+from componentes import box,label,button,barra_progresso,IconeLabel
 from tema import tom
 from rede_motor import diagnosticar,recomenda_dns,recomendacoes,otimizar_rede,desfazer_rede,diario_rede,servidores,medir
 
@@ -16,16 +16,23 @@ def nome_servidor(alvo):
     return " · ".join(x for x in (cidade,pais) if x)
 
 class Velocimetro(QWidget):
-    """Ponteiro animado de 0 a 2500 Mbps; número não é limitado pela escala."""
+    """Ponteiro com escala crescente por fase; sem leitura inicial fictícia."""
     def __init__(self,parent=None):
-        super().__init__(parent);self.setMinimumHeight(112);self.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Expanding);self._valor=0.;self.modo="Download"
+        super().__init__(parent);self.setMinimumHeight(158);self.setMaximumHeight(300);self.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Preferred);self._valor=0.;self.modo="Download";self.escala=100;self.medido=False
         self.anim=QPropertyAnimation(self,b"valor",self);self.anim.setDuration(180);self.anim.setEasingCurve(QEasingCurve.OutCubic)
     def get_valor(self):return self._valor
     def set_valor(self,v):self._valor=float(v);self.update()
     valor=Property(float,get_valor,set_valor)
+    def reiniciar(self,modo="Download"):
+        """Estado sem medição; a escala reinicia somente em uma nova fase."""
+        self.anim.stop();self.modo=modo;self.escala=100;self.medido=False;self.set_valor(0.)
+
     def mostrar(self,modo,v):
         """Atualiza somente a grandeza medida, sem extrapolar o ponteiro."""
-        if modo!=self.modo:self.anim.stop();self.set_valor(0.);self.modo=modo
+        if not isinstance(v,(int,float)) or not math.isfinite(v) or v<0:return
+        if modo!=self.modo:self.reiniciar(modo)
+        self.medido=True
+        while v>self.escala:self.escala*=2
         self.anim.stop();self.anim.setStartValue(self._valor);self.anim.setEndValue(float(v));self.anim.start()
     def paintEvent(self,event):
         p=QPainter(self);p.setRenderHint(QPainter.Antialiasing)
@@ -33,17 +40,24 @@ class Velocimetro(QWidget):
         p.translate(self.width()/2,self.height()/2+23*escala);p.scale(escala,escala)
         r=100;rect=QRectF(-r,-r,2*r,2*r)
         p.setPen(QPen(QColor(tom("trilho")),9,Qt.SolidLine,Qt.RoundCap));p.drawArc(rect,-45*16,270*16)
-        p.setPen(QPen(QColor(tom("grafico")),5,Qt.SolidLine,Qt.RoundCap))
-        for i in range(25):p.drawArc(rect,int((225-i*270/25)*16),-int(7*16))
+        cor=QColor(tom("grafico"));amplitude=int(270*16*max(0,min(1,self._valor/self.escala)))
+        halo=QColor(cor);halo.setAlpha(46)
+        if self.medido and amplitude:
+            p.setPen(QPen(halo,15,Qt.SolidLine,Qt.RoundCap));p.drawArc(rect,225*16,-amplitude)
+            grad=QConicalGradient(QPointF(0,0),225);grad.setColorAt(0,cor);grad.setColorAt(.65,QColor(tom("acento")));grad.setColorAt(1,cor)
+            p.setPen(QPen(QBrush(grad),8,Qt.SolidLine,Qt.RoundCap));p.drawArc(rect,225*16,-amplitude)
+        p.setPen(QPen(cor,1.4))
+        for i in range(26):
+            a=math.radians(225-i*270/25);p.drawLine(QPointF(91*math.cos(a),-91*math.sin(a)),QPointF(96*math.cos(a),-96*math.sin(a)))
         for i in range(6):
             a=math.radians(225-i*54);x=119*math.cos(a);y=-119*math.sin(a)
             p.setPen(QColor(tom("secundario")));p.setFont(QFont("Segoe UI",8))
-            p.drawText(QRectF(x-25,y-8,50,16),Qt.AlignCenter,str(i*500))
-        ang=math.radians(225-270*max(0,min(1,self._valor/2500)))
+            p.drawText(QRectF(x-25,y-8,50,16),Qt.AlignCenter,str(round(i*self.escala/5)))
+        ang=math.radians(225-270*max(0,min(1,self._valor/self.escala)))
         p.setPen(QPen(QColor(tom("acento")),3,Qt.SolidLine,Qt.RoundCap));p.drawLine(QPointF(0,0),QPointF(82*math.cos(ang),-82*math.sin(ang)))
         p.setBrush(QColor(tom("acento")));p.setPen(Qt.NoPen);p.drawEllipse(QPointF(0,0),5,5)
         p.setPen(QColor(tom("texto")));p.setFont(QFont("Segoe UI",21,QFont.Bold))
-        p.drawText(QRectF(-135,10,270,37),Qt.AlignCenter,f"{self._valor:.1f}")
+        p.drawText(QRectF(-135,10,270,37),Qt.AlignCenter,f"{self._valor:.1f}" if self.medido else "—")
         p.setFont(QFont("Segoe UI",10));p.setPen(QColor(tom("secundario")))
         p.drawText(QRectF(-135,47,270,20),Qt.AlignCenter,self.modo+" · Mbps");p.end()
 
@@ -59,7 +73,7 @@ class PainelRede(QWidget):
         except (OSError,ValueError):self.reversoes=[]
         self.ultimo_resultado=None
         l=QBoxLayout(QBoxLayout.LeftToRight,self);self.layout_principal=l;l.setContentsMargins(3,4,3,4);l.setSpacing(8)
-        card=box(l,weight=1);card.setContentsMargins(8,8,8,8);card.setSpacing(5)
+        card=box(l,weight=2);card.setContentsMargins(8,8,8,8);card.setSpacing(5)
         self.cartao_diag=card
         titulo=label("Diagnóstico de conexão","heading");titulo.setWordWrap(True);titulo.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);card.addWidget(titulo)
         row=QHBoxLayout();row.setSpacing(4);card.addLayout(row)
@@ -67,15 +81,17 @@ class PainelRede(QWidget):
         self.btn_opt=button("Otimizar",self.otimizar);row.addWidget(self.btn_opt)
         grid=QGridLayout();grid.setSpacing(5);card.addLayout(grid);self.valores={}
         for i,(chave,titulo) in enumerate((("interfaces","Interfaces"),("rota","Rota padrão"),("dns","DNS"),("ping","Ping externo"),("perda","Perda"),("jitter","Jitter"))):
-            cl=QVBoxLayout();cl.setSpacing(1);rotulo=label(titulo,"sub");rotulo.setWordWrap(True);rotulo.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);cl.addWidget(rotulo)
-            v=label("—","section");v.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Fixed);cl.addWidget(v);grid.addLayout(cl,i//2,i%2);self.valores[chave]=v
+            quadro=QFrame();quadro.setProperty("medidaRede",True);cl=QVBoxLayout(quadro);cl.setContentsMargins(8,6,8,6);cl.setSpacing(3)
+            cl.addWidget(IconeLabel({"interfaces":"network","rota":"network","dns":"shield","ping":"activity","perda":"activity","jitter":"activity"}[chave],22,acento="azul"),0,Qt.AlignLeft)
+            rotulo=label(titulo,"sub");rotulo.setWordWrap(True);rotulo.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);cl.addWidget(rotulo)
+            v=label("—","section");v.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Fixed);cl.addWidget(v);grid.addWidget(quadro,i//2,i%2);self.valores[chave]=v
         self.detalhe=label("Inicie o diagnóstico para verificar sua conexão.","sub");self.detalhe.setWordWrap(True);card.addWidget(self.detalhe)
         self.detalhe.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
         self.barra=barra_progresso(8,False,False);self.barra.hide();card.addWidget(self.barra)
         self.detalhes_btn=button("Ver detalhes",self.detalhes_diag);card.addWidget(self.detalhes_btn);self.detalhes_btn.setEnabled(False)
         self.btn_reverter=button("Desfazer ajustes",self.reverter);self.btn_reverter.setVisible(bool(self.reversoes));card.addWidget(self.btn_reverter)
         card.addStretch()
-        speed=box(l,weight=2);speed.setContentsMargins(8,8,8,8);speed.setSpacing(4)
+        speed=box(l,weight=3);speed.setContentsMargins(8,8,8,8);speed.setSpacing(4)
         self.cartao_speed=speed
         header=QHBoxLayout();speed.addLayout(header);titulo=label("Teste de velocidade","heading");titulo.setWordWrap(True);titulo.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);header.addWidget(titulo,1)
         self.cancelar=button("Cancelar",self.stop.set);self.cancelar.hide();header.addWidget(self.cancelar)
@@ -83,12 +99,12 @@ class PainelRede(QWidget):
         row=QHBoxLayout();row.setSpacing(4);speed.addLayout(row);self.combo=QComboBox();self.combo.addItem("Servidor automático",None);self.combo.setMinimumWidth(95);self.combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon);self.combo.setMinimumContentsLength(8);row.addWidget(self.combo,1)
         self.btn_servidor=button("Servidores",self.escolher);self.btn_servidor.setToolTip("Escolher servidor do M-Lab");row.addWidget(self.btn_servidor)
         self.status_teste=label("M-Lab · nenhuma medição realizada","sub");self.status_teste.setWordWrap(True);self.status_teste.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);speed.addWidget(self.status_teste)
-        self.vel=Velocimetro();speed.addWidget(self.vel,1)
+        self.vel=Velocimetro();speed.addWidget(self.vel)
         row=QHBoxLayout();row.setSpacing(4);speed.addLayout(row);self.medidas={}
         for k,t in (("download","Download"),("upload","Upload"),("ping","Latência TCP")):
-            c=QVBoxLayout();c.setSpacing(0);row.addLayout(c,1);titulo_m=label(t,"sub");titulo_m.setWordWrap(True);titulo_m.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);c.addWidget(titulo_m);v=label("—","section");v.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Fixed);c.addWidget(v);self.medidas[k]=v
+            c=box(row,weight=1);c.setContentsMargins(8,7,8,7);c.setSpacing(3);titulo_m=label(t,"sub");titulo_m.setWordWrap(True);titulo_m.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);c.addWidget(titulo_m);v=label("—","section");v.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Fixed);c.addWidget(v);self.medidas[k]=v
         self.comparacao=label("","sub");self.comparacao.setWordWrap(True);self.comparacao.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);speed.addWidget(self.comparacao)
-        self.aviso=label("M-Lab · uma conexão TCP","sub");self.aviso.setWordWrap(True);self.aviso.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);self.aviso.setToolTip("Servidor, Wi-Fi e rota podem influenciar o resultado.");speed.addWidget(self.aviso)
+        self.aviso=label("M-Lab · uma conexão TCP","sub");self.aviso.setWordWrap(True);self.aviso.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);self.aviso.setToolTip("Servidor, Wi-Fi e rota podem influenciar o resultado.");speed.addWidget(self.aviso);speed.addStretch()
         self.timer=QTimer(self);self.timer.setInterval(1000);self.timer.timeout.connect(self.atualizar_tempo)
         self.fase=""
     def reflow(self,largura):
@@ -213,7 +229,7 @@ class PainelRede(QWidget):
         if self.ativo or self.janela.busy or not self.consentimento():return
         escolhido=self.combo.currentData();self.stop.clear();self.cancelar.show();self.btn_speed.hide();self.inicio=time.monotonic()
         for v in self.medidas.values():v.setText("—");v.setToolTip("")
-        self.comparacao.clear();self.vel.mostrar("Download",0);self.status_teste.setToolTip("");self.status_teste.setText("Localizando servidor…")
+        self.comparacao.clear();self.vel.reiniciar("Download");self.status_teste.setToolTip("");self.status_teste.setText("Localizando servidor…")
         def tarefa():
             alvos=servidores()
             alvo=next((p for p in alvos if p["machine"]==escolhido),None) if escolhido else alvos[0]
@@ -227,7 +243,7 @@ class PainelRede(QWidget):
         if modo=="ping":
             self.medidas["ping"].setText(f"{v:.1f} ms");return
         if modo.startswith("fase_"):
-            self.vel.mostrar(modo[5:].title(),0);return
+            self.vel.reiniciar(modo[5:].title());return
         self.vel.mostrar(modo.title(),v)
         self.medidas[modo].setText(f"{v:.1f} Mbps")
         # MinRTT TCP durante transferência não substitui a latência inicial.

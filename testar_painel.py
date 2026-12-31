@@ -101,6 +101,16 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
             b.click()
             if acao:start.assert_called_with(acao)
             else:assert w.pagina_atual==pagina
+    # Atalho Rede navega, sem diagnóstico nem confirmação; diagnóstico explícito
+    # no setor usa o fluxo existente, sem confirmação redundante.
+    with patch.object(w,"confirm") as confirmar,patch.object(rede,"consultar") as consultar:
+        next(b for item,b in zip(ATALHOS,w.atalhos_cards) if item[0]=="Rede").click()
+        assert w.pagina_atual=="rede";consultar.assert_not_called();confirmar.assert_not_called()
+        rede.btn_diag.click();consultar.assert_called_once();confirmar.assert_not_called()
+    assert not rede.vel.medido
+    rede.vel.mostrar("Download",1250)
+    assert rede.vel.medido and rede.vel.escala>=1250
+    rede.vel.reiniciar();assert not rede.vel.medido
     # Proteção: seleção individual, autorização explícita e cancelamento sem mutação.
     import protecao as prot
     pp=w.painel_protecao;pp.autorizadas=set()
@@ -175,6 +185,10 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
     assert not pp.pendencias_verificar.isEnabled()
     pp.pendencias_table.selectRow(0)
     assert pp.pendencias_verificar.isEnabled() and pend.caminho in pp.pendencias_detalhe.toPlainText()
+    with patch.object(pp,"_ocupado",return_value=True):
+        pp.pendencias_verificar.click();assert "Aguarde" in pp.resultado_pendencia.text()
+    pp.pendencia_alvo=pend;pp.modo="pendencia";pp.receber(prot.ResultadoPendente(pend.caminho,pend))
+    assert "Não verificado" in pp.resultado_pendencia.text() and pp.selecionado_pendente()==pend
     with patch.object(pp,"iniciar") as iniciar,patch.object(prot,"verificar_pendencia",return_value=prot.ResultadoPendente(pend.caminho,None)) as individual:
         pp.pendencias_verificar.click();iniciar.assert_called_once()
         modo,fn,msg=iniciar.call_args.args;assert modo=="pendencia"
@@ -237,6 +251,12 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
     assert w.hardware_resumo.dados["CPU"]=="AMD Ryzen 5 5500"
     from detalhes import capacidade_ram,cartoes_hardware
     assert capacidade_ram(dict(cartoes_hardware(w.hardware_resumo.dados))["Memória RAM"])=="16 GB • 2 módulo(s)"
+    hw=w.hardware_resumo
+    hw.receber_volumes([("C:",100*2**30,25*2**30)])
+    barra=hw.volume_widgets[0];assert barra.value()==75
+    hw.receber_volumes([("C:",100*2**30,30*2**30)])
+    assert hw.volume_widgets[0] is barra and barra.value()==70
+
     assert capacidade_ram({"Módulo 1":"8 GB","Módulo 2":"N/D"})=="Capacidade não confirmada"
     from ilustracoes import PASTA
     from PySide6.QtGui import QPixmap

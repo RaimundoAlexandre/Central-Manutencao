@@ -52,3 +52,20 @@ Validação 53049634992 aprovada; criador reconheceu melhora, mas pediu aproxima
 | Otimização/Reversão | Compactar composição, enfatizar títulos, ações reais e contagens existentes; preservar medidas mínimas e reflow. | Nenhuma opção fictícia ou mudança de fluxo de confirmação. |
 
 Reutilizar testes visuais e de fluxos afetados no Windows; uma execução isolada na candidata, sem build/publicação. Capturas precisam de conferência visual.
+
+## Próximo refinamento — preparação sem publicação (base 1.4.34 d99d919)
+Referência e 16 capturas do criador analisadas em 31/12/2026. Reutilizar os componentes atuais, não substituir o framework. Não divulgar dados do computador mostrados nas capturas. Nenhuma versão foi incrementada nesta preparação.
+
+| Item | Causa observada e solução proposta | Limites e aceitação |
+|---|---|---|
+| Banner | A arte retangular do monitor é um QLabel isolado; pintar luz contínua em todo o cartão e integrar a arte existente por máscara alfa, cache de uma composição por tamanho/DPR/tema. | Textos e navegação nativos; não animar ou aplicar blur global. Comparar bordas, proporção e legibilidade. |
+| Telemetria | Valor e detalhes separados do gráfico; mover histórico real para junto do valor, manter cinco cartões proporcionais e contraste branco no escuro. | Sem amostra = N/D; gráfico não preenche lacunas com números inventados. |
+| Demais páginas | Atributo visual limitado a seis setores e cartões pequenos demais para títulos ampliados; estender identidade, hierarquia e cartões compactos adaptáveis. | Nenhuma ação nova; manter catálogos/diálogos especializados e navegação em 850/1024/1280 px. |
+| Hardware | BIOS isolada, modelo de disco ausente do resumo e dados de ocupação disponíveis em volumes_locais. Agrupar BIOS e placa-mãe, mostrar capacidade real e barra agregada de volumes fixos separada do disco físico. | Não vincular capacidade lógica a disco físico sem mapeamento confirmado; manter relatório completo e campos originais. |
+| Rede | Fidelidade reduzida, escala 2500 fixa e diagnóstico sem cartões; escala explícita estável por fase, estados sem medição como travessão, cartões de grandezas existentes. | Motor de rede, consentimento M-Lab, cancelamento, otimização e reversão preservados. Atalho do Início abre Rede sem iniciar consulta. |
+| Proteção | Escudo e escopo esticados; pendência reprovada mantém linha, perde seleção e feedback fica no rodapé. Distinguir alias por tag, mostrar motivo e preservar seleção/resultado na própria área. | Não executar nem seguir reparse points; não marcar alias como seguro ou ameaça, não apagar pendências sem hash; manter limites de leitura e registro de alertas. Estado de cada categoria apenas quando há consulta confirmada. |
+| Armazenamento | Resumo de volumes visualmente uniforme; ícones e cartão por unidade usando capacidades já lidas. | Não estimar tipo, saúde ou ocupação desconhecida; não acessar discos adicionais. |
+
+Fontes oficiais consultadas: https://doc.qt.io/qt-6/qpainter.html ; https://doc.qt.io/qt-6/qpixmap.html ; https://doc.qt.io/qt-6/highdpi.html ; https://doc.qt.io/qt-6/layout.html ; https://learn.microsoft.com/windows/win32/fileio/reparse-point-tags ; https://learn.microsoft.com/windows/win32/fileio/reparse-point-operations ; https://learn.microsoft.com/powershell/module/storage/get-volume . Reutilização comprovada: painel de hardware, progresso de armazenamento, ícones locais, worker e QSS atuais; nenhuma dependência extra.
+
+Validação preliminar: conferir hashes da base, sintaxe, diff e aplicação sem conflito em cópia isolada. Validação posterior autorizada: Windows, dois temas, 1280×720/1024×650/850×600 + fontes ampliadas, capturas reais de todas as páginas, regressão dirigida de proteção/rede/armazenamento, sem build/publicação até aprovação visual. Não declarar as capturas aprovadas sem renderizar.

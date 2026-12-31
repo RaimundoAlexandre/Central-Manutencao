@@ -37,7 +37,7 @@ class PainelProtecao(QWidget):
         self.estado_rows=[];self.outros=[];self.rows=[];self.eventos=[];self.erros_estado=[];self.erros_scan=[]
         self.pendencias=[];self.pendencias_omitidas=0;self.hashes_verificados=0;self.pendencia_alvo=None;self.exibindo_pendencias=False
         self.autorizadas=motor.autorizadas(DATA/"protecao_autorizadas.json")
-        self.ignoradas=set();self.analisado=False;self.filtro=None;self.cartoes={};self.numeros={}
+        self.ignoradas=set();self.analisado=False;self.monitor_consultado=False;self.rede_consultada=False;self.rede_parcial=False;self.status_escopo={};self.filtro=None;self.cartoes={};self.numeros={}
         self.setProperty("visualProtecao",True);self.setProperty("visualModerno",True)
         self.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Ignored)
         l=QVBoxLayout(self);l.setContentsMargins(0,0,0,0);l.setSpacing(7)
@@ -67,17 +67,21 @@ class PainelProtecao(QWidget):
             ("Alterações do sistema","Eventos recentes do Defender e configurações verificadas.","settings"),
             ("Itens de inicialização","Persistência e hashes de arquivos candidatos, sob demanda.","power"),
         ):
-            row=box(direita,True,weight=1);row.setContentsMargins(12,9,12,9);row.setSpacing(12);row.parentWidget().setProperty("linhaCompacta",True)
+            row=box(direita,True);row.parentWidget().setMinimumHeight(76);row.setContentsMargins(12,9,12,9);row.setSpacing(12);row.parentWidget().setProperty("linhaCompacta",True)
             row.addWidget(IconeLabel(icone,27,"actionIcon",42),0,Qt.AlignVCenter)
             col=QVBoxLayout();col.setSpacing(4);row.addLayout(col,1);col.addStretch()
             t=label(titulo,"section");t.setWordWrap(True);t.setMinimumWidth(0);col.addWidget(t)
-            d=label(descricao,"sub");d.setWordWrap(True);d.setMinimumWidth(0);col.addWidget(d);col.addStretch()
+            d=label(descricao,"sub");d.setWordWrap(True);d.setMinimumWidth(0);col.addWidget(d)
+            indicador=label("Não consultado","sub");indicador.setWordWrap(True);col.addWidget(indicador)
+            self.status_escopo[titulo]=indicador;col.addStretch()
             if titulo=="Configurações de segurança":
                 self.defender=button("Defender",lambda:self.abrir("windowsdefender:"));row.addWidget(self.defender)
             elif titulo=="Portas e conexões":
                 self.rede_btn=button("Consultar",self.consultar_rede);row.addWidget(self.rede_btn)
             elif titulo=="Alterações do sistema":
                 self.eventos_btn=button("Eventos",self.mostrar_eventos);self.eventos_btn.setEnabled(False);row.addWidget(self.eventos_btn)
+        direita.addStretch()
+        g.setAlignment(escopo.parentWidget(),Qt.AlignTop)
         alertas=QWidget();l=QVBoxLayout(alertas);l.setContentsMargins(0,0,0,0);l.setSpacing(7)
         self.vistas.addWidget(alertas)
         cards=QHBoxLayout();cards.setSpacing(8);l.addLayout(cards)
@@ -123,15 +127,18 @@ class PainelProtecao(QWidget):
         topo.addWidget(button("Voltar aos alertas",lambda:self.mostrar_pendencias(False)));pend.addLayout(topo)
         self.pendencias_info=label("","sub");self.pendencias_info.setWordWrap(True);pend.addWidget(self.pendencias_info)
         self.pendencias_table=QTableWidget(0,3);self.pendencias_table.setHorizontalHeaderLabels(["Arquivo","Motivo","Tamanho"])
+        self.pendencias_table.setShowGrid(False);self.pendencias_table.verticalHeader().setDefaultSectionSize(38)
         self.pendencias_table.setSelectionBehavior(QAbstractItemView.SelectRows);self.pendencias_table.setSelectionMode(QAbstractItemView.SingleSelection)
         self.pendencias_table.setEditTriggers(QAbstractItemView.NoEditTriggers);self.pendencias_table.setAlternatingRowColors(True)
         self.pendencias_table.verticalHeader().hide();self.pendencias_table.setWordWrap(False)
         self.pendencias_table.setMinimumHeight(95);self.pendencias_table.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Expanding)
         colunas_legiveis(self.pendencias_table,0,{1:400,2:120})
-        self.pendencias_table.setColumnWidth(1,320);self.pendencias_table.setColumnWidth(2,100)
+        self.pendencias_table.setColumnWidth(1,250);self.pendencias_table.setColumnWidth(2,92)
+        self.pendencias_table.setTextElideMode(Qt.ElideMiddle)
         pend.addWidget(self.pendencias_table,1)
-        self.pendencias_detalhe=QPlainTextEdit();self.pendencias_detalhe.setReadOnly(True);self.pendencias_detalhe.setMaximumHeight(100)
+        self.pendencias_detalhe=QPlainTextEdit();self.pendencias_detalhe.setReadOnly(True);self.pendencias_detalhe.setMinimumHeight(85);self.pendencias_detalhe.setMaximumHeight(140)
         self.pendencias_detalhe.setPlaceholderText("Selecione um arquivo para ver o caminho e o motivo.");pend.addWidget(self.pendencias_detalhe)
+        self.resultado_pendencia=label("","resultadoPendencia");self.resultado_pendencia.setWordWrap(True);pend.addWidget(self.resultado_pendencia)
         pa=QHBoxLayout();pa.addStretch();self.pendencias_verificar=button("Verificar selecionado",self.verificar_pendencia_agora,style="blue")
         self.pendencias_verificar.setEnabled(False);pa.addWidget(self.pendencias_verificar);pend.addLayout(pa)
         self.pendencias_table.itemSelectionChanged.connect(self.selecao_pendencia)
@@ -246,7 +253,17 @@ class PainelProtecao(QWidget):
         for b in self.janela.nav:
             if b.property("pagina")=="protecao":
                 b.setText("  "+tr("Proteção")+(f" ({n})" if n else ""));break
-        self.selecao()
+        self.selecao();self.atualizar_escopo()
+    def atualizar_escopo(self):
+        """Indica cobertura real, nunca um certificado de segurança."""
+        estados=self.status_escopo
+        ativos=[a for a in self.estado_rows+self.outros if not self._ignorado(a)]
+        seg=sum(a.tipo in ("exclusao","estado","ameaca") for a in ativos)
+        rede=sum(a.tipo in ("firewall","regra") for a in ativos)
+        estados["Configurações de segurança"].setText(f"{seg} alerta(s)/revisão(ões)" if seg else "Consulta parcial" if self.erros_estado or self.erros_scan else "Consulta realizada" if self.monitor_consultado or self.analisado else "Não consultado")
+        estados["Portas e conexões"].setText(f"{rede} alerta(s)/revisão(ões)" if rede else "Consulta parcial" if self.rede_parcial else "Consulta realizada" if self.rede_consultada else "Sob demanda")
+        estados["Alterações do sistema"].setText(f"{len(self.eventos)} evento(s) relevante(s)" if self.eventos else "Consulta parcial" if self.analisado and self.erros_scan else "Consultado" if self.analisado else "Não consultado")
+        estados["Itens de inicialização"].setText(f"{len(self.pendencias)+self.pendencias_omitidas} pendente(s)" if self.pendencias or self.pendencias_omitidas else "Consulta parcial" if self.erros_scan else "Consultado" if self.analisado else "Sob demanda")
     def mostrar_pendencias(self,mostrar=True):
         if mostrar and self.vistas.currentIndex()==0:self.alternar_vista()
         self.exibindo_pendencias=bool(mostrar)
@@ -262,23 +279,33 @@ class PainelProtecao(QWidget):
         if self.erros_scan:texto+="\nOutras consultas parciais: "+ "; ".join(self.erros_scan)[:320]
         self.pendencias_info.setText(texto);self.pendencias_info.setToolTip("<p>"+escape("; ".join(self.erros_scan))+"</p>")
         if not self.exibindo_pendencias:return
+        # Use o caminho da linha anterior, não o índice (a lista pode diminuir).
+        i=self.pendencias_table.currentRow()
+        item=self.pendencias_table.item(i,0)
+        anterior=item.text() if item is not None and self.pendencias_table.selectedItems() else None
         self.pendencias_table.blockSignals(True)
         self.pendencias_table.setRowCount(len(self.pendencias))
         for i,p in enumerate(self.pendencias):
             tamanho="—" if p.tamanho is None else f"{p.tamanho/1024/1024:.2f} MiB"
             for j,v in enumerate((p.caminho,p.motivo,tamanho)):
                 item=QTableWidgetItem(v);item.setToolTip("<p>"+escape(v)+"</p>");self.pendencias_table.setItem(i,j,item)
-        self.pendencias_table.clearSelection();self.pendencias_table.blockSignals(False);self.selecao_pendencia()
+        self.pendencias_table.clearSelection()
+        for i,p in enumerate(self.pendencias):
+            if p.caminho==anterior:self.pendencias_table.selectRow(i);break
+        self.pendencias_table.blockSignals(False);self.selecao_pendencia()
     def selecionado_pendente(self):
         i=self.pendencias_table.currentRow()
         return self.pendencias[i] if 0<=i<len(self.pendencias) and self.pendencias_table.selectedItems() else None
     def selecao_pendencia(self):
         p=self.selecionado_pendente()
         self.pendencias_verificar.setEnabled(self.job is None and p is not None)
-        self.pendencias_detalhe.setPlainText(p.caminho+"\n"+p.motivo if p else "")
+        self.pendencias_detalhe.setPlainText(p.caminho+"\n"+p.motivo+"\nPendência de leitura não é ameaça confirmada." if p else "")
     def verificar_pendencia_agora(self):
         p=self.selecionado_pendente()
-        if p is None or self._ocupado():return
+        if p is None:return
+        if self._ocupado():
+            self.resultado_pendencia.setText("Aguarde a operação em andamento e tente novamente.");return
+        self.resultado_pendencia.setText("Verificando o arquivo selecionado…")
         self.pendencia_alvo=p
         self.iniciar("pendencia",lambda:motor.verificar_pendencia(p),"Verificando somente o arquivo selecionado…")
     def status_cobertura(self):
@@ -293,11 +320,15 @@ class PainelProtecao(QWidget):
         """Falha ou consulta parcial nunca vira zero ameaças ou estado saudável."""
         self.tempo.stop()
         if isinstance(r,Exception):
-            if self.modo=="monitor":self.monitor.setText("Monitoramento indisponível; dados anteriores podem estar desatualizados: "+str(r)[:220])
-            else:self.status.setText("Não concluído: "+str(r)[:300])
+            if self.modo=="monitor":
+                self.monitor_consultado=False;self.erros_estado=[str(r)[:220]];self.monitor.setText("Monitoramento indisponível; dados anteriores podem estar desatualizados: "+str(r)[:220]);self.atualizar_escopo()
+            else:
+                self.status.setText("Não concluído: "+str(r)[:300])
+                if self.modo=="pendencia":self.resultado_pendencia.setText(self.status.text())
+                if self.modo=="rede":self.rede_parcial=True;self.atualizar_escopo()
             return
         if self.modo=="monitor":
-            self.erros_estado=r.get("erros",[])
+            self.monitor_consultado=True;self.erros_estado=r.get("erros",[])
             atuais=motor.achados_estado(r)
             # Em caso de falha parcial mantenha indicadores anteriores daquela fonte.
             if r.get("pref") is None:atuais += [x for x in self.estado_rows if x.tipo=="exclusao"]
@@ -309,7 +340,7 @@ class PainelProtecao(QWidget):
         elif self.modo=="analisar":
             itens,erros,n,eventos=r;self.erros_scan=list(getattr(r,"erros_fontes",erros));self.eventos=eventos;self.analisado=True
             self.pendencias=list(getattr(r,"pendencias",()));self.pendencias_omitidas=getattr(r,"omitidas",0)
-            self.hashes_verificados=getattr(r,"verificados",n)
+            self.hashes_verificados=getattr(r,"verificados",n);self.resultado_pendencia.clear()
             # Consulta parcial não apaga alertas anteriores sem revalidação específica.
             novos={x.chave:x for x in itens}
             if erros:
@@ -324,18 +355,21 @@ class PainelProtecao(QWidget):
         elif self.modo=="pendencia":
             p=self.pendencia_alvo
             if p is None or not isinstance(r,motor.ResultadoPendente) or r.caminho!=p.caminho:
-                self.status.setText("Não foi possível confirmar a verificação individual.");return
+                self.status.setText("Não foi possível confirmar a verificação individual.");self.resultado_pendencia.setText(self.status.text());return
             i=next((i for i,x in enumerate(self.pendencias) if x==p),-1)
-            if i<0:return
+            if i<0:
+                self.resultado_pendencia.setText("A lista mudou. Selecione a pendência novamente.");return
             if r.pendencia is not None:self.pendencias[i]=r.pendencia
             else:
                 self.pendencias.pop(i);self.hashes_verificados+=1
                 if r.achado is not None:
                     self.outros=[x for x in self.outros if x.chave!=r.achado.chave]+[r.achado];self.render()
-            self.atualizar_pendencias();self.status_cobertura()
+            self.atualizar_pendencias();self.status_cobertura();self.atualizar_escopo()
             aviso=(r.pendencia.motivo if r.pendencia else "Hash malicioso conhecido: consulte os alertas." if r.achado else "Hash sem correspondência nos indicadores locais; não certifica segurança.")
             self.status.setText(aviso+" • "+self.status.text())
+            self.resultado_pendencia.setText(("Não verificado: " if r.pendencia else "Verificação concluída: ")+aviso)
         elif self.modo=="rede":
+            self.rede_consultada=True;self.rede_parcial=bool(r.get("erros"))
             self.outros=[x for x in self.outros if x.tipo not in ("firewall","regra")]+motor.achados_rede(r)
             self.render()
             self.status.setText("Consulta de rede concluída." if not r.get("erros") else "Consulta de rede parcial: "+"; ".join(r["erros"])[:200])

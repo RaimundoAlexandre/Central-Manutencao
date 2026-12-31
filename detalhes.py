@@ -5,7 +5,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QFrame, QGridLayout,
     QHBoxLayout, QMessageBox, QScrollArea, QVBoxLayout, QWidget, QSizePolicy)
-from componentes import label, box, button,painel,cartao_grade,IconeLabel,area_interna
+from componentes import label, box, button,painel,cartao_grade,IconeLabel,area_interna,barra_progresso
 from hardware import TelaHardware
 from idioma import tr
 from ilustracoes import ilustracao
@@ -74,9 +74,10 @@ def capacidade_ram(campos):
     return f"{total:g} GB • {len(valores)} módulo(s)"
 
 
-def montar_resumo_hardware(grid,cartoes,largura):
+def montar_resumo_hardware(grid,cartoes,largura,volumes=()):
     """Visão fiel à proposta: dois cartões principais e grade de componentes."""
     dados=dict(cartoes)
+    volume_widgets=[]
     colunas=3 if largura>=840 else 2
     icones={"Processador":"cpu","Placa de vídeo":"monitor","Memória RAM":"cpu","Discos":"disk","Rede":"network","Placa-mãe":"settings","BIOS":"settings"}
 
@@ -93,10 +94,14 @@ def montar_resumo_hardware(grid,cartoes,largura):
         h=label(titulo,"heading" if arte else "section");h.setWordWrap(True);h.setMinimumWidth(0);coluna_texto.addWidget(h)
         for i,(chave,valor) in enumerate(campos.items()):
             valor=str(valor or "Não disponível")
-            t=label(valor if chave in ("Modelo","Edição","Resumo","Total") else f"{chave}: {valor}","actionTitle" if i==0 else "sub")
+            t=label(valor if chave in ("Modelo","Edição","Resumo","Total","Informações") or (chave.startswith(("Adaptador ","Unidade ")) and len(campos)<=2) else f"{chave}: {valor}","actionTitle" if i==0 else "sub")
             t.setWordWrap(True);t.setMinimumWidth(0);t.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
             t.setTextInteractionFlags(Qt.TextSelectableByMouse);t.setToolTip(valor);coluna_texto.addWidget(t)
         if not campos:coluna_texto.addWidget(label("Não disponível","sub"))
+        if titulo=="Armazenamento":
+            b=barra_progresso(7,False,False);coluna_texto.addWidget(b)
+            t=label("","sub");t.setWordWrap(True);coluna_texto.addWidget(t)
+            volume_widgets.extend((b,t));atualizar_ocupacao(volume_widgets,volumes)
         coluna_texto.addStretch()
         frame.setMinimumHeight(156 if arte and largura>=840 else 128 if arte else 104)
         grid.addWidget(frame,linha,coluna,1,span)
@@ -105,16 +110,33 @@ def montar_resumo_hardware(grid,cartoes,largura):
     cpu=next(iter(dados.get("Processador",{}).values()),"Não disponível")
     gpu=next(iter(dados.get("Placa de vídeo",{}).values()),"Não disponível")
     ram=capacidade_ram(dados.get("Memória RAM",{}))
-    construir("Meu computador",{"Modelo":cpu,"Placa de vídeo":gpu,"Memória RAM":ram},"monitor",0,0,colunas-1,arte="pc")
+    discos=" • ".join(dados.get("Discos",{}).values())
+    resumo={"Modelo":cpu,"Placa de vídeo":gpu,"Memória RAM":ram}
+    if discos:resumo["Armazenamento"]=discos
+    construir("Meu computador",resumo,"monitor",0,0,colunas-1,arte="pc")
     windows=dados.get("Sistema operacional",{})
     construir(windows.get("Edição") or "Windows",{k:v for k,v in windows.items() if k!="Edição"},"monitor",0,colunas-1,arte="windows")
     ordem=("Processador","Placa de vídeo","Memória RAM","Placa-mãe","Discos","Rede")
-    outros=[(k,dados.get(k,{})) for k in ordem]+[(k,v) for k,v in cartoes if k not in (*ordem,"Sistema operacional")]
+    outros=[(k,dados.get(k,{})) for k in ordem]+[(k,v) for k,v in cartoes if k not in (*ordem,"Sistema operacional","BIOS")]
     for i,(titulo,campos) in enumerate(outros):
         if titulo=="Memória RAM":campos={"Total":ram,**campos}
+        if titulo=="Placa-mãe":campos={**campos,**{"BIOS"+(" · "+k if k!="Informações" else ""):v for k,v in dados.get("BIOS",{}).items()}}
         construir("Armazenamento" if titulo=="Discos" else titulo,campos,icones.get(titulo,"settings"),1+i//colunas,i%colunas)
     for i in range(colunas):grid.setColumnStretch(i,1)
     for linha in range(1+(len(outros)+colunas-1)//colunas):grid.setRowStretch(linha,1)
+    return volume_widgets
+
+
+def atualizar_ocupacao(widgets,volumes):
+    """Exibe agregado lógico dos volumes fixos, não ocupação de disco físico."""
+    if not widgets:return
+    validos=[(n,t,f) for n,t,f in volumes if type(t) is int and type(f) is int and t>0 and 0<=f<=t]
+    total=sum(t for _,t,_ in validos);livre=sum(f for _,_,f in validos)
+    b,t=widgets
+    b.setVisible(bool(total));t.setVisible(bool(total))
+    if total:
+        b.setValue(round(100*(total-livre)/total))
+        t.setText(f"Volumes fixos: {(total-livre)/2**30:.1f} de {total/2**30:.1f} GiB usados")
 
 
 # Organiza os dados em cartões e oferece exportação mediante solicitação.
@@ -214,7 +236,7 @@ class PainelHardwareResumo(QWidget):
 
     def __init__(self,janela):
         super().__init__(janela)
-        self.dados={};self.colunas=0;self.largura=0
+        self.dados={};self.volumes=();self.volume_widgets=[];self.colunas=0;self.largura=0
         l=QVBoxLayout(self);l.setContentsMargins(6,6,6,6);l.setSpacing(7)
         topo=QHBoxLayout();l.addLayout(topo)
         self.estado=label("Aguardando inventário do computador.","sub");self.estado.setWordWrap(True);topo.addWidget(self.estado,1)
@@ -229,6 +251,12 @@ class PainelHardwareResumo(QWidget):
         self.dados=dados if isinstance(dados,dict) else {}
         self.estado.setText("Inventário informado pelo Windows." if self.dados and not self.dados.get("Consulta parcial") else "Inventário parcial ou indisponível." if self.dados else "Aguardando inventário do computador.")
         self.render()
+
+    def receber_volumes(self,volumes):
+        """Aproveita a leitura existente; atualiza a barra sem reconstruir a grade."""
+        atuais=tuple(volumes)
+        if atuais!=self.volumes:
+            self.volumes=atuais;atualizar_ocupacao(self.volume_widgets,atuais)
 
     def reflow(self,largura):
         """Reconstrói a grade apenas ao mudar entre duas e três colunas."""
@@ -247,4 +275,4 @@ class PainelHardwareResumo(QWidget):
         cartoes=cartoes_hardware(self.dados)
         conhecidos={k for k,_ in cartoes}
         cartoes.extend((k,{}) for k in ("Processador","Placa de vídeo","Memória RAM","Placa-mãe","Discos","Rede") if k not in conhecidos)
-        montar_resumo_hardware(self.grid,cartoes,self.largura)
+        self.volume_widgets=montar_resumo_hardware(self.grid,cartoes,self.largura,self.volumes)

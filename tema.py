@@ -277,19 +277,19 @@ def _folha_protecao(valor):
     return "".join(regras)
 
 def _folha_refinamento(valor):
-    """Acabamento dos seis setores: bordas iluminadas e contraste por plano.
+    """Acabamento compartilhado: bordas iluminadas e contraste por plano.
 
     Não modifica estilo de diálogos avulsos nem tamanho mínimo dos controles.
     """
     escuro=valor=="escuro"
     p=PALETAS[valor]
     topo,meio,base,borda,realce=(
-        ("#17394f","#0e293d","#091d2d","#31536b","#4c7899") if escuro else
+        ("#1b405e","#0d293e","#071a29","#315773","#5385a6") if escuro else
         ("#e2f0ff","#f8fbff","#edf5fc","#aecae2","#739fc8")
     )
     azul1,azul2=("#1389eb","#064b9c") if escuro else ("#317ed0","#1d55a0")
     r='QWidget[visualRedesign="true"]'
-    grad=f"qlineargradient(x1:0,y1:0,x2:.24,y2:1,stop:0 {topo},stop:.22 {meio},stop:1 {base})"
+    grad=f"qlineargradient(x1:0,y1:0,x2:.24,y2:1,stop:0 {topo},stop:.16 {meio},stop:1 {base})"
     azul=f"qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 {azul1},stop:1 {azul2})"
     css=f"""
 {r} QFrame#card,{r} QPushButton#action:enabled{{
@@ -298,6 +298,12 @@ def _folha_refinamento(valor):
 {r} QLabel#section{{font-weight:700;color:{p['titulo']};padding-top:0}}
 {r} QLabel#sub{{color:{p['secundario']}}}
 {r} QLabel#metric{{font-weight:700;color:{p['titulo']}}}
+{r} QLabel#metric[valorTelemetria="true"]{{color:{p['titulo']};font-size:25px;font-weight:700}}
+{r} QFrame#card[telemetria="true"]{{background:qradialgradient(cx:.10,cy:.12,radius:1.08,stop:0 {topo},stop:.42 {meio},stop:1 {base});border:1px solid {borda};border-top-color:{realce};border-radius:10px}}
+{r} QPushButton#action[acaoSetor="true"]:enabled{{background:{grad};border-top-color:{realce};border-radius:9px}}
+{r} QPushButton#action[acaoSetor="true"]:enabled:hover{{background:{p['hover']};border-color:{p['foco']}}}
+{r} QPushButton#action[acaoSetor="true"]:enabled:focus{{border-color:{p['foco']}}}
+{r} QLabel#resultadoPendencia{{color:{p['titulo']};font-weight:600;padding:4px}}
 {r} QLabel#actionIcon{{background:qradialgradient(cx:.42,cy:.34,radius:.86,stop:0 {topo},stop:1 {base});border:1px solid {borda};border-radius:9px}}
 {r} QFrame#card[heroRedesign="true"]{{background:qlineargradient(x1:0,y1:0,x2:.8,y2:1,stop:0 {topo},stop:.48 {meio},stop:1 {base});border:1px solid {borda};border-top-color:{realce};border-radius:10px}}
 {r} QPushButton#action:enabled:hover{{background:{p['hover']};border-color:{p['foco']}}}
@@ -308,6 +314,7 @@ def _folha_refinamento(valor):
 {r} QPushButton#blue:enabled:focus{{border-color:{p['foco']}}}
 {r} QTabBar::tab:!selected{{background:{grad};border-color:{borda};color:{p['texto']}}}
 {r} QHeaderView::section{{background:{azul if escuro else topo};color:{'#ffffff' if escuro else p['texto']};font-weight:600}}
+{r} QWidget[medidaRede="true"]{{background:{grad};border:1px solid {borda};border-radius:8px}}
 {r} QFrame#card[linhaCompacta="true"]{{background:{grad};border:1px solid {borda};border-top-color:{realce};border-radius:7px}}
 """
     for acento,(cor,contorno,inicio) in _ACENTOS_INICIO[valor].items():

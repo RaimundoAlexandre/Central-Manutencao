@@ -204,7 +204,7 @@ def start(self, name):
     revisao_propria = {"politicas","privacidade_windows","apps_nativos","winsat",
         "fila","registro","programas","limpeza_completa","main.cpl","install",
         "search","upgrade","list","uninstall","residuos","wifi","midia","tor",
-        "winfr","limpeza_seletiva","armazenamento","discos","componentes",
+        "winfr","limpeza_seletiva","armazenamento","discos","componentes","diagnostico_rede",
         "power","advanced","hibernate","shutdown","directx","chip","cache_store",
         "explorer","mdsched.exe","reparar_windows","reparar_disco","recuperacao_windows",
         "$Start-MpScan -ScanType QuickScan","ping","tracert","backup","restore",

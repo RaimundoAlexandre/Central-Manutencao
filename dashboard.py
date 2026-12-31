@@ -11,7 +11,7 @@ from catalogo_acoes import NOMES,ICONES
 from idioma import tr
 from sistema import DATA,gpu
 from painel_analise import montar_analise
-from ilustracoes import ilustracao
+from ilustracoes import BannerIntegrado
 import analise_rapida
 
 # A descrição de cada categoria informa o que o painel existente contém.
@@ -31,7 +31,7 @@ ATALHOS = (
     ("Reparar","repair","Reparar Windows",None),
     ("Programas","package","Gerenciar aplicativos",None),
     ("Hardware","cpu","Hardware",None),
-    ("Rede","network","Diagnosticar rede",None),
+    ("Rede","network",None,"rede"),
     ("Teclado e mouse","mouse","Testar teclado e mouse",None),
     ("Ferramentas","repair",None,"ferramentas"),
 )
@@ -74,14 +74,17 @@ def dashboard(self,l):
     self.analise_resultado=analise_rapida.ler_cache(self.analise_cache)
     self.volumes=[]
     # Telemetria leve permanece independente da análise.
-    welcome=box(l,True);welcome.setContentsMargins(14,4,10,4)
+    self.banner_inicio=BannerIntegrado();self.banner_inicio.setObjectName("card");l.addWidget(self.banner_inicio)
+    welcome=QHBoxLayout(self.banner_inicio);welcome.setContentsMargins(14,4,10,4)
     welcome.parentWidget().setProperty("boasVindas",True);welcome.parentWidget().setProperty("heroRedesign",True)
     welcome.addWidget(IconeLabel("settings",35,"actionIcon",54,acento="azul"))
     col=QVBoxLayout();col.setSpacing(4);col.addStretch()
     titulo=label("Bem-vindo ao WinOptimus","heading");titulo.setWordWrap(True);col.addWidget(titulo)
     self.os=label("Manutenção, otimização e ferramentas para o seu Windows","sub");self.os.setWordWrap(True);col.addWidget(self.os);col.addStretch()
     welcome.addLayout(col,1)
-    self.arte_inicio=ilustracao("monitor",280,103);welcome.addWidget(self.arte_inicio)
+    from PySide6.QtWidgets import QWidget
+    self.arte_inicio=QWidget();self.arte_inicio.setFixedSize(280,103)
+    self.arte_inicio.setAttribute(Qt.WA_TransparentForMouseEvents);welcome.addWidget(self.arte_inicio)
 
     self.stats=QGridLayout();self.stats.setSpacing(6);l.addLayout(self.stats)
     for nome,ico,acento in (("CPU","cpu","azul"),("GPU","monitor","violeta"),("RAM","activity","verde"),
@@ -93,12 +96,12 @@ def dashboard(self,l):
         v=QVBoxLayout(f);v.setContentsMargins(11,8,11,8);v.setSpacing(3)
         top=QHBoxLayout();top.setSpacing(4);top.addWidget(IconeLabel(ico,16,acento=acento));titulo=RotuloElidido(nome,"section");top.addWidget(titulo,1)
         v.addLayout(top)
-        a=label("—","metric");a.setProperty("acentoInicio",acento);a.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
+        a=RotuloElidido("—","metric");a.setProperty("valorTelemetria",True);a.setAlignment(Qt.AlignCenter);a.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
         d=RotuloElidido("Aguardando","sub")
-        d.setFixedHeight(20)
-        c=Curve(acento=acento);c.setFixedHeight(21)
+        d.setMinimumHeight(d.fontMetrics().height()+2);d.setAlignment(Qt.AlignCenter)
+        c=Curve(acento=acento);c.setFixedHeight(32);c.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Fixed)
         self.gauges.append(None)
-        v.addWidget(a);v.addWidget(d);v.addWidget(c)
+        linha=QHBoxLayout();linha.setSpacing(3);linha.addWidget(c,1);linha.addWidget(a,3);v.addLayout(linha);v.addWidget(d)
         self.metrics.append((f,a,d,c))
     self.central_painel=QBoxLayout(QBoxLayout.LeftToRight);self.central_painel.setSpacing(8);l.addLayout(self.central_painel,1)
     analise=box(self.central_painel,weight=1);analise.setSpacing(6);analise.setContentsMargins(14,11,14,11)
@@ -144,7 +147,7 @@ def _grade(grid,widgets,colunas):
 def reflow_painel(self,largura):
     """Ajusta os cartões ao espaço real; não recria widgets nem perde seleção."""
     if not hasattr(self,"central_painel"):return
-    self.arte_inicio.setVisible(largura>=760)
+    self.arte_inicio.setVisible(largura>=760);self.banner_inicio.mostrar_arte(largura>=760)
     horizontal=largura>=800 and sum(self.central_painel.itemAt(i).minimumSize().width() for i in range(self.central_painel.count()))+8<=largura
     self.central_painel.setDirection(QBoxLayout.LeftToRight if horizontal else QBoxLayout.TopToBottom)
     largura_analise=(largura-8)//2-32 if horizontal else largura-32
@@ -187,6 +190,7 @@ def got_sensor(self,r):
     self.reading=False
     self.sensor,self.volumes=r if isinstance(r,tuple) and len(r)==2 else ({},[])
     if not isinstance(self.sensor,dict):self.sensor={}
+    if hasattr(self,"hardware_resumo"):self.hardware_resumo.receber_volumes(self.volumes)
 
 
 def tick(self):
