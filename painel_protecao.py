@@ -20,7 +20,9 @@ class PainelProtecao(QWidget):
         l=QVBoxLayout(self);l.setContentsMargins(0,0,0,0);l.setSpacing(7)
         painel(l,"Proteção","Detectar, investigar e corrigir riscos específicos do Windows.","shield")
         superior=QHBoxLayout();l.addLayout(superior)
-        self.analisar=button("Analisar",self.analisar_agora,style="blue");superior.addWidget(self.analisar)
+        # Usa o mesmo despachante do catálogo/favoritos e a identidade da ação.
+        self.analisar=janela.action("Analisar proteção",style="blue")
+        self.analisar.setText(tr("Analisar"));superior.addWidget(self.analisar)
         self.eventos_btn=button("Alterações",self.mostrar_eventos);self.eventos_btn.setEnabled(False);superior.addWidget(self.eventos_btn)
         self.rede_btn=button("Portas e conexões",self.consultar_rede);superior.addWidget(self.rede_btn)
         superior.addStretch()

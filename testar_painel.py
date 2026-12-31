@@ -101,6 +101,15 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
     import protecao as prot
     pp=w.painel_protecao;pp.autorizadas=set()
     assert not pp.timer.isActive() and not pp.corrigir.isEnabled()
+    # Botão, catálogo e favoritos passam pelo mesmo despachante. Não há consulta real nos testes.
+    assert pp.analisar.property("acao")=="Analisar proteção"
+    with patch.object(pp,"analisar_agora") as analisar:
+        pp.analisar.click();analisar.assert_not_called()
+        with patch.object(w,"live",True):
+            pp.analisar.click();analisar.assert_called_once()
+            analisar.reset_mock()
+            w.start("Analisar proteção");analisar.assert_called_once()
+    assert w.pagina_atual=="protecao"
     pp.modo="monitor"
     pp.receber({"status":{"AntivirusEnabled":True,"RealTimeProtectionEnabled":True},
                 "pref":{"path":["C:\\","D:\\"],"process":[],"ext":[]},"erros":[]})

@@ -15,3 +15,5 @@ APP_MUTEX = "Local\\WinOptimus.RaimundoAlexandre"
 # Evita sobreposição transitória dos widgets de ação ao atualizar a tabela.
 
 # Candidato 1.4.16: cabeçalho de capacidade adaptável a fontes ampliadas.
+
+# Candidato 1.4.27: botão de proteção integrado ao despachante de ações.
