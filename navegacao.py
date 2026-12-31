@@ -29,11 +29,10 @@ def montar_interface(self, live):
     side.setContentsMargins(10,7,10,7);side.setSpacing(3)
     logo = label("")
     logo.setPixmap(self.windowIcon().pixmap(34, 34))
-    side.addWidget(logo)
-    side.addWidget(label("WinOptimus", "brand"))
+    marca=QHBoxLayout();marca.setSpacing(7);marca.addWidget(logo);marca.addWidget(label("WinOptimus", "brand"),1);side.addLayout(marca)
     self.arquivo_favoritos = DATA / "favoritos.json"
     self.favoritos = ler_favoritos(self.arquivo_favoritos, ACTIONS)
-    buscar = button("Buscar e favoritos", self.buscar)
+    buscar = button("Buscar ferramenta", self.buscar,"search")
     buscar.setShortcut(QKeySequence("Ctrl+K"))
     buscar.setToolTip("Pesquisar ferramentas e gerenciar favoritos (Ctrl+K)")
     side.addWidget(buscar)
@@ -119,6 +118,18 @@ def montar_interface(self, live):
             l.addWidget(self.painel_programas,1)
             self.stack.addWidget(w)
             continue
+        if chave == "sistema":
+            from detalhes import PainelHardwareResumo
+            tabs=QTabWidget();tabs.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Ignored);l.addWidget(tabs,1)
+            self.sistema_tabs=tabs;self.hardware_resumo=PainelHardwareResumo(self)
+            tabs.addTab(self.hardware_resumo,tr("Hardware"))
+            corpo=QWidget();corpo.setObjectName("scrollBody");fl=QVBoxLayout(corpo);fl.setContentsMargins(8,8,8,8)
+            for titulo,nomes in SECOES[chave]:
+                fl.addWidget(label(titulo,"section"));self.grid(fl,tuple(n for n in nomes if n!="Hardware"),icone)
+            fl.addWidget(label("Periféricos","section"));self.grid(fl,("Testar teclado e mouse",),icone)
+            fl.addStretch();tabs.addTab(area_interna(corpo),tr("Administração"))
+            self.stack.addWidget(w)
+            continue
         if chave == "inicio":
             # O Início aprovado conserva sua geometria e os painéis internos.
             scroll=QScrollArea();scroll.setWidgetResizable(True)
@@ -155,15 +166,33 @@ def montar_interface(self, live):
             link=button("GitHub do autor",lambda: QDesktopServices.openUrl(QUrl(url)),style="blue")
             link.setToolTip(url);card.addWidget(link,0,Qt.AlignLeft)
         elif chave == "otimizacao":
-            # Ajustes em primeiro plano; as ações conhecidas continuam acessíveis na segunda aba.
+            # Uma única instância de ajustes compartilha escolhas nas duas áreas.
             from painel_otimizacoes import PainelOtimizacoes
             tabs=QTabWidget();tabs.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Ignored);l.addWidget(tabs,1)
+            self.otimizacao_tabs=tabs
+            for titulo,descricao,nomes in (
+                ("Desempenho","Avalie o computador, revise a manutenção e configure jogos e gráficos.",("Avaliar desempenho do computador","Manutenção personalizada","Jogos e gráficos")),
+                ("Inicialização","Revise os programas que iniciam com o Windows.",("Inicialização",)),
+                ("Energia","Consulte planos de energia, suspensão e diagnóstico energético.",("Energia",)),
+            ):
+                pagina=QWidget();fl=QVBoxLayout(pagina);fl.setContentsMargins(8,8,8,8)
+                info=label(descricao,"sub");info.setWordWrap(True);fl.addWidget(info)
+                self.grid(fl,nomes,icone);fl.addStretch()
+                tabs.addTab(area_interna(pagina),tr(titulo))
             self.painel_otimizacoes=PainelOtimizacoes(self)
-            tabs.addTab(self.painel_otimizacoes,tr("Ajustes do Windows"))
-            ferramentas=QWidget();ferramentas.setObjectName("scrollBody");fl=QVBoxLayout(ferramentas);fl.setContentsMargins(0,8,0,0)
-            for titulo,nomes in SECOES[chave]:
-                fl.addWidget(label(titulo,"section"));self.grid(fl,nomes,icone)
-            fl.addStretch();tabs.addTab(area_interna(ferramentas),tr("Desempenho e energia"))
+            self.ajustes_paginas=[]
+            for titulo in ("Personalização","Privacidade"):
+                pagina=QWidget();fl=QVBoxLayout(pagina);fl.setContentsMargins(4,4,4,4)
+                self.ajustes_paginas.append(fl);tabs.addTab(pagina,tr(titulo))
+                if titulo=="Privacidade":fl.addWidget(self.action("Privacidade do Windows e Office","shield"),0,Qt.AlignLeft)
+            self.ajustes_paginas[0].addWidget(self.painel_otimizacoes,1)
+            def selecionar_ajustes(idx):
+                """Move o mesmo painel, sem recarregar nem descartar escolhas."""
+                if idx in (3,4):
+                    self.ajustes_paginas[idx-3].addWidget(self.painel_otimizacoes,1)
+                    self.painel_otimizacoes.show()
+                    self.painel_otimizacoes.mostrar_grupo("personalizacao" if idx==3 else "privacidade")
+            tabs.currentChanged.connect(selecionar_ajustes)
         elif chave == "reversao":
             from reversao import PainelReversao
             self.painel_reversao=PainelReversao(self);l.addWidget(self.painel_reversao,1)
@@ -318,6 +347,7 @@ def reflow(self):
         self.stats.setColumnStretch(c,int(c<k));self.stats.setColumnMinimumWidth(c,0)
     from dashboard import reflow_painel
     reflow_painel(self, largura)
+    if hasattr(self,"hardware_resumo"):self.hardware_resumo.reflow(largura-20)
     if hasattr(self,"painel_reversao"):self.painel_reversao.reflow(largura)
     if hasattr(self,"painel_otimizacoes"):self.painel_otimizacoes.reflow(largura-30)
     if hasattr(self,"painel_rede"):self.painel_rede.reflow(largura+12)

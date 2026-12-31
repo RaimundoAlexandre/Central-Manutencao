@@ -4,8 +4,8 @@ import re
 from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QFrame, QGridLayout,
-    QHBoxLayout, QMessageBox, QScrollArea, QVBoxLayout, QWidget)
-from componentes import label, box, button,painel,cartao_grade
+    QHBoxLayout, QMessageBox, QScrollArea, QVBoxLayout, QWidget, QSizePolicy)
+from componentes import label, box, button,painel,cartao_grade,IconeLabel,area_interna
 from hardware import TelaHardware
 from idioma import tr
 
@@ -62,6 +62,42 @@ def hardware_detalhes(self, componente):
     dlg.exec()
     dlg.deleteLater()
 
+def montar_resumo_hardware(grid,cartoes,largura):
+    """Organiza os dados já consultados em cartões; nenhum sensor ou dado é inventado."""
+    dados=dict(cartoes)
+    colunas=3 if largura>=840 else 2
+    icones={"Processador":"cpu","Placa de vídeo":"monitor","Memória RAM":"cpu","Sistema operacional":"monitor","Discos":"disk","Rede":"network","Placa-mãe":"settings","BIOS":"settings"}
+
+    def construir(titulo,campos,icone,linha,coluna,span=1):
+        """Cada valor permanece selecionável, legível e integral no relatório."""
+        frame=QFrame();frame.setObjectName("card");frame.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
+        corpo=QVBoxLayout(frame);corpo.setContentsMargins(12,9,12,9);corpo.setSpacing(4)
+        topo=QHBoxLayout();topo.setSpacing(7);topo.addWidget(IconeLabel(icone,24,"actionIcon",34))
+        h=label(titulo,"section");h.setWordWrap(True);h.setMinimumWidth(0);topo.addWidget(h,1);corpo.addLayout(topo)
+        for i,(chave,valor) in enumerate(campos.items()):
+            valor=str(valor or "Não disponível")
+            t=label(valor if chave in ("Modelo","Edição") else f"{chave}: {valor}","heading" if i==0 and chave in ("Modelo","Edição","Adaptador 1") else "sub")
+            t.setWordWrap(True);t.setMinimumWidth(0);t.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
+            t.setTextInteractionFlags(Qt.TextSelectableByMouse);t.setToolTip(valor);corpo.addWidget(t)
+        if not campos:corpo.addWidget(label("Não disponível","sub"))
+        corpo.addStretch();grid.addWidget(frame,linha,coluna,1,span,Qt.AlignTop)
+        return frame
+
+    # A visão geral destaca componentes reais sem presumir modelo, capacidade ou estado.
+    principais={}
+    for titulo in ("Processador","Placa de vídeo","Memória RAM"):
+        campos=dados.get(titulo,{})
+        v=next(iter(campos.values()),"Não disponível")
+        principais[titulo]=v
+    construir("Meu computador",principais,"monitor",0,0,colunas-1)
+    construir("Sistema operacional",dados.get("Sistema operacional",{}),"monitor",0,colunas-1)
+    outros=[(titulo,campos) for titulo,campos in cartoes if titulo!="Sistema operacional"]
+    for i,(titulo,campos) in enumerate(outros):
+        construir(titulo,campos,icones.get(titulo,"settings"),1+i//colunas,i%colunas)
+    for i in range(colunas):grid.setColumnStretch(i,1)
+    grid.setRowStretch(1+(len(outros)+colunas-1)//colunas,1)
+
+
 # Organiza os dados em cartões e oferece exportação mediante solicitação.
 def mostrar_cartoes(self,nome,cartoes):
     dlg=QDialog(self)
@@ -72,20 +108,23 @@ def mostrar_cartoes(self,nome,cartoes):
     content=QWidget();content.setObjectName("scrollBody")
     hardware = nome == "Hardware"
     if hardware:
+        dlg.setProperty("visualModerno",True)
         header=QHBoxLayout()
         titulo=QVBoxLayout();painel(titulo,"Hardware","Resumo do inventário do computador.","cpu");header.addLayout(titulo,1)
         header.addStretch()
-        header.addWidget(button("Ver detalhes completos",lambda: self.hardware_detalhes("Processador"),style="blue"))
+        header.addWidget(button("Relatório completo",lambda: self.hardware_detalhes("Processador"),style="blue"))
         layout.addLayout(header)
     discos=nome=="Saúde dos discos"
     if discos:painel(layout,nome,"Informações reportadas pelo controlador; não garantem ausência de falha futura.","disk")
     cards=QGridLayout(content) if hardware or discos else QVBoxLayout(content)
     texto=[]
-    for idx,(titulo, campos) in enumerate(cartoes):
-        if hardware:
-            icones={"Processador":"cpu","Placa de vídeo":"monitor","Memória RAM":"cpu","Sistema operacional":"monitor","Discos":"disk","Rede":"network"}
-            card=cartao_grade(cards,idx,titulo,icones.get(titulo,"settings"))
-        elif discos:card=cartao_grade(cards,idx,titulo,"disk")
+    if hardware:
+        montar_resumo_hardware(cards,cartoes,min(1050,self.width()-40)-40)
+        for titulo,campos in cartoes:
+            texto.append(titulo)
+            texto.extend(f"{k}: {v}" for k,v in campos.items())
+    for idx,(titulo, campos) in enumerate(cartoes if not hardware else ()):
+        if discos:card=cartao_grade(cards,idx,titulo,"disk")
         else:
             card=box(cards)
             h=label(titulo,"heading");h.setWordWrap(True);card.addWidget(h)
@@ -97,9 +136,9 @@ def mostrar_cartoes(self,nome,cartoes):
             linha.addWidget(a,1); linha.addWidget(b,2)
             card.addLayout(linha)
             texto.append(f"{k}: {v}")
-    if hardware or discos:
+    if discos:
         cards.setRowStretch((len(cartoes)+1)//2,1)
-    else:
+    elif not hardware:
         cards.addStretch()
     scroll.setWidget(content)
     layout.addWidget(scroll)
@@ -119,7 +158,8 @@ def mostrar_cartoes(self,nome,cartoes):
     dlg.deleteLater()
 
 # Encaminha o resultado de inventário para a apresentação apropriada.
-def details(self, r):
+def cartoes_hardware(r):
+    """Converte apenas dados retornados pelo inventário, preservando todos os campos."""
     titulos={"CPU":"Processador","GPU":"Placa de vídeo","RAM":"Memória RAM","Windows":"Sistema operacional"}
     campos = {"Windows": ("Edição", "Arquitetura", "Versão"),
               "CPU": ("Modelo", "Núcleos", "Processadores lógicos", "Frequência máxima")}
@@ -142,4 +182,50 @@ def details(self, r):
         else:
             info = {"Informações": valor}
         cartoes.append((titulos.get(k,k), info))
-    self.mostrar_cartoes("Hardware", cartoes)
+    return cartoes
+
+
+def details(self,r):
+    """Abre o relatório de hardware existente usando a mesma apresentação."""
+    self.mostrar_cartoes("Hardware",cartoes_hardware(r))
+
+
+class PainelHardwareResumo(QWidget):
+    """Visão geral na página Sistema, usando o inventário já consultado pelo Início."""
+
+    def __init__(self,janela):
+        super().__init__(janela)
+        self.dados={};self.colunas=0;self.largura=0
+        l=QVBoxLayout(self);l.setContentsMargins(6,6,6,6);l.setSpacing(7)
+        topo=QHBoxLayout();l.addLayout(topo)
+        self.estado=label("Aguardando inventário do computador.","sub");self.estado.setWordWrap(True);topo.addWidget(self.estado,1)
+        topo.addWidget(janela.action("Hardware","cpu","blue"))
+        topo.itemAt(1).widget().setText("Relatório completo")
+        corpo=QWidget();self.grid=QGridLayout(corpo);self.grid.setContentsMargins(0,0,4,0);self.grid.setSpacing(8)
+        l.addWidget(area_interna(corpo),1)
+        self.reflow(650)
+
+    def receber(self,dados):
+        """Atualiza o resumo quando a consulta original termina, sem iniciar nova leitura."""
+        self.dados=dados if isinstance(dados,dict) else {}
+        self.estado.setText("Inventário informado pelo Windows." if self.dados and not self.dados.get("Consulta parcial") else "Inventário parcial ou indisponível." if self.dados else "Aguardando inventário do computador.")
+        self.render()
+
+    def reflow(self,largura):
+        """Reconstrói a grade apenas ao mudar entre duas e três colunas."""
+        self.largura=largura
+        colunas=3 if largura>=840 else 2
+        if colunas!=self.colunas:
+            self.colunas=colunas;self.render()
+
+    def render(self):
+        """Preserva todos os componentes, com ausências explícitas e sem dados inventados."""
+        while self.grid.count():
+            item=self.grid.takeAt(0)
+            if item.widget():item.widget().hide();item.widget().deleteLater()
+        for i in range(self.grid.columnCount()):self.grid.setColumnStretch(i,0)
+        for i in range(self.grid.rowCount()):self.grid.setRowStretch(i,0)
+        cartoes=cartoes_hardware(self.dados)
+        conhecidos={k for k,_ in cartoes}
+        cartoes.extend((k,{}) for k in ("Processador","Placa de vídeo","Memória RAM","Placa-mãe","Discos","Rede") if k not in conhecidos)
+        montar_resumo_hardware(self.grid,cartoes,self.largura)

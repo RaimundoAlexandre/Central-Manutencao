@@ -67,7 +67,11 @@ class TelaProgramas(QDialog):
         l=QVBoxLayout(self);l.setContentsMargins(0,0,0,0) if integrado else l.setContentsMargins(18,16,18,16)
         cabecalho=box(l) if integrado else l
         if integrado:cabecalho.parentWidget().setProperty("cabProgramas",True)
-        painel(cabecalho,"Programas" if integrado else "Gerenciar aplicativos","Gerencie, atualize, desinstale e revise resíduos." if integrado else "Consulte, atualize ou desinstale seus programas.","package")
+        if integrado:
+            cabecalho.setContentsMargins(10,5,10,5)
+            descricao=label("Gerencie, atualize, desinstale e revise resíduos.","sub");descricao.setWordWrap(True);cabecalho.addWidget(descricao)
+        else:
+            painel(cabecalho,"Gerenciar aplicativos","Consulte, atualize ou desinstale seus programas.","package")
         resumo=QHBoxLayout();l.addLayout(resumo);self.resumos={}
         for modo,titulo in ((("inventario","Aplicativos instalados"),("upgrade","Atualizações disponíveis"),("espaco","Espaço estimado"),("residuos","Resíduos encontrados")) if integrado else (("inventario","Instalados • Registro"),("upgrade","Atualizações identificadas"),("list","Registros • WinGet"))):
             c=box(resumo,weight=1);c.setContentsMargins(12,6,12,6);c.setSpacing(2)

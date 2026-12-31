@@ -200,6 +200,8 @@ jobs:
             capturas-programas/pagina-programas-*.png
             capturas-programas/desinstalacao-integrada-*.png
             capturas-painel/modernizado-*.png
+            capturas-painel/inicio-*.png
+            capturas-painel/analise-detalhes-*.png
             capturas-painel/protecao-*.png
             capturas-consultas/*.png
             capturas-armazenamento/*.png

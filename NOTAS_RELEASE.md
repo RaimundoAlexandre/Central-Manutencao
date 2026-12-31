@@ -1,3 +1,11 @@
+## WinOptimus 1.4.33 — novo padrão visual
+
+- Identidade visual com superfícies azul-petróleo discretas, acentos semânticos e navegação compacta, nos dois temas.
+- Início com oito atalhos úteis, incluindo teste de teclado e mouse; categorias secundárias recolhíveis.
+- Sistema: visão de hardware com dados reais do inventário e aba de administração; relatório completo e exportação mantidos.
+- Programas mais compacto; proteção com explicação de escopo; desempenho, inicialização, energia, personalização e privacidade separados; reversão com resumo e registros por origem.
+- Sem novos motores de otimização, indicadores fictícios ou alterações automáticas. Inclui as correções das consultas preparadas na 1.4.32.
+
 ## WinOptimus 1.4.32 — padronização visual das consultas
 
 - Portas, conexões e alterações do Defender com filtros, seleção e detalhes integrais; sem alterações nas regras de detecção.

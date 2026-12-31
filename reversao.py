@@ -1,8 +1,9 @@
 """Central de reversão: reúne os registros existentes, sem criar um segundo diário."""
 from dataclasses import dataclass
 from copy import deepcopy
-from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QBoxLayout,QGridLayout
-from componentes import box,label,button,cartao_grade,barra_progresso
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QBoxLayout,QGridLayout,QSizePolicy
+from componentes import box,label,button,cartao_grade,barra_progresso,IconeLabel
 from consulta_componentes import resumo_cards,mostrar_resumo
 from visual import confirmar
 
@@ -112,7 +113,7 @@ class PainelReversao(QWidget):
     def __init__(self,janela):
         super().__init__(janela);self.janela=janela;self.ocupado=False;self.iniciado=False;self.dados={}
         l=QVBoxLayout(self);l.setContentsMargins(0,0,0,0);l.setSpacing(9)
-        self.resumos=resumo_cards(l,("Disponíveis para revisão","Bloqueados / fontes indisponíveis"))
+
         row=QBoxLayout(QBoxLayout.LeftToRight);l.addLayout(row);self.acoes=row
         self.refresh=button("Atualizar registros",self.carregar,"refresh","blue");row.addWidget(self.refresh)
         row.addWidget(button("Consultar histórico",lambda:janela.go("historico"),"history"));row.addStretch()
@@ -120,12 +121,25 @@ class PainelReversao(QWidget):
         self.progresso=barra_progresso(12,True,False);self.progresso.hide();l.addWidget(self.progresso)
         # Os registros rolam independentemente do resumo e das ações.
         from componentes import area_interna
-        corpo=QWidget();self.grid=QGridLayout(corpo)
-        self.grid.setContentsMargins(0,0,5,0);l.addWidget(area_interna(corpo),1)
-        self.cards={};self.colunas=2
+        corpo=QWidget();corpo_layout=QVBoxLayout(corpo);corpo_layout.setContentsMargins(0,0,5,0)
+        self.composicao=QBoxLayout(QBoxLayout.LeftToRight);corpo_layout.addLayout(self.composicao)
+        explicacao=box(self.composicao,weight=1);explicacao.setContentsMargins(12,12,12,12)
+        explicacao.addWidget(IconeLabel("history",50,"actionIcon",70),0,Qt.AlignHCenter)
+        titulo=label("Restauração segura","heading");titulo.setWordWrap(True);titulo.setAlignment(Qt.AlignCenter);explicacao.addWidget(titulo)
+        texto=label("Desfaça preferências e políticas registradas pelo WinOptimus. Revise cada alteração antes de restaurar.","sub");texto.setWordWrap(True);explicacao.addWidget(texto)
+        self.resumos=resumo_cards(explicacao,("Disponíveis","Bloqueios / falhas"))
+        self.composicao.setAlignment(explicacao.parentWidget(),Qt.AlignTop)
+        lista=QWidget();self.grid=QGridLayout(lista);self.grid.setContentsMargins(0,0,0,0);self.grid.setSpacing(7)
+        self.composicao.addWidget(lista,2);corpo_layout.addStretch()
+        l.addWidget(area_interna(corpo),1)
+        self.cards={};self.contagens={};self.colunas=2
         for i,(fonte,(titulo,desc,icone)) in enumerate(FONTES.items()):
-            c=cartao_grade(self.grid,i,titulo,icone);d=label(desc,"sub");d.setWordWrap(True);c.addWidget(d)
-            b=QVBoxLayout();c.addLayout(b);self.cards[fonte]=b
+            c=cartao_grade(self.grid,2*i,titulo,icone);c.setContentsMargins(10,7,10,7);c.setSpacing(4)
+            self.grid.setAlignment(c.parentWidget(),Qt.AlignTop)
+            d=label(desc,"sub");d.setWordWrap(True);c.addWidget(d)
+            cont=label("Aguardando consulta","sub");c.addWidget(cont);self.contagens[fonte]=cont
+            b=QVBoxLayout();b.setSpacing(4);c.addLayout(b);self.cards[fonte]=b
+        self.grid.setRowStretch(len(FONTES),1)
         nota=label("Somente alterações registradas são reversíveis aqui. Limpeza, formatação e exclusão de arquivos não são desfeitas.","warning");nota.setWordWrap(True);l.addWidget(nota)
         self.render()
 
@@ -135,11 +149,7 @@ class PainelReversao(QWidget):
         colunas=2 if largura>=800 else 1
         if self.colunas==colunas:return
         self.colunas=colunas
-        # O layout interno pertence ao cartão registrado por cartao_grade.
-        frames=[c.parentWidget() for c in self.cards.values()]
-        for frame in frames:self.grid.removeWidget(frame)
-        for i,frame in enumerate(frames):self.grid.addWidget(frame,i//colunas,i%colunas)
-        for i in range(2):self.grid.setColumnStretch(i,int(i<colunas))
+        self.composicao.setDirection(QBoxLayout.LeftToRight if colunas==2 else QBoxLayout.TopToBottom)
 
     def carregar(self):
         """Consulta explícita; nenhum ajuste é executado ao navegar."""
@@ -162,8 +172,9 @@ class PainelReversao(QWidget):
                 item=c.takeAt(0)
                 if item.widget():item.widget().hide();item.widget().deleteLater()
             dados=self.dados.get(fonte)
+            self.contagens[fonte].setText("Ainda não consultado" if dados is None else "Consulta indisponível" if isinstance(dados,Exception) else f"{len(dados)} registro(s)")
             if dados is None or isinstance(dados,Exception) or not dados:
-                msg="Consulta em andamento…" if self.ocupado else "Ainda não consultado." if dados is None else "Consulta indisponível: "+str(dados)[:200] if isinstance(dados,Exception) else "Nenhuma alteração registrada."
+                msg="Consulta em andamento…" if self.ocupado else "Atualize os registros para consultar." if dados is None else str(dados)[:200] if isinstance(dados,Exception) else "Nenhuma alteração registrada."
                 t=label(msg,"warning" if isinstance(dados,Exception) else "sub");t.setWordWrap(True);c.addWidget(t)
                 bloqueados+=int(isinstance(dados,Exception));continue
             for r in dados:

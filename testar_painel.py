@@ -101,6 +101,7 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
     import protecao as prot
     pp=w.painel_protecao;pp.autorizadas=set()
     assert not pp.timer.isActive() and not pp.corrigir.isEnabled()
+    assert all(v.text()=="—" for v in pp.numeros.values())
     # Botão, catálogo e favoritos passam pelo mesmo despachante. Não há consulta real nos testes.
     assert pp.analisar.property("acao")=="Analisar proteção"
     with patch.object(pp,"analisar_agora") as analisar:
@@ -222,6 +223,22 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
         "discos":["neutro","Saúde não confirmada"],"espaco":["info","2 un. • 104,4 GiB livres"],
         "programas":["aviso","16 atualizações identificadas"]}
     mostrar_analise(w,visual_dados)
+    # O redesenho utiliza o inventário real já recebido e os mesmos IDs de ações.
+    assert w.hardware_resumo.dados["CPU"]=="AMD Ryzen 5 5500"
+    w.go("sistema");assert w.sistema_tabs.count()==2
+    w.sistema_tabs.setCurrentIndex(1);w.sistema_tabs.setCurrentIndex(0)
+    w.go("otimizacao");tabs=w.otimizacao_tabs;p=w.painel_otimizacoes
+    assert [tabs.tabText(i) for i in range(tabs.count())]==["Desempenho","Inicialização","Energia","Personalização","Privacidade"]
+    with patch.object(w,"worker") as worker:
+        p.receber(("teste",{"tarefas":(1,None,None),"relogio":(None,None,None),"alinhamento":(0,None,None),"pesquisa":(None,None,None)}))
+        tabs.setCurrentIndex(3);app.processEvents()
+        assert p.grupo=="personalizacao" and p.rows["relogio"][0].isVisible() and p.rows["pesquisa"][0].isHidden()
+        p.rows["relogio"][1].click();assert "relogio" in p.pendentes()
+        tabs.setCurrentIndex(4);app.processEvents()
+        assert p.grupo=="privacidade" and p.rows["pesquisa"][0].isVisible() and p.rows["relogio"][0].isHidden()
+        assert "relogio" in p.pendentes()
+        p.repor();assert not p.pendentes();worker.assert_not_called()
+        tabs.setCurrentIndex(0)
     # Registra a matriz completa, não interrompe na primeira página.
     def limites(pagina):
         """Diagnóstico das larguras reais: evita adivinhar a causa em outra máquina."""
@@ -252,8 +269,13 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
                 for area in areas:
                     if area.horizontalScrollBar().maximum():
                         falhas_layout.append((tema,chave,tamanho,"rolagem horizontal",area.horizontalScrollBar().maximum(),limites(area)))
-                if tamanho==(1280,720) and chave not in ("inicio","programas"):
+                if tamanho==(1280,720) and chave!="inicio":
                     assert w.grab().save(str(destino/f"modernizado-{chave}-{tema}.png"))
+                    if chave=="otimizacao":
+                        for idx,nome in ((3,"personalizacao"),(4,"privacidade")):
+                            tabs.setCurrentIndex(idx);app.processEvents()
+                            assert w.grab().save(str(destino/f"modernizado-{nome}-{tema}.png"))
+                        tabs.setCurrentIndex(0)
             w.go("inicio");app.processEvents()
             altura=w.analise_stack.height();w.analise_detalhes.click();app.processEvents()
             assert w.analise_stack.height()==altura and w.analise_scroll.verticalScrollBar().maximum()>0

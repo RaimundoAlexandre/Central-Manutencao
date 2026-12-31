@@ -3,7 +3,7 @@ from PySide6.QtCore import Qt,QTimer,QElapsedTimer,QRect
 from PySide6.QtGui import QColor,QPainter
 from html import escape
 from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QTableWidget,QTableWidgetItem,QAbstractItemView,QPlainTextEdit,QSizePolicy,QPushButton,QFrame,QStyledItemDelegate,QStyleOptionViewItem,QStyle
-from componentes import painel,button,label,barra_progresso,colunas_legiveis
+from componentes import painel,button,label,barra_progresso,colunas_legiveis,box,IconeLabel
 from desempenho import Tarefa
 from visual import confirmar
 from sistema import DATA,launch
@@ -38,12 +38,19 @@ class PainelProtecao(QWidget):
         self.setProperty("visualProtecao",True);self.setProperty("visualModerno",True)
         self.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Ignored)
         l=QVBoxLayout(self);l.setContentsMargins(0,0,0,0);l.setSpacing(7)
-        painel(l,"Proteção","Detectar, investigar e corrigir riscos específicos do Windows.","shield")
+        # Escopo explícito: nenhuma indicação de segurança plena antes da consulta.
+        escopo=box(l,True);escopo.setContentsMargins(10,6,10,6)
+        escopo.addWidget(IconeLabel("shield",26,"actionIcon",36))
+        col=QVBoxLayout();col.setSpacing(2);escopo.addLayout(col,1)
+        titulo=label("Auditoria de segurança do Windows","section");titulo.setWordWrap(True);col.addWidget(titulo)
+        desc=label("Verifica Defender, exclusões, persistência e hashes de arquivos sob demanda; consulta portas e regras do Firewall. Complementa o antivírus, não o substitui.","sub")
+        desc.setWordWrap(True);col.addWidget(desc)
+        self.monitor=label("Monitoramento: aguardando primeira consulta.","sub");self.monitor.setWordWrap(True);col.addWidget(self.monitor)
         superior=QHBoxLayout();l.addLayout(superior)
         # Usa o mesmo despachante do catálogo/favoritos e a identidade da ação.
         self.analisar=janela.action("Analisar proteção",style="blue")
-        self.analisar.setText(tr("Analisar"));superior.addWidget(self.analisar)
-        self.eventos_btn=button("Alterações",self.mostrar_eventos);self.eventos_btn.setEnabled(False);superior.addWidget(self.eventos_btn)
+        self.analisar.setText(tr("Analisar proteção"));superior.addWidget(self.analisar)
+        self.eventos_btn=button("Alterações",self.mostrar_eventos);self.eventos_btn.setEnabled(False);superior.addWidget(self.eventos_btn);self.eventos_btn.setToolTip("Alterações recentes nas configurações do Microsoft Defender")
         self.rede_btn=button("Portas e conexões",self.consultar_rede);superior.addWidget(self.rede_btn)
         superior.addStretch()
         self.defender=button("Defender",lambda:self.abrir("windowsdefender:"));superior.addWidget(self.defender)
@@ -53,12 +60,11 @@ class PainelProtecao(QWidget):
             b.setMinimumHeight(64);b.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Fixed)
             b.setToolTip("Filtrar por "+nivel+"; clique novamente para mostrar todos.")
             lay=QVBoxLayout(b);lay.setContentsMargins(12,5,12,5);lay.setSpacing(0)
-            numero=label("0","numeroRisco");nome=label(nivel,"nomeRisco")
+            numero=label("—","numeroRisco");nome=label(nivel,"nomeRisco")
             for widget in (numero,nome):
                 widget.setAttribute(Qt.WA_TransparentForMouseEvents);lay.addWidget(widget)
-            b.setAccessibleName(nivel+": 0");b.clicked.connect(lambda checked,n=nivel:self.filtrar(n if checked else None))
+            b.setAccessibleName(nivel+": aguardando consulta");b.clicked.connect(lambda checked,n=nivel:self.filtrar(n if checked else None))
             self.cartoes[nivel]=b;self.numeros[nivel]=numero;cards.addWidget(b,1)
-        self.monitor=label("Monitoramento: aguardando primeira consulta.","sub");self.monitor.setWordWrap(True);l.addWidget(self.monitor)
         self.resumo=label("Análise de persistência e hashes sob demanda.","section");self.resumo.setWordWrap(True);l.addWidget(self.resumo)
         self.table=QTableWidget(0,3);self.table.setHorizontalHeaderLabels(["Risco","Problema","Alvo"])
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)

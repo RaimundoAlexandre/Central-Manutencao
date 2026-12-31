@@ -12,9 +12,9 @@ class PainelOtimizacoes(QWidget):
     def __init__(self,janela):
         super().__init__()
         self.janela=janela;self.estado={};self.sid=None;self.ocupado=False;self.escrita=False;self.iniciado=False
-        self.rows={};self.linhas=[];self.cartoes=[];self.controles=[]
+        self.rows={};self.linhas=[];self.cartoes=[];self.controles=[];self.grupo=None
         l=QVBoxLayout(self);l.setContentsMargins(0,8,0,0);l.setSpacing(7)
-        desc=label("Personalize o Windows. Só as escolhas revisadas serão aplicadas.","sub")
+        desc=label("Preferências do Windows. Apenas escolhas revisadas serão aplicadas.","sub");self.descricao=desc
         desc.setWordWrap(True);l.addWidget(desc)
         topo=QBoxLayout(QBoxLayout.LeftToRight);l.addLayout(topo);self.linhas.append(topo)
         self.busca=QLineEdit();self.busca.setPlaceholderText("Pesquisar ajustes…");topo.addWidget(self.busca,1)
@@ -27,7 +27,7 @@ class PainelOtimizacoes(QWidget):
         # O filtro e as ações permanecem fixos; apenas a lista de ajustes rola.
         corpo=QWidget();l.addWidget(area_interna(corpo),1)
         l=QVBoxLayout(corpo);l.setContentsMargins(0,0,5,0);l.setSpacing(7)
-        l.addWidget(label("Barra de tarefas e privacidade","section"))
+        self.titulo_grupo=label("Preferências do Windows","section");l.addWidget(self.titulo_grupo)
         for k,a in motor.AJUSTES.items():
             card=box(l,True);card.setContentsMargins(11,7,11,7);card.setSpacing(9);self.cartoes.append(card)
             card.addWidget(IconeLabel("settings" if not a.politica else "shield",24,"actionIcon",34))
@@ -47,7 +47,7 @@ class PainelOtimizacoes(QWidget):
         self.fallback=button("Abrir opções da barra de tarefas",lambda:self.nativo("ms-settings:taskbar"))
         l.addWidget(self.fallback,0,Qt.AlignLeft);self.fallback.hide()
         self.nativos=[]
-        l.addWidget(label("Sugestões e aplicações","section"))
+        self.titulo_nativos=label("Sugestões e aplicações","section");l.addWidget(self.titulo_nativos)
         for titulo,desc,url in (
             ("Sugestões no menu Iniciar","Preferências de recomendações disponíveis no seu Windows.","ms-settings:personalization-start"),
             ("Dicas e boas-vindas","Controle dicas, sugestões e notificações nas opções oficiais.","ms-settings:notifications"),
@@ -136,9 +136,9 @@ class PainelOtimizacoes(QWidget):
                 status.setText("Pendente: "+("ativar" if chk.checkState()==Qt.Checked else "desativar") if k in pendentes else ("Não configurado" if v is None else "Preferência registrada: "+("ativada" if v==motor.AJUSTES[k].ligado else "desativada"))+(" • reversível" if prev else ""))
         self.apply.setEnabled(not self.ocupado and bool(pendentes))
         self.descartar.setEnabled(not self.ocupado and bool(pendentes))
-        self.recomendados.setEnabled(not self.ocupado and any(a.recomendado and k in self.estado and not self.estado[k][2] for k,a in motor.AJUSTES.items()))
+        self.recomendados.setEnabled(not self.ocupado and any(a.recomendado and (self.grupo is None or self.grupo==("privacidade" if a.politica else "personalizacao")) and k in self.estado and not self.estado[k][2] for k,a in motor.AJUSTES.items()))
         self.atualizar.setEnabled(not self.ocupado and not pendentes)
-        self.fallback.setVisible(bool(self.estado) and any(self.estado[k][2] for k in ("tarefas","relogio","alinhamento")))
+        self.fallback.setVisible(self.grupo!="privacidade" and bool(self.estado) and any(self.estado.get(k,(None,None,""))[2] for k in ("tarefas","relogio","alinhamento")))
         self.apply.setText(f"Aplicar ({len(pendentes)})" if pendentes else "Aplicar alterações")
         # A consulta pode revelar novos botões de restauração: reveja a largura.
         self.reflow(max(1,self.janela.width()-279))
@@ -146,13 +146,29 @@ class PainelOtimizacoes(QWidget):
     def marcar(self):
         """A recomendação só altera os interruptores; nunca dispara a execução."""
         for k,a in motor.AJUSTES.items():
-            if a.recomendado and self.rows[k][1].isEnabled():self.rows[k][1].setCheckState(Qt.Checked)
+            if a.recomendado and (self.grupo is None or self.grupo==("privacidade" if a.politica else "personalizacao")) and self.rows[k][1].isEnabled():self.rows[k][1].setCheckState(Qt.Checked)
+
+    def mostrar_grupo(self,grupo):
+        """Apresenta apenas preferências pertinentes sem recriar o controlador."""
+        self.grupo=grupo
+        privacidade=grupo=="privacidade"
+        self.titulo_grupo.setText("Privacidade e pesquisas" if privacidade else "Aparência e barra de tarefas")
+        self.descricao.setText("Controle preferências de privacidade; não há ganho de desempenho presumido." if privacidade else "Personalize a aparência e o comportamento do Windows, sem promessa de desempenho.")
+        self.filtrar(self.busca.text())
+        self.atualizar_estado()
 
     def filtrar(self,t):
-        """Filtra títulos e descrição sem eliminar seleções pendentes."""
+        """Combina guia e busca sem eliminar escolhas pendentes em outra guia."""
         t=t.casefold()
-        for k,a in motor.AJUSTES.items():self.rows[k][0].setVisible(t in (a.titulo+" "+a.descricao).casefold())
-        for widget,txt in self.nativos:widget.setVisible(t in txt.casefold())
+        for k,a in motor.AJUSTES.items():
+            grupo="privacidade" if a.politica else "personalizacao"
+            self.rows[k][0].setVisible((self.grupo is None or self.grupo==grupo) and t in (a.titulo+" "+a.descricao).casefold())
+        visiveis=False
+        for i,(widget,txt) in enumerate(self.nativos):
+            grupo="personalizacao" if i==0 else "privacidade"
+            visivel=(self.grupo is None or self.grupo==grupo) and t in txt.casefold()
+            widget.setVisible(visivel);visiveis=visiveis or visivel
+        self.titulo_nativos.setVisible(visiveis)
 
     def aplicar(self):
         """Revisa todas as escolhas, inclusive as ocultas pela pesquisa."""

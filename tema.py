@@ -9,12 +9,12 @@ import re
 # Papéis independentes: contrastes podem ser ajustados sem alterar os widgets.
 PALETAS = {
     "escuro": {
-        "fundo":"#091421", "lateral":"#0c1d30", "cartao":"#102438",
-        "superficie":"#122a42", "alternado":"#142c43", "borda":"#315675",
+        "fundo":"#071421", "lateral":"#081826", "cartao":"#0e2538",
+        "superficie":"#102b40", "alternado":"#10283c", "borda":"#254962",
         "texto":"#edf4fd", "titulo":"#f3f8ff", "secao":"#bbd9f5",
         "secundario":"#afc4d9", "desativado":"#8da1b7",
         "acento":"#83c8ff", "foco":"#66c4ff", "hover":"#1b3956",
-        "selecao":"#21496d", "primario":"#205eb5", "primario_hover":"#276dcc",
+        "selecao":"#21496d", "primario":"#0872c9", "primario_hover":"#1684dd",
         "perigo":"#943b4d", "perigo_hover":"#ac4357", "botao_texto":"#ffffff",
         "sucesso":"#7fe6b6", "aviso":"#ffd18b", "erro":"#ff9ba4", "info":"#a2d6ff",
         "trilho":"#233d54", "progresso_inicio":"#205ba9", "progresso_fim":"#237ca4",
@@ -46,9 +46,9 @@ CORES = {k: PALETAS[_ATUAL][k] for k in ("sucesso","aviso","erro","info")}
 _MODELO = """
 QWidget{color:@texto@;font:13px 'Segoe UI';}
 QWidget#root,QWidget#page,QDialog,QMessageBox,QInputDialog,QFileDialog{background:@fundo@}
-QFrame#side{background:@lateral@;border:1px solid @borda@;border-radius:10px}
+QFrame#side{background:@lateral@;border:1px solid @borda@;border-radius:8px}
 QScrollArea#navScroll,QScrollArea#navScroll > QWidget,QWidget#navBody{background:@lateral@;border:none}
-QFrame#card{background:@cartao@;border:1px solid @borda@;border-radius:10px}
+QFrame#card{background:@cartao@;border:1px solid @borda@;border-radius:8px}
 QFrame#stripe{background:@alternado@;border-radius:4px}
 QLabel#heading{font-size:20px;font-weight:600;color:@titulo@}
 QLabel#section{font-size:14px;font-weight:600;color:@secao@;padding-top:3px}
@@ -60,7 +60,7 @@ QLabel[estado="neutro"],QLabel#section[estado="neutro"],QLabel#heading[estado="n
 QLabel#brand{font-size:16px;font-weight:600;color:@titulo@}
 QLabel#metric{font-size:22px;font-weight:bold;color:@acento@}
 QLabel#sub{color:@secundario@;font-size:12px}
-QPushButton,QComboBox,QLineEdit,QSpinBox,QDoubleSpinBox{background:@superficie@;border:1px solid @borda@;border-radius:7px;padding:7px 10px}
+QPushButton,QComboBox,QLineEdit,QSpinBox,QDoubleSpinBox{background:@superficie@;border:1px solid @borda@;border-radius:7px;padding:6px 10px}
 QPushButton:hover,QComboBox:hover{background:@hover@;border-color:@foco@}
 QPushButton:pressed{background:@selecao@}
 QPushButton:focus,QComboBox:focus,QLineEdit:focus,QSpinBox:focus,QDoubleSpinBox:focus,
@@ -73,7 +73,7 @@ QPushButton#action:focus{border-color:@foco@}
 QLabel#actionIcon{background:@icone_fundo@;border-radius:8px;border:1px solid @borda@}
 QLabel#actionTitle{color:@texto@;font-weight:600;font-size:13px}
 QLabel#actionDescription{color:@secundario@;font-size:11px}
-QPushButton#nav{background:transparent;text-align:left;border:1px solid transparent;padding:6px 10px}
+QPushButton#nav{background:transparent;text-align:left;border:1px solid transparent;padding:5px 10px}
 QPushButton#nav:hover,QPushButton#nav:checked{background:@selecao@;color:@texto@;border-color:@borda@}
 QPushButton#nav:focus{border-color:@foco@}
 QPushButton#blue{background:@primario@;border:1px solid @primario@;color:@botao_texto@;font-weight:600}
@@ -84,7 +84,7 @@ QComboBox:disabled,QLineEdit:disabled,QSpinBox:disabled,QDoubleSpinBox:disabled{
 QListWidget::item{padding:6px 5px;min-height:30px}
 QProgressBar{border:0;border-radius:5px;background:@trilho@;text-align:center;min-height:8px;color:@texto@;font-weight:600}
 QProgressBar::chunk{background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 @progresso_inicio@,stop:1 @progresso_fim@);border-radius:5px}
-QTabWidget::pane{border:1px solid @borda@;border-radius:8px;background:@cartao@}
+QTabWidget::pane{border:0;background:@fundo@}
 QTabBar::tab{background:@superficie@;border:1px solid @borda@;border-radius:7px;padding:8px 14px;margin-right:4px}
 QTabBar::tab:selected{background:@selecao@;color:@texto@;border-color:@foco@}
 QListWidget#appGrid{background:transparent}
@@ -142,21 +142,21 @@ def cor_inicio(acento):
 def _folha_inicio(valor, icones):
     """Estilos isolados pelo atributo da página, sem alterar nenhuma geometria."""
     escuro = valor == "escuro"
-    fundo, card, borda = ("#071220", "#0b2038", "#236caa") if escuro else ("#edf5ff", "#ffffff", "#a8c9e8")
-    brilho = "#174a79" if escuro else "#e0efff"
-    ultimo = "#071727" if escuro else "#f7fbff"
+    fundo, card, borda = ("#071521", "#0c2538", "#254863") if escuro else ("#edf5ff", "#ffffff", "#a8c9e8")
+    brilho = "#12334b" if escuro else "#e0efff"
+    ultimo = "#091d2c" if escuro else "#f7fbff"
     hover = "#1d527f" if escuro else "#dcecff"
     foco = PALETAS[valor]["foco"]
     raiz = 'QWidget[visualInicio="true"]'
     onda = 'background-image:url("' + (icones/"onda-inicio.svg").as_posix() + '");background-position:bottom right;background-repeat:no-repeat;' if escuro else ''
     css = f"""
 {raiz}{{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {fundo},stop:1 {ultimo})}}
-{raiz} QFrame#card[blocoInicio="true"]{{background:qlineargradient(x1:0,y1:0,x2:.9,y2:1,stop:0 {brilho},stop:.27 {card},stop:1 {ultimo});border:1px solid {borda};border-radius:10px}}
-{raiz} QFrame#card[boasVindas="true"]{{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {brilho},stop:.52 {card},stop:1 {ultimo});{onda}border:1px solid {borda};border-radius:10px}}
-{raiz} QFrame#card[telemetria="true"]{{background:qlineargradient(x1:0,y1:0,x2:.85,y2:1,stop:0 {brilho},stop:.35 {card},stop:1 {ultimo});border:1px solid {borda};border-radius:10px}}
+{raiz} QFrame#card[blocoInicio="true"]{{background:qlineargradient(x1:0,y1:0,x2:.9,y2:1,stop:0 {brilho},stop:.65 {card},stop:1 {card});border:1px solid {borda};border-radius:8px}}
+{raiz} QFrame#card[boasVindas="true"]{{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {brilho},stop:.52 {card},stop:1 {ultimo});{onda}border:1px solid {borda};border-radius:8px}}
+{raiz} QFrame#card[telemetria="true"]{{background:qlineargradient(x1:0,y1:0,x2:.85,y2:1,stop:0 {brilho},stop:.6 {card},stop:1 {card});border:1px solid {borda};border-radius:8px}}
 {raiz} QLabel#heading{{color:{PALETAS[valor]["titulo"]};font-weight:700}}
 {raiz} QLabel[tituloInicio="true"]{{color:{PALETAS[valor]["titulo"]};font-weight:700}}
-{raiz} QPushButton#action{{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {brilho},stop:.55 {card},stop:1 {ultimo});border:1px solid {borda};border-radius:8px}}
+{raiz} QPushButton#action{{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {brilho},stop:.65 {card},stop:1 {card});border:1px solid {borda};border-radius:8px}}
 {raiz} QPushButton#action:hover{{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {hover},stop:1 {card});border-color:{foco}}}
 {raiz} QPushButton#action:pressed{{background:{hover};border-color:{foco}}}
 {raiz} QPushButton#action:focus{{border-color:{foco}}}
@@ -178,8 +178,8 @@ def _folha_inicio(valor, icones):
 # Acabamento da barra lateral: somente pintura, sem alterar a geometria.
 def _folha_lateral(valor):
     escuro = valor == "escuro"
-    fundo, meio, base = ("#04101e", "#071a2c", "#10375b") if escuro else ("#f5f9ff", "#e7f0fb", "#d3e5f8")
-    borda, marca = ("#246a9e", "#63d9ff") if escuro else ("#a8c9e8", "#1767ad")
+    fundo, meio, base = ("#06131f", "#081a29", "#0b2031") if escuro else ("#f5f9ff", "#e7f0fb", "#d3e5f8")
+    borda, marca = ("#254863", "#63d9ff") if escuro else ("#a8c9e8", "#1767ad")
     inicio, fim = ("#087fe2", "#07326a") if escuro else ("#d2e9ff", "#b8d7f8")
     texto = "#ffffff" if escuro else "#153f70"
     contorno = "#29baff" if escuro else "#528dc8"
@@ -202,18 +202,18 @@ def _folha_programas(valor, icones):
     """Acabamento exclusivo da página Programas, baseado na referência aprovada."""
     escuro=valor=="escuro"
     raiz='QWidget[visualProgramas="true"]'
-    fundo,cartao,borda,cab=("#061625","#092139","#286d9d","#103e65") if escuro else ("#f1f7ff","#ffffff","#a8c9e8","#dceeff")
+    fundo,cartao,borda,cab=("#071827","#0e2638","#254962","#133752") if escuro else ("#f1f7ff","#ffffff","#a8c9e8","#dceeff")
     css=f"""
-{raiz} QFrame#card[cabProgramas="true"]{{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {cab},stop:1 {fundo});border:1px solid {borda};border-radius:10px}}
+{raiz} QFrame#card[cabProgramas="true"]{{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {cab},stop:1 {fundo});border:1px solid {borda};border-radius:8px}}
 {raiz} QTabWidget::pane{{background:{fundo};border:1px solid {borda};border-radius:8px}}
 {raiz} QTabBar::tab{{padding:7px 9px;border:1px solid {borda};background:{cartao}}}
-{raiz} QTabBar::tab:selected{{background:{cab};border-color:{PALETAS[valor]["foco"]}}}
+{raiz} QTabBar::tab:selected{{background:{PALETAS[valor]["primario"] if escuro else PALETAS[valor]["selecao"]};border-color:{PALETAS[valor]["foco"]};font-weight:600}}
 {raiz} QHeaderView::section{{background:{cab};border:0;padding:5px;color:{PALETAS[valor]["texto"]};font-weight:600}}
 {raiz} QTableWidget{{background:{fundo};alternate-background-color:{cartao};border:1px solid {borda};border-radius:6px}}
 """
     for nome,(cor,contorno,inicio) in _ACENTOS_INICIO[valor].items():
         css+=f"""
-{raiz} QFrame#card[acentoProgramas="{nome}"]{{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {inicio},stop:1 {fundo});border:1px solid {contorno};border-radius:10px}}
+{raiz} QFrame#card[acentoProgramas="{nome}"]{{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {inicio},stop:1 {fundo});border:1px solid {contorno};border-radius:8px}}
 {raiz} QLabel#metric[acentoProgramas="{nome}"]{{color:{cor}}}
 """
     return css
@@ -223,12 +223,12 @@ def _folha_modernizada(valor):
     """Reutiliza a identidade azul/grafite em páginas novas e diálogos, sem vazar para as aprovadas."""
     p=PALETAS[valor]
     escuro=valor=="escuro"
-    brilho,card,fundo,borda,cab=("#153958","#0e2337","#081a2a","#285777","#12436b") if escuro else ("#e7f2ff","#ffffff","#f0f6fd","#b4cee5","#dceeff")
+    brilho,card,fundo,borda,cab=("#112f45","#0d2436","#0a1d2c","#24475f","#123853") if escuro else ("#e7f2ff","#ffffff","#f0f6fd","#b4cee5","#dceeff")
     raiz='QWidget[visualModerno="true"]'
-    grad=f"qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {brilho},stop:.48 {card},stop:1 {fundo})"
+    grad=f"qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {brilho},stop:.65 {card},stop:1 {card})"
     return f"""
-{raiz} QFrame#card{{background:{grad};border:1px solid {borda};border-radius:10px}}
-{raiz} QFrame#cabecalhoModerno{{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {cab},stop:1 {fundo});border:1px solid {borda};border-radius:10px}}
+{raiz} QFrame#card{{background:{grad};border:1px solid {borda};border-radius:8px}}
+{raiz} QFrame#cabecalhoModerno{{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {cab},stop:1 {fundo});border:1px solid {borda};border-radius:8px}}
 {raiz} QPushButton#action:enabled{{background:{grad};border:1px solid {borda};border-radius:9px}}
 {raiz} QPushButton#action:enabled:hover{{background:{p["hover"]};border-color:{p["foco"]}}}
 {raiz} QPushButton#action:enabled:pressed{{background:{p["selecao"]};border-color:{p["foco"]}}}
@@ -236,7 +236,7 @@ def _folha_modernizada(valor):
 {raiz} QLabel#actionIcon{{background:{cab};border:1px solid {borda};border-radius:8px}}
 {raiz} QTabWidget::pane{{background:{fundo};border:1px solid {borda};border-radius:8px}}
 {raiz} QTabBar::tab{{background:{card};border:1px solid {borda};padding:7px 9px}}
-{raiz} QTabBar::tab:selected{{background:{cab};border-color:{p["foco"]}}}
+{raiz} QTabBar::tab:selected{{background:{p["selecao"] if not escuro else p["primario"]};border-color:{p["foco"]};font-weight:600}}
 {raiz} QHeaderView::section{{background:{cab};border:0;padding:5px;font-weight:600}}
 {raiz} QTableWidget,{raiz} QTreeWidget,{raiz} QListWidget,{raiz} QPlainTextEdit{{background:{fundo};alternate-background-color:{card};border:1px solid {borda};border-radius:7px}}
 {raiz} QScrollArea#conteudoModerno{{background:transparent;border:0}}
@@ -254,7 +254,7 @@ RISCOS_PROTECAO = {
 def _folha_protecao(valor):
     p=PALETAS[valor];raiz='QWidget[visualProtecao="true"]'
     regras=[f"""
-{raiz} QFrame#detalheProtecao{{background:{p['cartao']};border:1px solid {p['borda']};border-radius:10px}}
+{raiz} QFrame#detalheProtecao{{background:{p['cartao']};border:1px solid {p['borda']};border-radius:8px}}
 {raiz} QFrame#detalheProtecao QPlainTextEdit{{background:transparent;border:0;padding:0}}
 {raiz} QPushButton#cartaoRisco{{padding:0;border-radius:9px}}
 {raiz} QLabel#numeroRisco{{font-size:22px;font-weight:700;background:transparent}}

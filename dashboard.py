@@ -25,14 +25,14 @@ CATEGORIAS = (
     ("ferramentas","Utilitários e compatibilidade"),
 )
 ATALHOS = (
-    ("Limpeza completa","clean","Limpeza completa",None),
-    ("Otimizar Windows","activity",None,"otimizacao"),
-    ("Reparar Windows","repair","Reparar Windows",None),
-    ("Ponto de restauração","history","Ponto de restauração",None),
-    ("Gerenciar aplicativos","package","Gerenciar aplicativos",None),
-    ("Modo de Jogo","game","Jogos e gráficos",None),
-    ("Diagnosticar rede","network","Diagnosticar rede",None),
-    ("Remover malware","shield","Remover malware",None),
+    ("Limpeza","clean","Limpeza completa",None),
+    ("Otimizar","activity",None,"otimizacao"),
+    ("Reparar","repair","Reparar Windows",None),
+    ("Programas","package","Gerenciar aplicativos",None),
+    ("Hardware","cpu","Hardware",None),
+    ("Rede","network","Diagnosticar rede",None),
+    ("Teclado e mouse","mouse","Testar teclado e mouse",None),
+    ("Ferramentas","repair",None,"ferramentas"),
 )
 
 
@@ -79,7 +79,7 @@ def dashboard(self,l):
     titulo=label("Bem-vindo ao WinOptimus","heading");titulo.setWordWrap(True);col.addWidget(titulo)
     self.os=label("Informações do sistema","sub");self.os.setWordWrap(True);col.addWidget(self.os)
     welcome.addLayout(col,1)
-    welcome.addWidget(self.action("Hardware","cpu"),0)
+
     self.stats=QGridLayout();self.stats.setSpacing(6);l.addLayout(self.stats)
     for nome,ico,acento in (("CPU","cpu","azul"),("GPU","monitor","violeta"),("Memória RAM","activity","turquesa"),
                      ("Armazenamento","disk","verde"),("Rede","network","azul")):
@@ -109,8 +109,15 @@ def dashboard(self,l):
     rapido.addStretch()
     categorias=box(l);categorias.setContentsMargins(12,7,12,7);categorias.setSpacing(5)
     categorias.parentWidget().setProperty("blocoInicio",True)
-    titulo_categorias=label("Categorias de ferramentas","section");titulo_categorias.setProperty("tituloInicio",True);categorias.addWidget(titulo_categorias)
-    self.categorias_grid=QGridLayout();self.categorias_grid.setSpacing(5);categorias.addLayout(self.categorias_grid)
+    alternar=button("Todas as categorias",lambda:alternar_categorias());categorias.addWidget(alternar)
+    from PySide6.QtWidgets import QWidget
+    corpo_categorias=QWidget();categorias.addWidget(corpo_categorias)
+    self.categorias_grid=QGridLayout(corpo_categorias);self.categorias_grid.setContentsMargins(0,0,0,0);self.categorias_grid.setSpacing(5)
+    def alternar_categorias():
+        """Expande atalhos secundários sem deslocar os indicadores por padrão."""
+        aberto=corpo_categorias.isHidden()
+        corpo_categorias.setVisible(aberto);alternar.setText(tr("Ocultar categorias" if aberto else "Todas as categorias"))
+    corpo_categorias.hide()
     self.categorias_cards=[_cartao_atalho(self,NOMES[k],ICONES[k],None,k,desc,acento) for (k,desc),acento in zip(CATEGORIAS,("azul","violeta","verde","ambar","azul","turquesa","verde","ambar"))]
     foot=box(l,True);self.rodape_painel=foot;foot.setContentsMargins(10,5,10,5)
     foot.parentWidget().setProperty("blocoInicio",True)
@@ -152,6 +159,7 @@ def reflow_painel(self,largura):
 
 def got_hw(self,r):
     """Atualiza apenas os dados realmente devolvidos pelo inventário."""
+    if hasattr(self,"hardware_resumo"):self.hardware_resumo.receber(r)
     if not isinstance(r,dict):
         self.os.setText(tr("Dados indisponíveis"));return
     self.hw=r;self.os.setText(r.get("Windows") or tr("Dados indisponíveis"))
