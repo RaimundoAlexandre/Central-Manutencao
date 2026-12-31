@@ -124,6 +124,24 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
         pp.verificar.click();iniciar.assert_called_once()
     pp.outros=[prot.Achado("arquivo",r"C:\ProgramData\amostra.dll","Confirmado","Arquivo com hash conhecido","Simulação local", "arquivo",{"sha":"teste"})]
     pp.render()
+    # Revisões isoladas continuam visíveis, mas não contam como alertas nem permitem correção.
+    pp.outros.append(prot.Achado("processos","Processo simulado","Revisão","Processo a revisar","Indício isolado"))
+    pp.outros.append(prot.Achado("ameaca","123","Alto","Ameaça ativa reportada pelo Defender","Simulação", "defender"))
+    pp.render();app.processEvents()
+    assert pp.table.columnWidth(0)>=120 and pp.table.columnWidth(1)>=285
+    assert "1 para revisão" in pp.resumo.text() and "3 alerta(s)" in pp.resumo.text()
+    assert all("|" not in pp.table.item(i,2).text() for i,x in enumerate(pp.rows) if x.tipo=="exclusao")
+    i=next(i for i,x in enumerate(pp.rows) if x.risco=="Revisão");pp.table.selectRow(i)
+    assert pp.verificar.isEnabled() and not pp.corrigir.isEnabled()
+    assert "não confirma malware" in pp.detalhe.toPlainText()
+    i=next(i for i,x in enumerate(pp.rows) if x.tipo=="ameaca");pp.table.selectRow(i)
+    assert not pp.ignorar.isEnabled()
+    i=next(i for i,x in enumerate(pp.rows) if x.tipo=="arquivo");pp.table.selectRow(i)
+    assert not pp.ignorar.isEnabled() and pp.corrigir.isEnabled()
+    for tema_protecao in ("escuro","claro"):
+        aplicar_tema(app,tema_protecao);app.processEvents()
+        assert pp.table.columnWidth(1)>=285
+        assert pp.grab().save(str(destino/f"protecao-{tema_protecao}.png"))
     w.go("inicio")
     # Um clique inicia um worker; cliques repetidos não disparam outro.
     with patch.object(w,"worker") as worker:

@@ -145,6 +145,8 @@ sys.exit(7)
 
 
 if __name__=="__main__":
+    from testar_protecao_precisao import testar as testar_protecao
+    testar_protecao()
     simulados()
     if "--somente-simulados" not in sys.argv:
         assert os.name=="nt","A validação nativa exige Windows."

@@ -34,9 +34,15 @@ class PainelProtecao(QWidget):
         self.table.setSelectionMode(QAbstractItemView.SingleSelection);self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.verticalHeader().hide();self.table.setShowGrid(False);self.table.setAlternatingRowColors(True)
         self.table.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Expanding);self.table.setMinimumHeight(95)
-        colunas_legiveis(self.table,2,{0:110,1:220})
+        colunas_legiveis(self.table,2,{0:150,1:350})
+        # A tabela está vazia neste ponto: sizeHintForColumn mede apenas o cabeçalho.
+        # Reserve espaço para os títulos reais, com alvo flexível e ajuste manual.
+        fm=self.table.fontMetrics()
+        self.table.setColumnWidth(0,max(120,fm.horizontalAdvance("Confirmado")+28))
+        self.table.setColumnWidth(1,max(285,fm.horizontalAdvance("Exclusão ampla do Defender")+36))
+        self.table.horizontalHeader().setMinimumSectionSize(75)
         self.table.itemSelectionChanged.connect(self.selecao);l.addWidget(self.table,1)
-        self.detalhe=QPlainTextEdit();self.detalhe.setReadOnly(True);self.detalhe.setMinimumHeight(55);self.detalhe.setMaximumHeight(100)
+        self.detalhe=QPlainTextEdit();self.detalhe.setReadOnly(True);self.detalhe.setMinimumHeight(55);self.detalhe.setMaximumHeight(130)
         self.detalhe.setPlaceholderText("Selecione um item para consultar a evidência.");l.addWidget(self.detalhe)
         acoes=QHBoxLayout();l.addLayout(acoes)
         self.verificar=button("Verificar",self.verificar_agora);acoes.addWidget(self.verificar)
@@ -87,29 +93,35 @@ class PainelProtecao(QWidget):
         a=self.selecionado();livre=self.job is None
         self.verificar.setEnabled(livre and a is not None)
         self.corrigir.setEnabled(livre and a is not None and bool(a.acao))
-        self.ignorar.setEnabled(livre and a is not None and a.tipo!="arquivo")
+        self.ignorar.setEnabled(livre and a is not None and a.tipo not in ("arquivo","ameaca") and a.risco!="Confirmado")
         self.corrigir.setText(tr("Abrir configuração" if a and a.acao in ("defender","uac","firewall") else "Corrigir"))
         self.ignorar.setText(tr("Reativar alerta" if a and self._ignorado(a) else "Autorizar exclusão" if a and a.tipo=="exclusao" else "Ignorar"))
-        self.detalhe.setPlainText((a.detalhe+("\nAlerta autorizado/ignorado; a redução de proteção continua existindo." if self._ignorado(a) else "")) if a else "")
+        self.detalhe.setPlainText((a.detalhe
+            +("\nIndício isolado: não confirma malware nem segurança." if a.risco=="Revisão" else "")
+            +("\nExclusão autorizada; a redução de proteção permanece." if self._ignorado(a) and a.tipo=="exclusao"
+              else "\nIndício ignorado nesta sessão; não comprova segurança." if self._ignorado(a) else "")) if a else "")
     def _ignorado(self,a):
         return a.chave in (self.autorizadas if a.tipo=="exclusao" else self.ignoradas)
     def render(self):
         """Mantém a seleção e exibe autorizações sem transformar risco em segurança."""
         a=self.selecionado();chave=a.chave if a else None
-        ordem={"Confirmado":0,"Alto":1,"Atenção":2}
+        ordem={"Confirmado":0,"Alto":1,"Atenção":2,"Revisão":3}
         self.rows=sorted(self.estado_rows+self.outros,key=lambda x:(self._ignorado(x),ordem.get(x.risco,9),x.titulo,x.alvo))
         self.table.blockSignals(True)
         self.table.setRowCount(len(self.rows));ind=-1
         for i,x in enumerate(self.rows):
-            for j,v in enumerate((x.risco+(" • autorizado" if self._ignorado(x) else ""),x.titulo,x.alvo)):
+            alvo=x.dados.get("valor",x.alvo) if x.tipo=="exclusao" else x.alvo
+            titulo=x.titulo+(" (autorizado)" if x.tipo=="exclusao" and self._ignorado(x) else " (ignorado)" if self._ignorado(x) else "")
+            for j,v in enumerate((x.risco,titulo,alvo)):
                 item=QTableWidgetItem(v);item.setToolTip(v);self.table.setItem(i,j,item)
             if x.chave==chave:ind=i
         self.table.clearSelection()
         if ind>=0:self.table.selectRow(ind)
         self.table.blockSignals(False)
-        n=sum(not self._ignorado(x) for x in self.rows)
-        permitidos=len(self.rows)-n
-        self.resumo.setText(f"{n} alerta(s) • {permitidos} autorizado(s)/ignorado(s)" + (" • análise de persistência realizada" if self.analisado else " • análise de persistência pendente"))
+        n=sum(not self._ignorado(x) and x.risco!="Revisão" for x in self.rows)
+        revisoes=sum(not self._ignorado(x) and x.risco=="Revisão" for x in self.rows)
+        permitidos=sum(self._ignorado(x) for x in self.rows)
+        self.resumo.setText(f"{n} alerta(s) • {revisoes} para revisão • {permitidos} autorizado(s)/ignorado(s)" + (" • análise de persistência realizada" if self.analisado else " • análise de persistência pendente"))
         for b in self.janela.nav:
             if b.property("pagina")=="protecao":
                 b.setText("  "+tr("Proteção")+(f" ({n})" if n else ""));break
@@ -178,7 +190,7 @@ class PainelProtecao(QWidget):
         self.alvo=a;self.iniciar("corrigir",lambda:motor.corrigir(a),"Revalidando e corrigindo o alvo selecionado…")
     def ignorar_agora(self):
         a=self.selecionado()
-        if not a or self.job or a.tipo=="arquivo":return
+        if not a or self.job or a.tipo in ("arquivo","ameaca") or a.risco=="Confirmado":return
         if self._ignorado(a):
             if a.tipo=="exclusao":
                 nova=self.autorizadas-{a.chave}

@@ -90,7 +90,7 @@ $t=$_;[ordered]@{nome=[string]$t.TaskName;pasta=[string]$t.TaskPath;estado=[stri
 })}catch{$r.erros+='Agendador: '+$_.Exception.Message}
 try{$r.servicos=@(Get-CimInstance Win32_Service -ErrorAction Stop | Select-Object Name,PathName,StartMode,State)}catch{$r.erros+='Serviços: '+$_.Exception.Message}
 try{$r.inicio=@(Get-CimInstance Win32_StartupCommand -ErrorAction Stop | Select-Object Name,Command,Location,User)}catch{$r.erros+='Inicialização: '+$_.Exception.Message}
-try{$r.processos=@(Get-CimInstance Win32_Process -ErrorAction Stop | Select-Object Name,ExecutablePath,CommandLine,ProcessId)}catch{$r.erros+='Processos: '+$_.Exception.Message}
+try{$r.processos=@(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {$_.ProcessId -ne $PID} | Select-Object Name,ExecutablePath,CommandLine,ProcessId,@{n='Criacao';e={if($_.CreationDate){$_.CreationDate.ToUniversalTime().ToString('o')}}})}catch{$r.erros+='Processos: '+$_.Exception.Message}
 try{$r.wmi=@(Get-CimInstance -Namespace root/subscription -ClassName CommandLineEventConsumer -ErrorAction Stop | Select-Object Name,ExecutablePath,CommandLineTemplate)
 $r.wmi+=@(Get-CimInstance -Namespace root/subscription -ClassName ActiveScriptEventConsumer -ErrorAction Stop | Select-Object Name,ScriptingEngine,ScriptFileName)
 }catch{$r.erros+='Assinaturas WMI: '+$_.Exception.Message}
@@ -191,21 +191,83 @@ def _comando_path(s):
     p=m.group(1) if m else s
     return p if _local(p) else ""
 
+# Indícios isolados permanecem consultáveis, mas não contam como alertas de risco.
+_REFERENCIA_TEMP = "referência a pasta temporária nos argumentos; não comprova execução"
+_CODIFICADO = "PowerShell codificado; formato também utilizado por automações legítimas"
+_NOME_CAMPANHA = "nome exato associado a campanha; identidade não confirmada por nome"
+_WMI = "consumidor WMI permanente; revisar vínculo e legitimidade"
+_INTERPRETADOR_CONTEXTO = "interpretador menciona caminho gravável; alvo de execução não confirmado"
+_INDICIOS_FRACOS = {_REFERENCIA_TEMP,_CODIFICADO,_NOME_CAMPANHA,_INTERPRETADOR_CONTEXTO}
+_PS = {"powershell","powershell.exe","pwsh","pwsh.exe"}
+_INTERPRETADORES = {"mshta","mshta.exe","wscript","wscript.exe","cscript","cscript.exe",
+                   "rundll32","rundll32.exe","regsvr32","regsvr32.exe","cmd","cmd.exe"}
+_TEMP = re.compile(r"(?i)(?:[\\/]temp(?:[\\/]|\b)|%(?:temp|tmp)%|\$env:(?:temp|tmp)\b)")
+_GRAVAVEL = re.compile(r"(?i)(?:[\\/](?:appdata|programdata|temp)(?:[\\/]|\b)|%(?:localappdata|appdata|programdata|temp|tmp)%|\$env:(?:localappdata|appdata|programdata|temp|tmp)\b)")
+_REMOTO = re.compile(r"(?i)https?://")
+_SCRIPT_GRAVAVEL = re.compile(_GRAVAVEL.pattern+r"[^\r\n]{0,512}?\.(?:exe|dll|com|scr|ps1|bat|cmd|vbs|js|hta|msi)(?=[\s,;'\"\)]|$)",re.I)
+_NOMES_CAMPANHA = re.compile(r"(?<![\w.-])(?:"+"|".join(re.escape(n) for n in
+    sorted((set(CAMPANHA_PASTAS)-{"appdata"})|CAMPANHA_ARQUIVOS))+r")(?![\w.-])",re.I)
+_ENCODED = re.compile(r"(?i)(?<!\S)-([a-z]+)(?=\s|:|$)")
+
+def _risco(sinais):
+    return "Atenção" if any(s not in _INDICIOS_FRACOS for s in sinais) else "Revisão"
+
+def _executavel(texto):
+    """Identifica o executável inicial, sem interpretar ou executar a linha."""
+    s=str(texto or "").strip()
+    m=re.match(r'^"([^"]+)"',s) or re.match(r'^(.+?\.(?:exe|dll|com|scr|ps1|bat|cmd|vbs|js|hta|msi))(?=\s|$)',s,re.I)
+    return m.group(1) if m else (s.split(None,1)[0] if s else "")
+
+def _decodificar_ps(args):
+    """Decodificação passiva e limitada; nunca executa, expande ou baixa conteúdo."""
+    texto_args=str(args)
+    for m in _ENCODED.finditer(texto_args):
+        flag=m.group(1).casefold()
+        if flag=="ec" or (flag and "encodedcommand".startswith(flag)):
+            valor=re.match(r"""["']?([^\s"']+)""",texto_args[m.end():].lstrip(" \t:"))
+            token=valor.group(1) if valor else ""
+            if not token or len(token)>65536:return True,None
+            try:
+                texto=base64.b64decode(token,validate=True).decode("utf-16-le")
+                return True,texto if texto and "\x00" not in texto else None
+            except (ValueError,UnicodeError):return True,None
+    return False,None
+
 def _suspeita(exe, args=""):
-    """Sinais genéricos; nenhum deles, isoladamente, comprova malware."""
-    t=(str(exe)+" "+str(args)).casefold().replace("/","\\")
+    """Diferencia referência, identidade e comportamento; sem lista branca de nomes."""
+    caminho=_executavel(exe)
+    nome=ntpath.basename(caminho.replace("/","\\")).casefold()
+    arg=str(args or "")
     sinais=[]
-    if "\\temp\\" in t or "%temp%" in t or "%tmp%" in t:sinais.append("execução a partir de pasta temporária")
-    if re.search(r"(?i)(?:^|\s)-(?:encodedcommand|enc)(?:\s|:|$)",str(args)):sinais.append("comando PowerShell codificado")
+    if _TEMP.search(ntpath.dirname(caminho)) or re.search(r"(?i)%(?:temp|tmp)%",caminho):
+        sinais.append("executável localizado em pasta temporária")
+    elif _TEMP.search(arg):
+        sinais.append(_REFERENCIA_TEMP)
+    ps_contexto=nome in _PS or bool(re.search(r"(?i)\b(?:powershell|pwsh)(?:\.exe)?\b",arg))
+    codificado,decodificado=_decodificar_ps(arg) if ps_contexto else (False,None)
+    if codificado:
+        sinais.append(_CODIFICADO if decodificado is not None else "comando PowerShell codificado não pôde ser inspecionado")
+    t=(str(exe)+" "+arg+" "+(decodificado or "")).casefold()
+    contexto=arg+" "+(decodificado or "")
     if re.search(r"(?i)(?:add|set)-mppreference",t) and re.search(r"(?i)exclusion(?:path|process|extension)|disablerealtimemonitoring|disablebehaviormonitoring",t):
-        sinais.append("comando de inicialização altera exclusões ou proteção do Defender")
-    if re.search(r"(?i)\b(?:powershell|pwsh)(?:\.exe)?\b",t) and re.search(r"(?i)-windowstyle\s+hidden",t) and re.search(r"(?i)appdata|programdata|temp|https?[:\\]",t):
-        sinais.append("PowerShell oculto com caminho gravável ou conteúdo remoto")
-    if re.search(r"(?i)\b(?:mshta|wscript|cscript|rundll32|regsvr32)(?:\.exe)?\b",str(exe)) and re.search(r"(?i)(?:https?[:\\]|appdata|programdata|temp)",str(args)):
-        sinais.append("interpretador com conteúdo remoto ou caminho gravável")
-    if any(n.casefold() in t for n in CAMPANHA_PASTAS if n.casefold() not in {"appdata"}) or any(n in t for n in CAMPANHA_ARQUIVOS):
-        sinais.append("nome associado a campanha conhecida; exige confirmação")
-    return sinais
+        sinais.append("comando contém indícios de alteração de exclusões ou proteção do Defender")
+    if ps_contexto:
+        if re.search(r"(?i)-windowstyle\s+hidden",arg) and (_GRAVAVEL.search(contexto) or _REMOTO.search(contexto)):
+            sinais.append("PowerShell oculto com caminho gravável ou conteúdo remoto")
+        if _REMOTO.search(contexto) and re.search(r"(?i)\b(?:invoke-expression|iex|start-process|downloadstring|downloadfile)\b",contexto):
+            sinais.append("PowerShell combina conteúdo remoto e indícios de execução")
+        if _SCRIPT_GRAVAVEL.search(contexto):
+            sinais.append("PowerShell referencia arquivo executável ou script em caminho gravável")
+    if nome in _INTERPRETADORES:
+        if _REMOTO.search(contexto) or _SCRIPT_GRAVAVEL.search(contexto):
+            sinais.append("interpretador com conteúdo remoto ou arquivo executável em caminho gravável")
+        elif _GRAVAVEL.search(contexto):
+            sinais.append(_INTERPRETADOR_CONTEXTO)
+    if _NOMES_CAMPANHA.search(t):sinais.append(_NOME_CAMPANHA)
+    if _GRAVAVEL.search(caminho) and (nome in {"pilometa.exe","xpfix.exe","vhandler.exe"} or
+            re.search(r"(?i)[\\/](?:guardjava_net5|msvs_x86|sysproc_core|scheduler_node_v5)[\\/]",caminho)):
+        sinais.append("executável em caminho gravável associado à campanha; confirmar hash")
+    return list(dict.fromkeys(sinais))
 
 def _regular(p):
     """Ignora reparse points, dispositivos, caminhos remotos e arquivos especiais."""
@@ -342,8 +404,9 @@ def _tarefa_achado(t):
         comandos.append(e+" "+args)
         sinais+=_suspeita(e,args)
     if not sinais:return None,candidatos
-    acao="tarefa" if not pasta.casefold().startswith("\\microsoft\\") and nome and comandos and any(p for p in candidatos) else ""
-    return Achado("tarefa",pasta+nome,"Atenção","Tarefa agendada a revisar",
+    risco=_risco(sinais)
+    acao="tarefa" if risco=="Atenção" and not pasta.casefold().startswith("\\microsoft\\") and nome and comandos and any(p for p in candidatos) else ""
+    return Achado("tarefa",pasta+nome,risco,"Tarefa agendada a revisar",
                   f"{pasta}{nome}\n"+ "\n".join(dict.fromkeys(sinais))+"\n"+ "\n".join(comandos),
                   acao,{"tarefa":t}),candidatos
 
@@ -352,7 +415,7 @@ def auditar():
     r=estado();a=achados_estado(r);erros=list(r["erros"]);dados={}
     try:dados=persistencia();erros+=dados["erros"]
     except Exception as exc:erros.append("Persistência indisponível: "+str(exc))
-    candidatos=[]
+    candidatos=[];candidatos_fortes=[]
     for t in _itens(dados.get("ameacas")):
         if isinstance(t,dict) and t.get("IsActive") is True:
             a.append(Achado("ameaca",str(t.get("ThreatID")),"Alto","Ameaça ativa reportada pelo Defender",
@@ -361,7 +424,9 @@ def auditar():
         if not isinstance(t,dict):continue
         item,ps=_tarefa_achado(t)
         # Priorizar candidatos suspeitos sobre binários comuns do sistema.
-        if item:a.append(item);candidatos+=ps
+        if item:
+            a.append(item)
+            (candidatos_fortes if item.risco!="Revisão" else candidatos).extend(ps)
         else:candidatos.extend(p for p in ps if _subpasta(p,_raizes()))
     for grupo,nome,cmd in (("servicos","Name","PathName"),("inicio","Name","Command"),
                            ("processos","Name","ExecutablePath"),("wmi","Name","CommandLineTemplate")):
@@ -371,13 +436,18 @@ def auditar():
             args=str(e.get("CommandLine") or texto)
             p=_comando_path(texto)
             sinais=_suspeita(texto,args)
-            if p and (sinais or _subpasta(p,_raizes())):candidatos.append(p)
             if grupo=="wmi" and (texto or e.get("ScriptingEngine")):
-                sinais.append("consumidor WMI permanente; revisar vínculo e legitimidade")
+                sinais.append(_WMI)
+            if p and (sinais or _subpasta(p,_raizes())):
+                (candidatos_fortes if sinais and _risco(sinais)!="Revisão" else candidatos).append(p)
             if sinais:
                 alvo=str(e.get(nome) or "Entrada")+" | "+texto
-                a.append(Achado(grupo,alvo,"Atenção",{"servicos":"Serviço a revisar","inicio":"Inicialização a revisar","processos":"Processo a revisar","wmi":"Persistência WMI a revisar"}[grupo],
-                                "\n".join(sinais)+"\n"+texto,dados={"nome":str(e.get(nome) or ""),"texto":texto}))
+                identidade={"nome":str(e.get(nome) or ""),"texto":texto}
+                if grupo=="processos" and type(e.get("ProcessId")) is int:
+                    alvo+=f" | PID {e['ProcessId']}"
+                    identidade.update(pid=e["ProcessId"],criacao=e.get("Criacao"),comando=e.get("CommandLine"))
+                a.append(Achado(grupo,alvo,_risco(sinais),{"servicos":"Serviço a revisar","inicio":"Inicialização a revisar","processos":"Processo a revisar","wmi":"Persistência WMI a revisar"}[grupo],
+                                "\n".join(sinais)+"\n"+alvo,dados=identidade))
     prioritarios=[]
     # Verifica também diretórios vinculados a indicadores e exclusões pontuais.
     for base in _raizes():
@@ -391,7 +461,7 @@ def auditar():
                 if _local(p) and _subpasta(p,_raizes()):
                     if _regular(p):prioritarios.append(p)
                     else:prioritarios.extend(_filhos(p,24))
-    encontrados,n,parcial=_auditar_hashes(prioritarios+candidatos);a+=encontrados
+    encontrados,n,parcial=_auditar_hashes(prioritarios+candidatos_fortes+candidatos);a+=encontrados
     if parcial:erros.append("Alguns candidatos não puderam ser verificados ou excederam o limite de leitura.")
     eventos=[]
     for e in _itens(dados.get("eventos")):
@@ -429,7 +499,8 @@ def corrigir_tarefa(achado):
     t=achado.dados.get("tarefa")
     if not isinstance(t,dict) or not t.get("nome") or not t.get("pasta") or t["pasta"].casefold().startswith("\\microsoft\\"):
         raise ValueError("Tarefa não elegível para correção automática.")
-    if not _tarefa_achado(t)[0]:raise ValueError("Sem evidência atual.")
+    atual,_=_tarefa_achado(t)
+    if not atual or atual.acao!="tarefa":raise ValueError("Sem evidência suficiente para desabilitar a tarefa.")
     script=_payload(t)+r"""
 $alvo=@(Get-ScheduledTask -ErrorAction Stop | Where-Object {$_.TaskName -ceq $v.nome -and $_.TaskPath -ceq $v.pasta})
 if($alvo.Count -ne 1){throw 'Identidade da tarefa mudou.'}
@@ -529,6 +600,16 @@ ConvertTo-Json -InputObject ([ordered]@{ativo=($x.Count -eq 1 -and [string]$x[0]
         script=_payload({"id":achado.alvo})+r"""
 $x=@(Get-MpThreat -ErrorAction Stop | Where-Object {[string]$_.ThreatID -eq $v.id -and $_.IsActive -eq $true})
 ConvertTo-Json -InputObject ([ordered]@{ativo=($x.Count -gt 0)}) -Compress
+"""
+    elif achado.tipo=="processos":
+        d=achado.dados
+        if type(d.get("pid")) is not int or not 0<d["pid"]<=4294967295 or not isinstance(d.get("criacao"),str) or not isinstance(d.get("comando"),str):
+            return "Identidade ou comando do processo indisponível; reexecute a análise."
+        script=_payload(d)+r"""
+$x=@(Get-CimInstance Win32_Process -Filter ('ProcessId='+[uint32]$v.pid) -ErrorAction Stop | Where-Object {
+$_.CreationDate -and $_.CreationDate.ToUniversalTime().ToString('o') -ceq $v.criacao -and
+$_.Name -ceq $v.nome -and [string]$_.ExecutablePath -ceq $v.texto -and [string]$_.CommandLine -ceq $v.comando})
+ConvertTo-Json -InputObject ([ordered]@{ativo=($x.Count -eq 1)}) -Compress
 """
     elif achado.tipo in ("firewall","regra"):
         r=rede()

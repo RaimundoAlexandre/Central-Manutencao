@@ -1,3 +1,10 @@
+## WinOptimus 1.4.29 — precisão e visual da Proteção
+
+- Correção da largura das colunas de risco e problema, alvo legível e área de evidências ampliada.
+- Indícios isolados ficam em Revisão, sem ocultar suspeitas nem confundi-las com ameaças confirmadas; não são criadas novas exclusões ou listas brancas.
+- Identificação de processos por PID e criação, inspeção limitada e passiva de comandos codificados, separação de referência temporária e execução real. Detecções fortes, hashes e ameaças do Defender permanecem prioritários.
+- Correção individual restrita a evidência suficiente; monitoramento e orçamento de leitura preservados.
+
 ## WinOptimus 1.4.28 — catálogo ampliado
 
 - Instalar aplicativos: catálogo oficial WinGet sob demanda, páginas de 50 itens, filtro por nome/ID e cache local de 24 horas.
