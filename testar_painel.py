@@ -106,6 +106,8 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
     pp=w.painel_protecao;pp.autorizadas=set()
     assert not pp.timer.isActive() and not pp.corrigir.isEnabled()
     assert all(v.text()=="—" for v in pp.numeros.values())
+    assert pp.arte_protecao.currentIndex()==0
+    assert all(not pp.arte_protecao.widget(i).pixmap().isNull() for i in (0,2))
     # Botão, catálogo e favoritos passam pelo mesmo despachante. Não há consulta real nos testes.
     assert pp.analisar.property("acao")=="Analisar proteção"
     with patch.object(pp,"analisar_agora") as analisar:
@@ -137,6 +139,7 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
     pp.render();app.processEvents()
     assert pp.table.columnWidth(0)>=120 and pp.table.columnWidth(1)>=285
     assert "1 para revisão" in pp.resumo.text() and "3 alerta(s)" in pp.resumo.text()
+    assert pp.arte_protecao.currentIndex()==2
     assert all("|" not in pp.table.item(i,2).text() for i,x in enumerate(pp.rows) if x.tipo=="exclusao")
     # Os cartões filtram sem alterar o total geral nem autorizações.
     total_linhas=pp.table.rowCount()

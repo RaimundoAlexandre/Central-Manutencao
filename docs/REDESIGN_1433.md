@@ -38,3 +38,17 @@ A execução 53047106487 aprovou as regressões gerais e os testes nativos, mas 
 Execução 53048760075: os seis testes direcionados passaram e as fontes foram renderizadas corretamente nos dois temas. A inspeção mostrou oportunidades de aproximação visual: reduzir a distância entre ícone e texto, reforçar tipografia e limpar o fundo das artes de contorno. A geometria é relativa à área útil, não a coordenadas fixas: cards equivalentes dividem o espaço; Início 50/50; Hardware 2/3 + 1/3; Proteção, Desempenho e Reversão 40/60, com empilhamento quando a soma das larguras mínimas não cabe. Aplique os limites de legibilidade, mantendo scroll interno onde necessário. A validação seguinte se restringe ao painel geral e aos fluxos de programas e reversão tocados nesta revisão visual.
 
 A execução 53049335844 aprovou painel, programas e reversão, incluindo inventário preenchido e rolagem interna. Revisão de captura identificou somente um ícone nativo duplicado em Desempenho e alinhamento vertical do pictograma de Hardware; o último ajuste usa uma única representação por ação e centraliza o pictograma. O fluxo isolado agora restringe regressões adicionais aos arquivos atingidos; a matriz do painel permanece obrigatória.
+
+### Refinamento de acabamento (base 99135c5)
+Validação 53049634992 aprovada; criador reconheceu melhora, mas pediu aproximação da composição original. As capturas mostram cartões uniformemente esticados, títulos de hardware pouco destacados, acentos dispersos e ações principais pouco evidentes. Reutilizar Qt/QSS e os layouts aprovados acima; sem alterar comandos, consultas, arquivos persistentes ou atualizar dependências.
+
+| Setor | Correção e limite | Aceitação |
+|---|---|---|
+| Identidade | Contraste entre fundo e cartões com luz concentrada na borda superior; seleção e ações principais em azul; tema claro equivalente. Aplicação restrita aos seis setores. | Foco, seleção, desabilitados distinguíveis nos dois temas. |
+| Início | Cinco indicadores com pictograma, título, valor e histórico real; equilibrar banner, anel e atalhos. | Sem novas fontes de dados; análise e oito atalhos intactos. |
+| Hardware | PC/Windows com arte maior, dados agrupados e títulos em destaque; alinhar topo da grade. | Inventário integral, sem inventar capacidade ou velocidade. |
+| Programas | Acentos por métrica, cabeçalho de tabela azul, ações compactas e coloridas quando habilitadas. | Mesmas colunas, filtros e ações; sem scroll externo. |
+| Proteção | Bloco principal e quatro cartões com distância consistente; escudo decorativo neutro/alerta quando a auditoria não confirma resultado satisfatório. | Nunca marcar estado desconhecido como seguro; ações e evidências mantidas. |
+| Otimização/Reversão | Compactar composição, enfatizar títulos, ações reais e contagens existentes; preservar medidas mínimas e reflow. | Nenhuma opção fictícia ou mudança de fluxo de confirmação. |
+
+Reutilizar testes visuais e de fluxos afetados no Windows; uma execução isolada na candidata, sem build/publicação. Capturas precisam de conferência visual.

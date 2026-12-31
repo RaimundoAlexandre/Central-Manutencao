@@ -181,7 +181,7 @@ def montar_interface(self, live):
                 info=label(descricao,"sub");info.setWordWrap(True);fl.addWidget(info)
                 if titulo=="Desempenho":
                     # A proposta mostra uma área de ação; cada ação existente mantém sua revisão.
-                    painel=box(fl,weight=1);painel.setContentsMargins(14,14,14,14);painel.setSpacing(8)
+                    painel=box(fl);painel.setContentsMargins(16,16,16,16);painel.setSpacing(12);painel.parentWidget().setProperty("heroRedesign",True)
                     composicao=QBoxLayout(QBoxLayout.LeftToRight);painel.addLayout(composicao);self.desempenho_composicao=composicao
                     hero=QHBoxLayout();hero.setSpacing(14);composicao.addLayout(hero,2)
                     hero.addWidget(ilustracao("velocimetro",132,104),0,Qt.AlignVCenter)
@@ -196,7 +196,7 @@ def montar_interface(self, live):
                     ):
                         acao=self.action(nome)
                         acao.setText("");acao.setObjectName("action");acao.setAccessibleName(nome);acao.setToolTip(nome)
-                        acao.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Expanding);acao.setMinimumHeight(76)
+                        acao.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);acao.setMinimumHeight(80)
                         row=QHBoxLayout(acao);row.setContentsMargins(12,8,12,8);row.setSpacing(10)
                         marca=IconeLabel(ico,28,"actionIcon",42);row.addWidget(marca,0,Qt.AlignVCenter)
                         col=QVBoxLayout();col.setSpacing(4);row.addLayout(col,1);col.addStretch()
@@ -204,9 +204,9 @@ def montar_interface(self, live):
                         d=label(explica,"sub");d.setWordWrap(True);col.addWidget(d);col.addStretch()
                         seta=label("›","heading");row.addWidget(seta,0,Qt.AlignVCenter)
                         for filho in (marca,t,d,seta):filho.setAttribute(Qt.WA_TransparentForMouseEvents)
-                        escolhas.addWidget(acao,1)
+                        escolhas.addWidget(acao)
                     rodape=QHBoxLayout();fl.addLayout(rodape);rodape.addStretch()
-                    rodape.addWidget(button("Restaurar alterações",lambda:self.go("reversao"),"history"))
+                    rodape.addWidget(button("Restaurar alterações",lambda:self.go("reversao"),"history","blue"));fl.addStretch()
                 else:
                     self.grid(fl,nomes,icone);fl.addStretch()
                 tabs.addTab(area_interna(pagina),tr(titulo))

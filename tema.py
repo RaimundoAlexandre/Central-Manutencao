@@ -276,6 +276,53 @@ def _folha_protecao(valor):
 """)
     return "".join(regras)
 
+def _folha_refinamento(valor):
+    """Acabamento dos seis setores: bordas iluminadas e contraste por plano.
+
+    Não modifica estilo de diálogos avulsos nem tamanho mínimo dos controles.
+    """
+    escuro=valor=="escuro"
+    p=PALETAS[valor]
+    topo,meio,base,borda,realce=(
+        ("#17394f","#0e293d","#091d2d","#31536b","#4c7899") if escuro else
+        ("#e2f0ff","#f8fbff","#edf5fc","#aecae2","#739fc8")
+    )
+    azul1,azul2=("#1389eb","#064b9c") if escuro else ("#317ed0","#1d55a0")
+    r='QWidget[visualRedesign="true"]'
+    grad=f"qlineargradient(x1:0,y1:0,x2:.24,y2:1,stop:0 {topo},stop:.22 {meio},stop:1 {base})"
+    azul=f"qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 {azul1},stop:1 {azul2})"
+    css=f"""
+{r} QFrame#card,{r} QPushButton#action:enabled{{
+    background:{grad};border:1px solid {borda};border-top-color:{realce};border-radius:9px}}
+{r} QLabel#heading{{color:{p['titulo']};font-weight:700}}
+{r} QLabel#section{{font-weight:700;color:{p['titulo']};padding-top:0}}
+{r} QLabel#sub{{color:{p['secundario']}}}
+{r} QLabel#metric{{font-weight:700;color:{p['titulo']}}}
+{r} QLabel#actionIcon{{background:qradialgradient(cx:.42,cy:.34,radius:.86,stop:0 {topo},stop:1 {base});border:1px solid {borda};border-radius:9px}}
+{r} QFrame#card[heroRedesign="true"]{{background:qlineargradient(x1:0,y1:0,x2:.8,y2:1,stop:0 {topo},stop:.48 {meio},stop:1 {base});border:1px solid {borda};border-top-color:{realce};border-radius:10px}}
+{r} QPushButton#action:enabled:hover{{background:{p['hover']};border-color:{p['foco']}}}
+{r} QPushButton#action:enabled:pressed{{background:{p['selecao']};border-color:{p['foco']}}}
+{r} QPushButton#action:enabled:focus{{border-color:{p['foco']}}}
+{r} QPushButton#blue:enabled,{r} QTabBar::tab:selected{{background:{azul};border:1px solid {azul1};color:white;font-weight:700}}
+{r} QPushButton#blue:enabled:hover{{background:{azul1};border-color:{p['foco']}}}
+{r} QPushButton#blue:enabled:focus{{border-color:{p['foco']}}}
+{r} QTabBar::tab:!selected{{background:{grad};border-color:{borda};color:{p['texto']}}}
+{r} QHeaderView::section{{background:{azul if escuro else topo};color:{'#ffffff' if escuro else p['texto']};font-weight:600}}
+{r} QFrame#card[linhaCompacta="true"]{{background:{grad};border:1px solid {borda};border-top-color:{realce};border-radius:7px}}
+"""
+    for acento,(cor,contorno,inicio) in _ACENTOS_INICIO[valor].items():
+        css+=f"""
+{r} QFrame#card[acentoProgramas="{acento}"]{{background:qlineargradient(x1:0,y1:0,x2:.9,y2:1,stop:0 {inicio},stop:.6 {meio},stop:1 {base});border:1px solid {contorno};border-radius:9px}}
+{r} QLabel#metric[acentoProgramas="{acento}"],{r} QLabel#metric[acentoInicio="{acento}"]{{color:{cor}}}
+{r} QLabel#actionIcon[acentoInicio="{acento}"]{{background:qradialgradient(cx:.4,cy:.4,radius:.85,stop:0 {inicio},stop:1 {base});border:1px solid {contorno};border-radius:8px}}
+"""
+    # A cor do estado deve prevalecer sobre a hierarquia tipográfica.
+    for estado in ("sucesso","aviso","erro","info","neutro"):
+        cor=p["secundario" if estado=="neutro" else estado]
+        css+=f'{r} QLabel[estado="{estado}"],{r} QLabel#section[estado="{estado}"],{r} QLabel#heading[estado="{estado}"],{r} QLabel#sub[estado="{estado}"]{{color:{cor}}}\n'
+    return css
+
+
 def folha(valor):
     """Gera CSS a partir de tokens; recursos locais também funcionam empacotados."""
     if valor not in PALETAS:
@@ -284,7 +331,7 @@ def folha(valor):
     tokens = dict(PALETAS[valor], check='"'+(icones/"check.svg").as_posix()+'"',
                   mixed='"'+(icones/"mixed.svg").as_posix()+'"',
                   **{k:'"'+(icones/(k+".svg")).as_posix()+'"' for k in ("switch_off","switch_on","switch_unknown")})
-    return re.sub(r"@([a-z_]+)@", lambda m: tokens[m.group(1)], _MODELO) + _folha_inicio(valor, icones) + _folha_lateral(valor) + _folha_modernizada(valor) + _folha_programas(valor, icones) + _folha_protecao(valor)
+    return re.sub(r"@([a-z_]+)@", lambda m: tokens[m.group(1)], _MODELO) + _folha_inicio(valor, icones) + _folha_lateral(valor) + _folha_modernizada(valor) + _folha_programas(valor, icones) + _folha_protecao(valor) + _folha_refinamento(valor)
 
 
 STYLE = folha("escuro")  # API legada dos testes e do ponto de entrada.

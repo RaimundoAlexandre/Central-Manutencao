@@ -48,9 +48,13 @@ class PainelProtecao(QWidget):
         self.vistas=QStackedWidget();self.vistas.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Expanding);l.addWidget(self.vistas,1)
         geral=QWidget();g=QBoxLayout(QBoxLayout.LeftToRight,geral);g.setContentsMargins(0,0,0,0);g.setSpacing(8)
         self.composicao_geral=g;self.vistas.addWidget(area_interna(geral))
-        escopo=box(g,weight=2);escopo.setContentsMargins(15,14,15,14);escopo.setSpacing(9)
+        escopo=box(g,weight=2);escopo.setContentsMargins(15,14,15,14);escopo.setSpacing(10);escopo.parentWidget().setProperty("heroRedesign",True)
         escopo.addStretch()
-        escopo.addWidget(ilustracao("escudo",146,155),0,Qt.AlignHCenter)
+        self.arte_protecao=QStackedWidget();self.arte_protecao.setFixedSize(146,140)
+        self.arte_protecao.addWidget(IconeLabel("shield-neutral",112,acento="azul"))
+        self.arte_protecao.addWidget(ilustracao("escudo",146,140))
+        self.arte_protecao.addWidget(IconeLabel("shield-alert",112,acento="ambar"))
+        escopo.addWidget(self.arte_protecao,0,Qt.AlignHCenter)
         self.titulo_protecao=label("Aguardando análise","heading");self.titulo_protecao.setWordWrap(True);self.titulo_protecao.setAlignment(Qt.AlignCenter);escopo.addWidget(self.titulo_protecao)
         self.estado_protecao=label("Consulte o estado do Windows. A auditoria complementa o antivírus, não o substitui.","sub");self.estado_protecao.setWordWrap(True);self.estado_protecao.setAlignment(Qt.AlignCenter);escopo.addWidget(self.estado_protecao)
         self.monitor=label("Monitoramento: aguardando primeira consulta.","sub");self.monitor.setWordWrap(True);self.monitor.setAlignment(Qt.AlignCenter);escopo.addWidget(self.monitor)
@@ -63,7 +67,7 @@ class PainelProtecao(QWidget):
             ("Alterações do sistema","Eventos recentes do Defender e configurações verificadas.","settings"),
             ("Itens de inicialização","Persistência e hashes de arquivos candidatos, sob demanda.","power"),
         ):
-            row=box(direita,True,weight=1);row.setContentsMargins(12,9,12,9);row.setSpacing(9)
+            row=box(direita,True,weight=1);row.setContentsMargins(12,9,12,9);row.setSpacing(12);row.parentWidget().setProperty("linhaCompacta",True)
             row.addWidget(IconeLabel(icone,27,"actionIcon",42),0,Qt.AlignVCenter)
             col=QVBoxLayout();col.setSpacing(4);row.addLayout(col,1);col.addStretch()
             t=label(titulo,"section");t.setWordWrap(True);t.setMinimumWidth(0);col.addWidget(t)
@@ -236,6 +240,7 @@ class PainelProtecao(QWidget):
             self.titulo_protecao.setText("Alertas identificados" if n else "Análise parcial" if parcial else "Análise concluída")
         else:
             self.titulo_protecao.setText("Alertas identificados" if n else "Auditoria pendente")
+        self.arte_protecao.setCurrentIndex(2 if n or revisoes else 1 if self.analisado and not (self.erros_estado or self.erros_scan or self.pendencias or self.pendencias_omitidas) else 0)
         self.estado_protecao.setText(f"{n} alerta(s) • {revisoes} para revisão. A auditoria não certifica ausência de malware.")
         self.resumo.setText(f"{n} alerta(s) • {revisoes} para revisão • {permitidos} autorizado(s)/ignorado(s)" + (" • análise de persistência realizada" if self.analisado else " • análise de persistência pendente") + (" • filtro: "+self.filtro if self.filtro else ""))
         for b in self.janela.nav:

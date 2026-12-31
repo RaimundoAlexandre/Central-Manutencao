@@ -81,11 +81,11 @@ def montar_resumo_hardware(grid,cartoes,largura):
     icones={"Processador":"cpu","Placa de vídeo":"monitor","Memória RAM":"cpu","Discos":"disk","Rede":"network","Placa-mãe":"settings","BIOS":"settings"}
 
     def construir(titulo,campos,icone,linha,coluna,span=1,arte=None):
-        frame=QFrame();frame.setObjectName("card")
+        frame=QFrame();frame.setObjectName("card");frame.setProperty("heroRedesign",bool(arte))
         frame.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
-        corpo=QHBoxLayout(frame);corpo.setContentsMargins(12,10,12,10);corpo.setSpacing(10)
+        corpo=QHBoxLayout(frame);corpo.setContentsMargins(12,10,12,10);corpo.setSpacing(12)
         if arte:
-            corpo.addWidget(ilustracao(arte,154 if arte=="pc" else 60,119 if arte=="pc" else 60),0,Qt.AlignVCenter)
+            corpo.addWidget(ilustracao(arte,184 if arte=="pc" and largura>=840 else 128 if arte=="pc" else 60,138 if arte=="pc" and largura>=840 else 101 if arte=="pc" else 60),0,Qt.AlignVCenter)
         else:
             corpo.addWidget(IconeLabel(icone,24,"actionIcon",36,acento="turquesa" if titulo=="Memória RAM" else "azul"),0,Qt.AlignVCenter)
         coluna_texto=QVBoxLayout();coluna_texto.setSpacing(4);corpo.addLayout(coluna_texto,1)
@@ -98,7 +98,7 @@ def montar_resumo_hardware(grid,cartoes,largura):
             t.setTextInteractionFlags(Qt.TextSelectableByMouse);t.setToolTip(valor);coluna_texto.addWidget(t)
         if not campos:coluna_texto.addWidget(label("Não disponível","sub"))
         coluna_texto.addStretch()
-        frame.setMinimumHeight(146 if arte else 110)
+        frame.setMinimumHeight(156 if arte and largura>=840 else 128 if arte else 104)
         grid.addWidget(frame,linha,coluna,1,span)
         return frame
 
@@ -106,7 +106,8 @@ def montar_resumo_hardware(grid,cartoes,largura):
     gpu=next(iter(dados.get("Placa de vídeo",{}).values()),"Não disponível")
     ram=capacidade_ram(dados.get("Memória RAM",{}))
     construir("Meu computador",{"Modelo":cpu,"Placa de vídeo":gpu,"Memória RAM":ram},"monitor",0,0,colunas-1,arte="pc")
-    construir("Windows",dados.get("Sistema operacional",{}),"monitor",0,colunas-1,arte="windows")
+    windows=dados.get("Sistema operacional",{})
+    construir(windows.get("Edição") or "Windows",{k:v for k,v in windows.items() if k!="Edição"},"monitor",0,colunas-1,arte="windows")
     ordem=("Processador","Placa de vídeo","Memória RAM","Placa-mãe","Discos","Rede")
     outros=[(k,dados.get(k,{})) for k in ordem]+[(k,v) for k,v in cartoes if k not in (*ordem,"Sistema operacional")]
     for i,(titulo,campos) in enumerate(outros):

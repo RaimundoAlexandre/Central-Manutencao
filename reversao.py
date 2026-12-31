@@ -124,7 +124,7 @@ class PainelReversao(QWidget):
         from componentes import area_interna
         corpo=QWidget();corpo_layout=QVBoxLayout(corpo);corpo_layout.setContentsMargins(0,0,5,0)
         self.composicao=QBoxLayout(QBoxLayout.LeftToRight);corpo_layout.addLayout(self.composicao)
-        explicacao=box(self.composicao,weight=2);explicacao.setContentsMargins(12,12,12,12)
+        explicacao=box(self.composicao,weight=2);explicacao.setContentsMargins(14,14,14,14);explicacao.setSpacing(9);explicacao.parentWidget().setProperty("heroRedesign",True)
         explicacao.addWidget(ilustracao("restauracao",150,128),0,Qt.AlignHCenter)
         titulo=label("Restauração segura","heading");titulo.setWordWrap(True);titulo.setAlignment(Qt.AlignCenter);explicacao.addWidget(titulo)
         texto=label("Desfaça preferências e políticas registradas pelo WinOptimus. Revise cada alteração antes de restaurar.","sub");texto.setWordWrap(True);texto.setAlignment(Qt.AlignCenter);explicacao.addWidget(texto)
@@ -139,7 +139,7 @@ class PainelReversao(QWidget):
         self.cards={};self.contagens={};self.colunas=2;self.categorias_corpo={}
         for i,(fonte,(titulo,desc,icone)) in enumerate(FONTES.items()):
             quadro=QWidget();c=QVBoxLayout(quadro);c.setContentsMargins(0,0,0,0);c.setSpacing(3)
-            linha=box(c,True);linha.setContentsMargins(12,9,12,9);linha.setSpacing(9);linha.parentWidget().setMinimumHeight(68)
+            linha=box(c,True);linha.setContentsMargins(12,9,12,9);linha.setSpacing(12);linha.parentWidget().setProperty("linhaCompacta",True);linha.parentWidget().setMinimumHeight(68)
             linha.addWidget(IconeLabel(icone,24,"actionIcon",36))
             texto=QVBoxLayout();texto.setSpacing(2);linha.addLayout(texto,1)
             t=label(titulo,"section");t.setWordWrap(True);texto.addWidget(t)

@@ -74,11 +74,11 @@ class TelaProgramas(QDialog):
             painel(cabecalho,"Gerenciar aplicativos","Consulte, atualize ou desinstale seus programas.","package")
         resumo=QHBoxLayout();l.addLayout(resumo);self.resumos={}
         for modo,titulo in ((("inventario","Aplicativos instalados"),("upgrade","Atualizações disponíveis"),("espaco","Espaço estimado"),("residuos","Resíduos encontrados")) if integrado else (("inventario","Instalados • Registro"),("upgrade","Atualizações identificadas"),("list","Registros • WinGet"))):
-            c=box(resumo,weight=1);c.setContentsMargins(12,6,12,6);c.setSpacing(2)
+            c=box(resumo,weight=1);c.setContentsMargins(12,8,12,8);c.setSpacing(2)
             numero=label("—","metric");self.resumos[modo]=numero
             if integrado:
                 linha=QHBoxLayout();linha.setSpacing(6);c.addLayout(linha)
-                marca=IconeLabel({"inventario":"package","upgrade":"refresh","espaco":"disk","residuos":"clean"}[modo],26,"actionIcon",38,acento={"inventario":"azul","upgrade":"violeta","espaco":"verde","residuos":"ambar"}[modo])
+                marca=IconeLabel({"inventario":"package","upgrade":"refresh","espaco":"disk","residuos":"clean"}[modo],29,"actionIcon",42,acento={"inventario":"azul","upgrade":"violeta","espaco":"verde","residuos":"ambar"}[modo])
                 linha.addWidget(marca);dados=QVBoxLayout();dados.setSpacing(2);linha.addLayout(dados,1);dados.addWidget(numero)
             else:c.addWidget(numero);dados=c
             rotulo=label(titulo,"sub");rotulo.setWordWrap(True);dados.addWidget(rotulo)

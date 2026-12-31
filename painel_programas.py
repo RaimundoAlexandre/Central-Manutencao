@@ -72,7 +72,7 @@ class PainelProgramas(TelaProgramas):
         self.primeira=owner.live
         t=self.tables["inventario"]
         t.setColumnCount(7);t.setHorizontalHeaderItem(6,QTableWidgetItem("Ações"))
-        t.horizontalHeader().setSectionResizeMode(6,QHeaderView.Fixed);t.setColumnWidth(6,146)
+        t.horizontalHeader().setSectionResizeMode(6,QHeaderView.Fixed);t.setColumnWidth(6,132)
         for modo,tabela in self.tables.items():
             tabela.setMinimumWidth(0)
             tabela.setMinimumHeight(0)
@@ -457,9 +457,9 @@ class PainelProgramas(TelaProgramas):
                     ("Atualizar","refresh",lambda x=up:self.acao("upgrade",ids_explicitos=[x]),bool(up),"blue"),
                     ("Abrir pasta","file",lambda x=local:self.abrir_pasta(x),local!="Não informado",""),
                     ("Desinstalar","clean",lambda x=alvo:self.abrir_desinstalacao([x] if x else []),bool(alvo),"danger")):
-                    b=button("",fn,ico,estilo);b.setFixedWidth(40);b.setToolTip(titulo);b.setAccessibleName(titulo);b.setEnabled(ok and not self.ocupado());l.addWidget(b)
+                    b=button("",fn,ico,estilo);b.setFixedWidth(36);b.setToolTip(titulo);b.setAccessibleName(titulo);b.setEnabled(ok and not self.ocupado());l.addWidget(b)
                 t.setCellWidget(i,6,w)
-        t.setColumnWidth(6,146);t.setColumnWidth(3,104);t.setColumnWidth(4,116)
+        t.setColumnWidth(6,132);t.setColumnWidth(3,104);t.setColumnWidth(4,116)
         self.filtrar()
 
     def ordenar(self,*_):

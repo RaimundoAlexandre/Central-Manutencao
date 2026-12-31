@@ -75,17 +75,17 @@ def dashboard(self,l):
     self.volumes=[]
     # Telemetria leve permanece independente da análise.
     welcome=box(l,True);welcome.setContentsMargins(14,4,10,4)
-    welcome.parentWidget().setProperty("boasVindas",True)
-    welcome.addWidget(IconeLabel("monitor",29,"actionIcon",36,acento="azul"))
-    col=QVBoxLayout();col.setSpacing(5);col.addStretch()
+    welcome.parentWidget().setProperty("boasVindas",True);welcome.parentWidget().setProperty("heroRedesign",True)
+    welcome.addWidget(IconeLabel("settings",35,"actionIcon",54,acento="azul"))
+    col=QVBoxLayout();col.setSpacing(4);col.addStretch()
     titulo=label("Bem-vindo ao WinOptimus","heading");titulo.setWordWrap(True);col.addWidget(titulo)
     self.os=label("Manutenção, otimização e ferramentas para o seu Windows","sub");self.os.setWordWrap(True);col.addWidget(self.os);col.addStretch()
     welcome.addLayout(col,1)
     self.arte_inicio=ilustracao("monitor",280,103);welcome.addWidget(self.arte_inicio)
 
     self.stats=QGridLayout();self.stats.setSpacing(6);l.addLayout(self.stats)
-    for nome,ico,acento in (("CPU","cpu","azul"),("GPU","monitor","violeta"),("Memória RAM","activity","turquesa"),
-                     ("Armazenamento","disk","verde"),("Rede","network","azul")):
+    for nome,ico,acento in (("CPU","cpu","azul"),("GPU","monitor","violeta"),("RAM","activity","verde"),
+                     ("Armazenamento","disk","turquesa"),("Rede","network","azul")):
         f=QFrame();f.setObjectName("card");f.setProperty("telemetria",True)
         # Todos os títulos e valores podem encolher; o gráfico e ícone não
         # devem impor a soma dos textos à largura da grade.
@@ -101,15 +101,15 @@ def dashboard(self,l):
         v.addWidget(a);v.addWidget(d);v.addWidget(c)
         self.metrics.append((f,a,d,c))
     self.central_painel=QBoxLayout(QBoxLayout.LeftToRight);self.central_painel.setSpacing(8);l.addLayout(self.central_painel,1)
-    analise=box(self.central_painel,weight=1);analise.setSpacing(4)
+    analise=box(self.central_painel,weight=1);analise.setSpacing(6);analise.setContentsMargins(14,11,14,11)
     analise.parentWidget().setProperty("blocoInicio",True)
     montar_analise(self,analise)
-    rapido=box(self.central_painel,weight=1);rapido.setSpacing(6)
+    rapido=box(self.central_painel,weight=1);rapido.setSpacing(9);rapido.setContentsMargins(14,11,14,11)
     rapido.parentWidget().setProperty("blocoInicio",True)
     titulo_rapido=label("Ações rápidas","section");titulo_rapido.setProperty("tituloInicio",True)
     topo_rapido=QHBoxLayout();topo_rapido.addWidget(titulo_rapido,1);rapido.addLayout(topo_rapido)
     self.atalhos_grid=QGridLayout();self.atalhos_grid.setSpacing(5);rapido.addLayout(self.atalhos_grid,1)
-    self.atalhos_cards=[_cartao_atalho(self,*item,acento=acento) for item,acento in zip(ATALHOS,("azul","azul","turquesa","azul","violeta","azul","turquesa","violeta"))]
+    self.atalhos_cards=[_cartao_atalho(self,*item,acento=acento) for item,acento in zip(ATALHOS,("azul","azul","azul","azul","azul","azul","azul","azul"))]
     categorias=box(l);categorias.setContentsMargins(12,7,12,7);categorias.setSpacing(5)
     categorias.parentWidget().setProperty("blocoInicio",True)
     alternar=button("Mais",lambda:alternar_categorias());alternar.setToolTip("Todas as categorias");topo_rapido.addWidget(alternar)

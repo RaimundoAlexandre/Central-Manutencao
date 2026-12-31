@@ -38,7 +38,7 @@ class NotaAnalise(QWidget):
         """Desenha arco e valor central com as cores semânticas do tema."""
         p=QPainter(self);p.setRenderHint(QPainter.Antialiasing)
         p.scale(self.width()/88,self.height()/88)
-        r=QRectF(6,6,76,76);p.setPen(QPen(QColor(tom("trilho")),6,Qt.SolidLine,Qt.RoundCap));p.drawArc(r,0,360*16)
+        r=QRectF(6,6,76,76);p.setPen(QPen(QColor(tom("trilho")),9,Qt.SolidLine,Qt.RoundCap));p.drawArc(r,0,360*16)
         cor=QColor(tom("secundario" if self.estado=="neutro" else self.estado))
         if self.nota is not None:
             amplitude=-round(self.nota*360*16/100)
@@ -49,8 +49,8 @@ class NotaAnalise(QWidget):
                 halo.setAlpha(78);p.setPen(QPen(halo,9,Qt.SolidLine,Qt.RoundCap));p.drawArc(r,90*16,amplitude)
             grad=QConicalGradient(r.center(),90)
             grad.setColorAt(0,cor.lighter(120));grad.setColorAt(.5,cor);grad.setColorAt(1,cor.lighter(115))
-            p.setPen(QPen(QBrush(grad),6,Qt.SolidLine,Qt.RoundCap));p.drawArc(r,90*16,amplitude)
-        f=QFont(self.font());f.setPixelSize(25);f.setBold(True);p.setFont(f);p.setPen(cor)
+            p.setPen(QPen(QBrush(grad),9,Qt.SolidLine,Qt.RoundCap));p.drawArc(r,90*16,amplitude)
+        f=QFont(self.font());f.setPixelSize(27);f.setBold(True);p.setFont(f);p.setPen(cor)
         p.drawText(QRectF(4,17,80,35),Qt.AlignCenter,"—" if self.nota is None else str(self.nota))
         f.setPixelSize(11);f.setBold(False);p.setFont(f);p.setPen(QColor(tom("secundario")))
         p.drawText(QRectF(4,51,80,22),Qt.AlignCenter,tr("de 100"))
@@ -62,7 +62,7 @@ class SinalAnalise(QObject):
 
 def montar_analise(self,layout):
     """Monta as duas vistas no mesmo cartão, com rodapé e altura independentes da lista."""
-    header=QHBoxLayout();header.addWidget(IconeLabel("activity",22,acento="azul"));titulo=RotuloElidido("Análise rápida do sistema","section");titulo.setProperty("tituloInicio",True);header.addWidget(titulo,1);layout.addLayout(header)
+    header=QHBoxLayout();titulo=RotuloElidido("Análise do sistema","section");titulo.setProperty("tituloInicio",True);header.addWidget(titulo,1);layout.addLayout(header)
     self.analise_stack=QStackedWidget();self.analise_stack.setMinimumHeight(116)
     self.analise_stack.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);layout.addWidget(self.analise_stack,1)
     resumo=QWidget();r=QHBoxLayout(resumo);r.setContentsMargins(0,2,0,2);r.setSpacing(10)
