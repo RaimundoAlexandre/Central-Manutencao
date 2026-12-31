@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QFrame, QGrid
 from componentes import label, box, button,painel,cartao_grade,IconeLabel,area_interna
 from hardware import TelaHardware
 from idioma import tr
+from ilustracoes import ilustracao
 
 # Explica o escopo e solicita autorização antes da análise do registro.
 def iniciar_registro(self, nome):
@@ -62,38 +63,54 @@ def hardware_detalhes(self, componente):
     dlg.exec()
     dlg.deleteLater()
 
+def capacidade_ram(campos):
+    """Soma somente módulos de capacidade conhecida; nunca apresenta soma parcial como total."""
+    valores=list(campos.values())
+    if not valores:return "Não disponível"
+    if len(valores)==1 and re.fullmatch(r"[0-9.,]+ GiB",valores[0]):return valores[0]
+    capacidades=[re.match(r"^([0-9]+(?:[.,][0-9]+)?) GB(?: |$)",v) for v in valores]
+    if not all(capacidades):return "Capacidade não confirmada"
+    total=sum(float(m.group(1).replace(",",".")) for m in capacidades)
+    return f"{total:g} GB • {len(valores)} módulo(s)"
+
+
 def montar_resumo_hardware(grid,cartoes,largura):
-    """Organiza os dados já consultados em cartões; nenhum sensor ou dado é inventado."""
+    """Visão fiel à proposta: dois cartões principais e grade de componentes."""
     dados=dict(cartoes)
     colunas=3 if largura>=840 else 2
-    icones={"Processador":"cpu","Placa de vídeo":"monitor","Memória RAM":"cpu","Sistema operacional":"monitor","Discos":"disk","Rede":"network","Placa-mãe":"settings","BIOS":"settings"}
+    icones={"Processador":"cpu","Placa de vídeo":"monitor","Memória RAM":"cpu","Discos":"disk","Rede":"network","Placa-mãe":"settings","BIOS":"settings"}
 
-    def construir(titulo,campos,icone,linha,coluna,span=1):
-        """Cada valor permanece selecionável, legível e integral no relatório."""
-        frame=QFrame();frame.setObjectName("card");frame.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
-        corpo=QVBoxLayout(frame);corpo.setContentsMargins(12,9,12,9);corpo.setSpacing(4)
-        topo=QHBoxLayout();topo.setSpacing(7);topo.addWidget(IconeLabel(icone,24,"actionIcon",34))
-        h=label(titulo,"section");h.setWordWrap(True);h.setMinimumWidth(0);topo.addWidget(h,1);corpo.addLayout(topo)
+    def construir(titulo,campos,icone,linha,coluna,span=1,arte=None):
+        frame=QFrame();frame.setObjectName("card")
+        frame.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
+        corpo=QHBoxLayout(frame);corpo.setContentsMargins(12,10,12,10);corpo.setSpacing(10)
+        if arte:
+            corpo.addWidget(ilustracao(arte,126 if arte=="pc" else 48,98 if arte=="pc" else 48),0,Qt.AlignVCenter)
+        else:
+            corpo.addWidget(IconeLabel(icone,24,"actionIcon",36,acento="turquesa" if titulo=="Memória RAM" else "azul"),0,Qt.AlignTop)
+        coluna_texto=QVBoxLayout();coluna_texto.setSpacing(4);corpo.addLayout(coluna_texto,1)
+        h=label(titulo,"heading" if arte else "section");h.setWordWrap(True);h.setMinimumWidth(0);coluna_texto.addWidget(h)
         for i,(chave,valor) in enumerate(campos.items()):
             valor=str(valor or "Não disponível")
-            t=label(valor if chave in ("Modelo","Edição") else f"{chave}: {valor}","heading" if i==0 and chave in ("Modelo","Edição","Adaptador 1") else "sub")
+            t=label(valor if chave in ("Modelo","Edição","Resumo","Total") else f"{chave}: {valor}","actionTitle" if i==0 else "sub")
             t.setWordWrap(True);t.setMinimumWidth(0);t.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
-            t.setTextInteractionFlags(Qt.TextSelectableByMouse);t.setToolTip(valor);corpo.addWidget(t)
-        if not campos:corpo.addWidget(label("Não disponível","sub"))
-        corpo.addStretch();grid.addWidget(frame,linha,coluna,1,span,Qt.AlignTop)
+            t.setTextInteractionFlags(Qt.TextSelectableByMouse);t.setToolTip(valor);coluna_texto.addWidget(t)
+        if not campos:coluna_texto.addWidget(label("Não disponível","sub"))
+        coluna_texto.addStretch()
+        frame.setMinimumHeight(124 if arte else 97)
+        grid.addWidget(frame,linha,coluna,1,span)
         return frame
 
-    # A visão geral destaca componentes reais sem presumir modelo, capacidade ou estado.
-    principais={}
-    for titulo in ("Processador","Placa de vídeo","Memória RAM"):
-        campos=dados.get(titulo,{})
-        v=next(iter(campos.values()),"Não disponível")
-        principais[titulo]=v
-    construir("Meu computador",principais,"monitor",0,0,colunas-1)
-    construir("Sistema operacional",dados.get("Sistema operacional",{}),"monitor",0,colunas-1)
-    outros=[(titulo,campos) for titulo,campos in cartoes if titulo!="Sistema operacional"]
+    cpu=next(iter(dados.get("Processador",{}).values()),"Não disponível")
+    gpu=next(iter(dados.get("Placa de vídeo",{}).values()),"Não disponível")
+    ram=capacidade_ram(dados.get("Memória RAM",{}))
+    construir("Meu computador",{"Modelo":cpu,"Placa de vídeo":gpu,"Memória RAM":ram},"monitor",0,0,colunas-1,arte="pc")
+    construir("Windows",dados.get("Sistema operacional",{}),"monitor",0,colunas-1,arte="windows")
+    ordem=("Processador","Placa de vídeo","Memória RAM","Placa-mãe","Discos","Rede")
+    outros=[(k,dados.get(k,{})) for k in ordem]+[(k,v) for k,v in cartoes if k not in (*ordem,"Sistema operacional")]
     for i,(titulo,campos) in enumerate(outros):
-        construir(titulo,campos,icones.get(titulo,"settings"),1+i//colunas,i%colunas)
+        if titulo=="Memória RAM":campos={"Total":ram,**campos}
+        construir("Armazenamento" if titulo=="Discos" else titulo,campos,icones.get(titulo,"settings"),1+i//colunas,i%colunas)
     for i in range(colunas):grid.setColumnStretch(i,1)
     grid.setRowStretch(1+(len(outros)+colunas-1)//colunas,1)
 

@@ -11,6 +11,7 @@ from catalogo_acoes import NOMES,ICONES
 from idioma import tr
 from sistema import DATA,gpu
 from painel_analise import montar_analise
+from ilustracoes import ilustracao
 import analise_rapida
 
 # A descrição de cada categoria informa o que o painel existente contém.
@@ -72,13 +73,14 @@ def dashboard(self,l):
     self.analise_resultado=analise_rapida.ler_cache(self.analise_cache)
     self.volumes=[]
     # Telemetria leve permanece independente da análise.
-    welcome=box(l,True);welcome.setContentsMargins(10,5,10,5)
+    welcome=box(l,True);welcome.setContentsMargins(14,4,10,4)
     welcome.parentWidget().setProperty("boasVindas",True)
     welcome.addWidget(IconeLabel("monitor",29,"actionIcon",36,acento="azul"))
     col=QVBoxLayout();col.setSpacing(1)
     titulo=label("Bem-vindo ao WinOptimus","heading");titulo.setWordWrap(True);col.addWidget(titulo)
-    self.os=label("Informações do sistema","sub");self.os.setWordWrap(True);col.addWidget(self.os)
+    self.os=label("Manutenção, otimização e ferramentas para o seu Windows","sub");self.os.setWordWrap(True);col.addWidget(self.os)
     welcome.addLayout(col,1)
+    self.arte_inicio=ilustracao("monitor",220,81);welcome.addWidget(self.arte_inicio)
 
     self.stats=QGridLayout();self.stats.setSpacing(6);l.addLayout(self.stats)
     for nome,ico,acento in (("CPU","cpu","azul"),("GPU","monitor","violeta"),("Memória RAM","activity","turquesa"),
@@ -87,13 +89,13 @@ def dashboard(self,l):
         # Todos os títulos e valores podem encolher; o gráfico e ícone não
         # devem impor a soma dos textos à largura da grade.
         f.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
-        v=QVBoxLayout(f);v.setContentsMargins(9,5,9,5);v.setSpacing(2)
+        v=QVBoxLayout(f);v.setContentsMargins(11,8,11,8);v.setSpacing(3)
         top=QHBoxLayout();top.setSpacing(4);top.addWidget(IconeLabel(ico,16,acento=acento));titulo=RotuloElidido(nome,"section");top.addWidget(titulo,1)
         v.addLayout(top)
         a=label("—","metric");a.setProperty("acentoInicio",acento);a.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
         d=RotuloElidido("Aguardando","sub")
         d.setFixedHeight(20)
-        c=Curve(acento=acento);c.setFixedHeight(17)
+        c=Curve(acento=acento);c.setFixedHeight(21)
         self.gauges.append(None)
         v.addWidget(a);v.addWidget(d);v.addWidget(c)
         self.metrics.append((f,a,d,c))
@@ -103,21 +105,22 @@ def dashboard(self,l):
     montar_analise(self,analise)
     rapido=box(self.central_painel,weight=1);rapido.setSpacing(6)
     rapido.parentWidget().setProperty("blocoInicio",True)
-    titulo_rapido=label("Ações rápidas","section");titulo_rapido.setProperty("tituloInicio",True);rapido.addWidget(titulo_rapido)
+    titulo_rapido=label("Ações rápidas","section");titulo_rapido.setProperty("tituloInicio",True)
+    topo_rapido=QHBoxLayout();topo_rapido.addWidget(titulo_rapido,1);rapido.addLayout(topo_rapido)
     self.atalhos_grid=QGridLayout();self.atalhos_grid.setSpacing(5);rapido.addLayout(self.atalhos_grid)
     self.atalhos_cards=[_cartao_atalho(self,*item,acento=acento) for item,acento in zip(ATALHOS,("azul","azul","turquesa","azul","violeta","azul","turquesa","violeta"))]
     rapido.addStretch()
     categorias=box(l);categorias.setContentsMargins(12,7,12,7);categorias.setSpacing(5)
     categorias.parentWidget().setProperty("blocoInicio",True)
-    alternar=button("Todas as categorias",lambda:alternar_categorias());categorias.addWidget(alternar)
+    alternar=button("Mais",lambda:alternar_categorias());alternar.setToolTip("Todas as categorias");topo_rapido.addWidget(alternar)
     from PySide6.QtWidgets import QWidget
     corpo_categorias=QWidget();categorias.addWidget(corpo_categorias)
     self.categorias_grid=QGridLayout(corpo_categorias);self.categorias_grid.setContentsMargins(0,0,0,0);self.categorias_grid.setSpacing(5)
     def alternar_categorias():
         """Expande atalhos secundários sem deslocar os indicadores por padrão."""
         aberto=corpo_categorias.isHidden()
-        corpo_categorias.setVisible(aberto);alternar.setText(tr("Ocultar categorias" if aberto else "Todas as categorias"))
-    corpo_categorias.hide()
+        categorias.parentWidget().setVisible(aberto);corpo_categorias.setVisible(aberto);alternar.setText(tr("Ocultar" if aberto else "Mais"))
+    corpo_categorias.hide();categorias.parentWidget().hide()
     self.categorias_cards=[_cartao_atalho(self,NOMES[k],ICONES[k],None,k,desc,acento) for (k,desc),acento in zip(CATEGORIAS,("azul","violeta","verde","ambar","azul","turquesa","verde","ambar"))]
     foot=box(l,True);self.rodape_painel=foot;foot.setContentsMargins(10,5,10,5)
     foot.parentWidget().setProperty("blocoInicio",True)
@@ -132,7 +135,7 @@ def dashboard(self,l):
 
 def _grade(grid,widgets,colunas):
     for w in widgets:grid.removeWidget(w)
-    for c in range(4):
+    for c in range(5):
         grid.setColumnStretch(c,1 if c<colunas else 0)
         grid.setColumnMinimumWidth(c,0)
     for i,w in enumerate(widgets):grid.addWidget(w,i//colunas,i%colunas)
@@ -141,6 +144,7 @@ def _grade(grid,widgets,colunas):
 def reflow_painel(self,largura):
     """Ajusta os cartões ao espaço real; não recria widgets nem perde seleção."""
     if not hasattr(self,"central_painel"):return
+    self.arte_inicio.setVisible(largura>=760)
     horizontal=largura>=800 and sum(self.central_painel.itemAt(i).minimumSize().width() for i in range(self.central_painel.count()))+8<=largura
     self.central_painel.setDirection(QBoxLayout.LeftToRight if horizontal else QBoxLayout.TopToBottom)
     largura_analise=(largura-8)//2-32 if horizontal else largura-32
@@ -162,7 +166,7 @@ def got_hw(self,r):
     if hasattr(self,"hardware_resumo"):self.hardware_resumo.receber(r)
     if not isinstance(r,dict):
         self.os.setText(tr("Dados indisponíveis"));return
-    self.hw=r;self.os.setText(r.get("Windows") or tr("Dados indisponíveis"))
+    self.hw=r;self.os.setToolTip(r.get("Windows") or tr("Dados indisponíveis"))
 
 
 

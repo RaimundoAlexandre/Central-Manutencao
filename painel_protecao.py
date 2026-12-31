@@ -2,6 +2,9 @@
 from PySide6.QtCore import Qt,QTimer,QElapsedTimer,QRect
 from PySide6.QtGui import QColor,QPainter
 from html import escape
+from ilustracoes import ilustracao
+from PySide6.QtWidgets import QStackedWidget,QBoxLayout
+from componentes import area_interna
 from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QTableWidget,QTableWidgetItem,QAbstractItemView,QPlainTextEdit,QSizePolicy,QPushButton,QFrame,QStyledItemDelegate,QStyleOptionViewItem,QStyle
 from componentes import painel,button,label,barra_progresso,colunas_legiveis,box,IconeLabel
 from desempenho import Tarefa
@@ -38,22 +41,40 @@ class PainelProtecao(QWidget):
         self.setProperty("visualProtecao",True);self.setProperty("visualModerno",True)
         self.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Ignored)
         l=QVBoxLayout(self);l.setContentsMargins(0,0,0,0);l.setSpacing(7)
-        # Escopo explícito: nenhuma indicação de segurança plena antes da consulta.
-        escopo=box(l,True);escopo.setContentsMargins(10,6,10,6)
-        escopo.addWidget(IconeLabel("shield",26,"actionIcon",36))
-        col=QVBoxLayout();col.setSpacing(2);escopo.addLayout(col,1)
-        titulo=label("Auditoria de segurança do Windows","section");titulo.setWordWrap(True);col.addWidget(titulo)
-        desc=label("Verifica Defender, exclusões, persistência e hashes de arquivos sob demanda; consulta portas e regras do Firewall. Complementa o antivírus, não o substitui.","sub")
-        desc.setWordWrap(True);col.addWidget(desc)
-        self.monitor=label("Monitoramento: aguardando primeira consulta.","sub");self.monitor.setWordWrap(True);col.addWidget(self.monitor)
-        superior=QHBoxLayout();l.addLayout(superior)
-        # Usa o mesmo despachante do catálogo/favoritos e a identidade da ação.
-        self.analisar=janela.action("Analisar proteção",style="blue")
-        self.analisar.setText(tr("Analisar proteção"));superior.addWidget(self.analisar)
-        self.eventos_btn=button("Alterações",self.mostrar_eventos);self.eventos_btn.setEnabled(False);superior.addWidget(self.eventos_btn);self.eventos_btn.setToolTip("Alterações recentes nas configurações do Microsoft Defender")
-        self.rede_btn=button("Portas e conexões",self.consultar_rede);superior.addWidget(self.rede_btn)
-        superior.addStretch()
-        self.defender=button("Defender",lambda:self.abrir("windowsdefender:"));superior.addWidget(self.defender)
+        # Visão geral e alertas compartilham o mesmo motor, estado e seleção.
+        topo=QHBoxLayout();l.addLayout(topo)
+        desc=label("Verifica configurações de segurança, alterações e possíveis riscos.","sub");desc.setWordWrap(True);topo.addWidget(desc,1)
+        self.alternar_alertas=button("Ver alertas e evidências",self.alternar_vista,"shield");topo.addWidget(self.alternar_alertas)
+        self.vistas=QStackedWidget();self.vistas.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Expanding);l.addWidget(self.vistas,1)
+        geral=QWidget();g=QBoxLayout(QBoxLayout.LeftToRight,geral);g.setContentsMargins(0,0,0,0);g.setSpacing(8)
+        self.composicao_geral=g;self.vistas.addWidget(area_interna(geral))
+        escopo=box(g,weight=2);escopo.setContentsMargins(15,14,15,14);escopo.setSpacing(9)
+        escopo.addStretch()
+        escopo.addWidget(ilustracao("escudo",116,124),0,Qt.AlignHCenter)
+        self.titulo_protecao=label("Aguardando análise","heading");self.titulo_protecao.setWordWrap(True);self.titulo_protecao.setAlignment(Qt.AlignCenter);escopo.addWidget(self.titulo_protecao)
+        self.estado_protecao=label("Consulte o estado do Windows. A auditoria complementa o antivírus, não o substitui.","sub");self.estado_protecao.setWordWrap(True);self.estado_protecao.setAlignment(Qt.AlignCenter);escopo.addWidget(self.estado_protecao)
+        self.monitor=label("Monitoramento: aguardando primeira consulta.","sub");self.monitor.setWordWrap(True);self.monitor.setAlignment(Qt.AlignCenter);escopo.addWidget(self.monitor)
+        self.analisar=janela.action("Analisar proteção",style="blue");self.analisar.setText(tr("Analisar proteção"));escopo.addWidget(self.analisar)
+        escopo.addStretch()
+        direita=QVBoxLayout();direita.setSpacing(8);g.addLayout(direita,3)
+        for titulo,descricao,icone in (
+            ("Configurações de segurança","Microsoft Defender, exclusões e controle de conta.","shield"),
+            ("Portas e conexões","Conexões de rede e regras do Firewall, sob demanda.","network"),
+            ("Alterações do sistema","Eventos recentes do Defender e configurações verificadas.","settings"),
+            ("Itens de inicialização","Persistência e hashes de arquivos candidatos, sob demanda.","power"),
+        ):
+            row=box(direita,True,weight=1);row.setContentsMargins(12,9,12,9);row.setSpacing(9)
+            row.addWidget(IconeLabel(icone,27,"actionIcon",42),0,Qt.AlignVCenter)
+            col=QVBoxLayout();col.setSpacing(3);row.addLayout(col,1)
+            col.addWidget(label(titulo,"section"));d=label(descricao,"sub");d.setWordWrap(True);col.addWidget(d)
+            if titulo=="Configurações de segurança":
+                self.defender=button("Defender",lambda:self.abrir("windowsdefender:"));row.addWidget(self.defender)
+            elif titulo=="Portas e conexões":
+                self.rede_btn=button("Consultar",self.consultar_rede);row.addWidget(self.rede_btn)
+            elif titulo=="Alterações do sistema":
+                self.eventos_btn=button("Eventos",self.mostrar_eventos);self.eventos_btn.setEnabled(False);row.addWidget(self.eventos_btn)
+        alertas=QWidget();l=QVBoxLayout(alertas);l.setContentsMargins(0,0,0,0);l.setSpacing(7)
+        self.vistas.addWidget(alertas)
         cards=QHBoxLayout();cards.setSpacing(8);l.addLayout(cards)
         for nivel in NIVEIS:
             b=QPushButton();b.setObjectName("cartaoRisco");b.setProperty("nivel",nivel);b.setCheckable(True)
@@ -110,14 +131,25 @@ class PainelProtecao(QWidget):
         self.pendencias_verificar.setEnabled(False);pa.addWidget(self.pendencias_verificar);pend.addLayout(pa)
         self.pendencias_table.itemSelectionChanged.connect(self.selecao_pendencia)
         l.addWidget(self.pendencias_painel,1);self.pendencias_painel.hide()
-        rodape=QHBoxLayout();l.addLayout(rodape)
+        rodape=QHBoxLayout();self.layout().addLayout(rodape)
         self.status=label("Nenhuma alteração automática será aplicada.","sub");self.status.setWordWrap(True);rodape.addWidget(self.status,1)
         self.pendencias_btn=button("Ver pendências",lambda:self.mostrar_pendencias(not self.exibindo_pendencias));self.pendencias_btn.hide();rodape.addWidget(self.pendencias_btn)
-        self.progresso=barra_progresso(12,True,False);self.progresso.hide();l.addWidget(self.progresso)
+        self.progresso=barra_progresso(12,True,False);self.progresso.hide();self.layout().addWidget(self.progresso)
         self.timer=QTimer(self);self.timer.setInterval(60000);self.timer.timeout.connect(self.monitorar)
         self.crono=QElapsedTimer();self.tempo=QTimer(self);self.tempo.setInterval(1000);self.tempo.timeout.connect(self.atualizar_tempo)
         self.msg_atual="";self.rede_resultado=None
         self.selecao()
+    def reflow(self,largura):
+        """Empilha o resumo em janelas estreitas ou fontes ampliadas."""
+        amplo=largura>=800 and self.fontMetrics().height()<24
+        self.composicao_geral.setDirection(QBoxLayout.LeftToRight if amplo else QBoxLayout.TopToBottom)
+
+    def alternar_vista(self):
+        """Alterna entre o escopo ilustrado e a tabela de evidências sem nova consulta."""
+        alertas=self.vistas.currentIndex()==0
+        self.vistas.setCurrentIndex(1 if alertas else 0)
+        self.alternar_alertas.setText("Voltar à visão geral" if alertas else "Ver alertas e evidências")
+
     def iniciar_monitor(self):
         """Primeira consulta adiada e repetição sem sobreposição; somente janela real."""
         self.timer.start();QTimer.singleShot(3000,self.monitorar)
@@ -197,12 +229,19 @@ class PainelProtecao(QWidget):
         n=sum(not self._ignorado(x) and x.risco!="Revisão" for x in todas)
         revisoes=sum(not self._ignorado(x) and x.risco=="Revisão" for x in todas)
         permitidos=sum(self._ignorado(x) for x in todas)
+        if self.analisado:
+            parcial=bool(self.erros_estado or self.erros_scan or self.pendencias or self.pendencias_omitidas)
+            self.titulo_protecao.setText("Alertas identificados" if n else "Análise parcial" if parcial else "Análise concluída")
+        else:
+            self.titulo_protecao.setText("Alertas identificados" if n else "Auditoria pendente")
+        self.estado_protecao.setText(f"{n} alerta(s) • {revisoes} para revisão. A auditoria não certifica ausência de malware.")
         self.resumo.setText(f"{n} alerta(s) • {revisoes} para revisão • {permitidos} autorizado(s)/ignorado(s)" + (" • análise de persistência realizada" if self.analisado else " • análise de persistência pendente") + (" • filtro: "+self.filtro if self.filtro else ""))
         for b in self.janela.nav:
             if b.property("pagina")=="protecao":
                 b.setText("  "+tr("Proteção")+(f" ({n})" if n else ""));break
         self.selecao()
     def mostrar_pendencias(self,mostrar=True):
+        if mostrar and self.vistas.currentIndex()==0:self.alternar_vista()
         self.exibindo_pendencias=bool(mostrar)
         self.table.setVisible(not mostrar);self.detalhe_card.setVisible(not mostrar)
         self.pendencias_painel.setVisible(mostrar)

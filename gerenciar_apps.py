@@ -78,7 +78,7 @@ class TelaProgramas(QDialog):
             numero=label("—","metric");self.resumos[modo]=numero
             if integrado:
                 linha=QHBoxLayout();linha.setSpacing(6);c.addLayout(linha)
-                marca=IconeLabel({"inventario":"package","upgrade":"refresh","espaco":"disk","residuos":"clean"}[modo],22,"actionIcon",32)
+                marca=IconeLabel({"inventario":"package","upgrade":"refresh","espaco":"disk","residuos":"clean"}[modo],26,"actionIcon",38,acento={"inventario":"azul","upgrade":"violeta","espaco":"verde","residuos":"ambar"}[modo])
                 linha.addWidget(marca);linha.addWidget(numero,1)
             else:c.addWidget(numero)
             rotulo=label(titulo,"sub");rotulo.setWordWrap(True);c.addWidget(rotulo)
@@ -86,7 +86,7 @@ class TelaProgramas(QDialog):
                 acento={"inventario":"azul","upgrade":"violeta","espaco":"verde","residuos":"ambar"}[modo]
                 c.parentWidget().setProperty("acentoProgramas",acento);numero.setProperty("acentoProgramas",acento)
                 numero.setToolTip({"inventario":"Registros de instalação do Windows","upgrade":"Atualizações identificadas pelo WinGet","espaco":"Soma estimada informada pelo Registro; pode ser parcial","residuos":"Tamanho identificado na última análise de resíduos"}[modo])
-        topo=QHBoxLayout();l.addLayout(topo)
+        topo=QHBoxLayout();l.addLayout(topo);self.filtros_layout=topo
         self.search=QLineEdit();self.search.setPlaceholderText("Pesquisar nome, versão ou fabricante…");self.search.setClearButtonEnabled(True);topo.addWidget(self.search,1)
         self.abrir_nativos=button("Aplicativos nativos",self.nativos,"package");topo.addWidget(self.abrir_nativos)
         self.selecionar=button("Marcar visíveis",self.marcar_visiveis);topo.addWidget(self.selecionar)

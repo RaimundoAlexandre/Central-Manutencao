@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QBoxLayout,QGridLa
 from componentes import box,label,button,cartao_grade,barra_progresso,IconeLabel
 from consulta_componentes import resumo_cards,mostrar_resumo
 from visual import confirmar
+from ilustracoes import ilustracao
 
 FONTES={
     "ajustes":("Ajustes do Windows","Preferências registradas da conta.","settings"),
@@ -124,7 +125,7 @@ class PainelReversao(QWidget):
         corpo=QWidget();corpo_layout=QVBoxLayout(corpo);corpo_layout.setContentsMargins(0,0,5,0)
         self.composicao=QBoxLayout(QBoxLayout.LeftToRight);corpo_layout.addLayout(self.composicao)
         explicacao=box(self.composicao,weight=1);explicacao.setContentsMargins(12,12,12,12)
-        explicacao.addWidget(IconeLabel("history",50,"actionIcon",70),0,Qt.AlignHCenter)
+        explicacao.addWidget(ilustracao("restauracao",118,104),0,Qt.AlignHCenter)
         titulo=label("Restauração segura","heading");titulo.setWordWrap(True);titulo.setAlignment(Qt.AlignCenter);explicacao.addWidget(titulo)
         texto=label("Desfaça preferências e políticas registradas pelo WinOptimus. Revise cada alteração antes de restaurar.","sub");texto.setWordWrap(True);explicacao.addWidget(texto)
         self.resumos=resumo_cards(explicacao,("Disponíveis","Bloqueios / falhas"))
@@ -132,13 +133,19 @@ class PainelReversao(QWidget):
         lista=QWidget();self.grid=QGridLayout(lista);self.grid.setContentsMargins(0,0,0,0);self.grid.setSpacing(7)
         self.composicao.addWidget(lista,2);corpo_layout.addStretch()
         l.addWidget(area_interna(corpo),1)
-        self.cards={};self.contagens={};self.colunas=2
+        self.cards={};self.contagens={};self.colunas=2;self.categorias_corpo={}
         for i,(fonte,(titulo,desc,icone)) in enumerate(FONTES.items()):
-            c=cartao_grade(self.grid,2*i,titulo,icone);c.setContentsMargins(10,7,10,7);c.setSpacing(4)
-            self.grid.setAlignment(c.parentWidget(),Qt.AlignTop)
-            d=label(desc,"sub");d.setWordWrap(True);c.addWidget(d)
-            cont=label("Aguardando consulta","sub");c.addWidget(cont);self.contagens[fonte]=cont
-            b=QVBoxLayout();b.setSpacing(4);c.addLayout(b);self.cards[fonte]=b
+            quadro=QWidget();c=QVBoxLayout(quadro);c.setContentsMargins(0,0,0,0);c.setSpacing(3)
+            linha=box(c,True);linha.setContentsMargins(10,7,10,7);linha.setSpacing(9)
+            linha.addWidget(IconeLabel(icone,24,"actionIcon",36))
+            texto=QVBoxLayout();texto.setSpacing(2);linha.addLayout(texto,1)
+            t=label(titulo,"section");t.setWordWrap(True);texto.addWidget(t)
+            cont=label("Aguardando consulta","sub");texto.addWidget(cont);self.contagens[fonte]=cont
+            corpo=QWidget();b=QVBoxLayout(corpo);b.setContentsMargins(4,2,4,3);b.setSpacing(4)
+            abrir=button("Ver ›",lambda w=corpo:w.setVisible(w.isHidden()))
+            abrir.setToolTip(desc);linha.addWidget(abrir)
+            c.addWidget(corpo);corpo.hide();self.categorias_corpo[fonte]=corpo
+            self.cards[fonte]=b;self.grid.addWidget(quadro,i,0)
         self.grid.setRowStretch(len(FONTES),1)
         nota=label("Somente alterações registradas são reversíveis aqui. Limpeza, formatação e exclusão de arquivos não são desfeitas.","warning");nota.setWordWrap(True);l.addWidget(nota)
         self.render()

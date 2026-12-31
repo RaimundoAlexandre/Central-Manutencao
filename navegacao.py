@@ -14,6 +14,7 @@ from catalogo_acoes import PAGINAS, INDICES, ICONES, NOMES, SECOES, registros_bu
 from versao import VERSION
 from tela_atualizacao import verificar_atualizacoes
 from tema import ler_tema, aplicar_tema, salvar_tema
+from ilustracoes import ilustracao
 
 # Cria a barra lateral, páginas e atalhos; consultas ao sistema são iniciadas pela janela.
 def montar_interface(self, live):
@@ -175,10 +176,33 @@ def montar_interface(self, live):
                 ("Inicialização","Revise os programas que iniciam com o Windows.",("Inicialização",)),
                 ("Energia","Consulte planos de energia, suspensão e diagnóstico energético.",("Energia",)),
             ):
-                pagina=QWidget();fl=QVBoxLayout(pagina);fl.setContentsMargins(8,8,8,8)
+                pagina=QWidget();fl=QVBoxLayout(pagina);fl.setContentsMargins(8,8,8,8);fl.setSpacing(10)
                 info=label(descricao,"sub");info.setWordWrap(True);fl.addWidget(info)
-                self.grid(fl,nomes,icone);fl.addStretch()
-                tabs.addTab(area_interna(pagina),tr(titulo))
+                if titulo=="Desempenho":
+                    # A proposta mostra uma área de ação; cada ação existente mantém sua revisão.
+                    painel=box(fl);painel.setContentsMargins(14,14,14,14);painel.setSpacing(8)
+                    composicao=QBoxLayout(QBoxLayout.LeftToRight);painel.addLayout(composicao);self.desempenho_composicao=composicao
+                    hero=QVBoxLayout();hero.setSpacing(7);composicao.addLayout(hero,2)
+                    hero.addWidget(ilustracao("velocimetro",136,104),0,Qt.AlignHCenter)
+                    t=label("Desempenho do sistema","heading");t.setWordWrap(True);hero.addWidget(t)
+                    d=label("Avalie e revise ajustes adequados ao seu computador, sem mudanças automáticas.","sub");d.setWordWrap(True);hero.addWidget(d)
+                    escolhas=QVBoxLayout();escolhas.setSpacing(8);composicao.addLayout(escolhas,3)
+                    for nome,explica,ico in (
+                        ("Avaliar desempenho do computador","Execute a avaliação do Windows e consulte os resultados.","activity"),
+                        ("Manutenção personalizada","Escolha os itens de manutenção e revise antes de aplicar.","clean"),
+                        ("Jogos e gráficos","Revise as configurações existentes de jogos e gráficos.","game"),
+                    ):
+                        row=box(escolhas,True);row.setContentsMargins(9,8,9,8);row.setSpacing(8)
+                        row.addWidget(IconeLabel(ico,24,"actionIcon",34))
+                        col=QVBoxLayout();col.setSpacing(4);row.addLayout(col,1)
+                        acao=self.action(nome,ico,"blue" if nome=="Manutenção personalizada" else "")
+                        acao.setText({"Avaliar desempenho do computador":"Avaliar desempenho","Manutenção personalizada":"Revisar manutenção","Jogos e gráficos":"Jogos e gráficos"}[nome]);acao.setToolTip(nome)
+                        col.addWidget(acao);d=label(explica,"sub");d.setWordWrap(True);col.addWidget(d)
+                    rodape=QHBoxLayout();fl.addLayout(rodape);rodape.addStretch()
+                    rodape.addWidget(button("Revisar alterações e restaurar",lambda:self.go("reversao"),"history"))
+                else:
+                    self.grid(fl,nomes,icone)
+                fl.addStretch();tabs.addTab(area_interna(pagina),tr(titulo))
             self.painel_otimizacoes=PainelOtimizacoes(self)
             self.ajustes_paginas=[]
             for titulo in ("Personalização","Privacidade"):
@@ -349,6 +373,8 @@ def reflow(self):
     reflow_painel(self, largura)
     if hasattr(self,"hardware_resumo"):self.hardware_resumo.reflow(largura-20)
     if hasattr(self,"painel_reversao"):self.painel_reversao.reflow(largura)
+    if hasattr(self,"painel_protecao"):self.painel_protecao.reflow(largura)
+    if hasattr(self,"desempenho_composicao"):self.desempenho_composicao.setDirection(QBoxLayout.LeftToRight if largura>=800 and self.fontMetrics().height()<24 else QBoxLayout.TopToBottom)
     if hasattr(self,"painel_otimizacoes"):self.painel_otimizacoes.reflow(largura-30)
     if hasattr(self,"painel_rede"):self.painel_rede.reflow(largura+12)
     if hasattr(self,"painel_programas"):self.painel_programas.reflow(largura)

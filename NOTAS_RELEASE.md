@@ -1,3 +1,10 @@
+## WinOptimus 1.4.34 — padrão visual ilustrado
+
+- Seis setores reorganizados conforme a proposta aprovada, com ilustrações locais originais e compatibilidade com os dois temas.
+- Hardware: soma de módulos conhecidos, sem apresentar capacidade parcial como total.
+- Programas: abas antes dos filtros; Proteção: visão geral de escopo e evidências separadas; Reversão: categorias expansíveis.
+- Otimização mantém as ações reais e revisões existentes, sem opções fictícias ou alterações automáticas.
+
 ## WinOptimus 1.4.33 — novo padrão visual
 
 - Identidade visual com superfícies azul-petróleo discretas, acentos semânticos e navegação compacta, nos dois temas.

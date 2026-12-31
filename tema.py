@@ -48,7 +48,8 @@ QWidget{color:@texto@;font:13px 'Segoe UI';}
 QWidget#root,QWidget#page,QDialog,QMessageBox,QInputDialog,QFileDialog{background:@fundo@}
 QFrame#side{background:@lateral@;border:1px solid @borda@;border-radius:8px}
 QScrollArea#navScroll,QScrollArea#navScroll > QWidget,QWidget#navBody{background:@lateral@;border:none}
-QFrame#card{background:@cartao@;border:1px solid @borda@;border-radius:8px}
+QFrame#card{background:@cartao@;border:1px solid @borda@;border-radius:10px}
+QLabel#ilustracaoRedesign{background:transparent;border:0}
 QFrame#stripe{background:@alternado@;border-radius:4px}
 QLabel#heading{font-size:20px;font-weight:600;color:@titulo@}
 QLabel#section{font-size:14px;font-weight:600;color:@secao@;padding-top:3px}
@@ -76,7 +77,7 @@ QLabel#actionDescription{color:@secundario@;font-size:11px}
 QPushButton#nav{background:transparent;text-align:left;border:1px solid transparent;padding:5px 10px}
 QPushButton#nav:hover,QPushButton#nav:checked{background:@selecao@;color:@texto@;border-color:@borda@}
 QPushButton#nav:focus{border-color:@foco@}
-QPushButton#blue{background:@primario@;border:1px solid @primario@;color:@botao_texto@;font-weight:600}
+QPushButton#blue{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 @primario_hover@,stop:1 @primario@);border:1px solid @primario@;color:@botao_texto@;font-weight:600}
 QPushButton#blue:hover{background:@primario_hover@;border-color:@foco@}
 QPushButton#blue:focus,QPushButton#danger:focus{border-color:@foco@}
 QPushButton:disabled,QPushButton#blue:disabled,QPushButton#danger:disabled,QPushButton#action:disabled,
@@ -148,7 +149,7 @@ def _folha_inicio(valor, icones):
     hover = "#1d527f" if escuro else "#dcecff"
     foco = PALETAS[valor]["foco"]
     raiz = 'QWidget[visualInicio="true"]'
-    onda = 'background-image:url("' + (icones/"onda-inicio.svg").as_posix() + '");background-position:bottom right;background-repeat:no-repeat;' if escuro else ''
+    onda = ""  # A arte original é um recurso local de tamanho controlado.
     css = f"""
 {raiz}{{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {fundo},stop:1 {ultimo})}}
 {raiz} QFrame#card[blocoInicio="true"]{{background:qlineargradient(x1:0,y1:0,x2:.9,y2:1,stop:0 {brilho},stop:.65 {card},stop:1 {card});border:1px solid {borda};border-radius:8px}}

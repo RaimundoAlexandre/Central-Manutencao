@@ -16,3 +16,17 @@ Base do lote: candidato 1.4.32 (5094b70f), CI Windows aprovado, ainda não publi
 Referências técnicas reutilizadas: [Qt Style Sheets](https://doc.qt.io/qt-6/stylesheet-reference.html), [Qt Layout Management](https://doc.qt.io/qt-6/layout.html), [Qt Model/View](https://doc.qt.io/qt-6/model-view-programming.html), `docs/MODERNIZACAO.md`, `docs/PLANEJAMENTO_VISUAL_1431.md`. As soluções comprovadas do próprio WinOptimus são a base; nenhuma cópia de interface proprietária.
 
 Validação: sintaxe e diff local; regressões e capturas dos widgets reais nos dois temas via Windows CI, sem publicação intermediária. Revisão manual das capturas antes de liberar.
+
+## Correção de fidelidade — candidato 1.4.34
+A 1.4.33 foi rejeitada pelo criador por não reproduzir a composição ilustrada. O padrão oficial é a imagem aprovada, não a anterior folha QSS. Recursos PNG extraídos da própria proposta (sem dados/texto da maquete), com bordas suavizadas, incluídos na pasta `icones/redesign` já empacotada pelo instalador. A arte é decorativa, nunca evidência de configuração ou desempenho. Não há novos motores nem dependências.
+
+| Setor | Correção | Aceitação visual/funcional |
+|---|---|---|
+| Início | Banner ilustrado, cinco indicadores, análise circular e 8 atalhos; categorias no botão Mais | Comparar proporções, arte, hierarquia e acesso a todas as ações |
+| Hardware | PC e Windows ilustrados; seis cartões ordenados, soma de módulos conhecida | Verificar 2 × 8 GB = 16 GB; relatório integral e dados parciais |
+| Programas | Métricas coloridas, abas antes dos filtros, ações preservadas | Conferir filtros, ordenação, seleção e ações |
+| Proteção | Escudo e quatro cartões de escopo com ações reais; evidências em vista separada | Não certificar segurança; monitoramento e seleção preservados |
+| Otimização | Velocímetro, composição de duas áreas, atalhos reais e revisão segura | Não mostrar ajustes inexistentes; abas e seleção mantidas |
+| Reversão | Arte de restauração, categorias expansíveis e contagens reais | Abrir registros e revisar cada restauração; nenhuma execução automática |
+
+Validação Windows: reutilizar a matriz e capturas já presentes no teste do painel, com prova de carregamento das seis imagens e cálculo da memória. Publicação bloqueada até comparar capturas renderizadas com a proposta; nenhum resultado visual deve ser afirmado a partir de testes estáticos.

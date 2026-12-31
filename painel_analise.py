@@ -26,7 +26,7 @@ class NotaAnalise(QWidget):
     """Indicador circular sem percentuais fictícios; responde ao tema ativo."""
     def __init__(self):
         super().__init__()
-        self.nota=None;self.estado="neutro";self.setFixedSize(88,88)
+        self.nota=None;self.estado="neutro";self.setFixedSize(112,112)
         self.setAccessibleName(tr("Índice de diagnóstico"))
         self.setToolTip(tr("OK vale 1, atenção 0,5 e falha 0. Informações e consultas inconclusivas não entram na nota."))
     def definir(self,nota,estado):
@@ -37,6 +37,7 @@ class NotaAnalise(QWidget):
     def paintEvent(self,event):
         """Desenha arco e valor central com as cores semânticas do tema."""
         p=QPainter(self);p.setRenderHint(QPainter.Antialiasing)
+        p.scale(self.width()/88,self.height()/88)
         r=QRectF(6,6,76,76);p.setPen(QPen(QColor(tom("trilho")),6,Qt.SolidLine,Qt.RoundCap));p.drawArc(r,0,360*16)
         cor=QColor(tom("secundario" if self.estado=="neutro" else self.estado))
         if self.nota is not None:
@@ -62,7 +63,7 @@ class SinalAnalise(QObject):
 def montar_analise(self,layout):
     """Monta as duas vistas no mesmo cartão, com rodapé e altura independentes da lista."""
     header=QHBoxLayout();header.addWidget(IconeLabel("activity",22,acento="azul"));titulo=RotuloElidido("Análise rápida do sistema","section");titulo.setProperty("tituloInicio",True);header.addWidget(titulo,1);layout.addLayout(header)
-    self.analise_stack=QStackedWidget();self.analise_stack.setMinimumHeight(98)
+    self.analise_stack=QStackedWidget();self.analise_stack.setMinimumHeight(116)
     self.analise_stack.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);layout.addWidget(self.analise_stack,1)
     resumo=QWidget();r=QHBoxLayout(resumo);r.setContentsMargins(0,2,0,2);r.setSpacing(10)
     self.analise_nota=NotaAnalise();r.addWidget(self.analise_nota,0,Qt.AlignVCenter)

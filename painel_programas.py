@@ -86,10 +86,13 @@ class PainelProgramas(TelaProgramas):
         self.filtro.currentIndexChanged.connect(self.filtrar)
         self.ordem=QComboBox();self.ordem.addItems(["Nome (A–Z)","Nome (Z–A)","Versão"])
         self.ordem.currentIndexChanged.connect(self.ordenar)
-        topo=self.search.parentWidget().layout().itemAt(2).layout()
+        topo=self.filtros_layout
         # A busca e os filtros compartilham uma linha; em telas menores a tabela adapta colunas.
         if topo is not None:
             topo.insertWidget(1,self.filtro);topo.insertWidget(2,self.ordem)
+            self.layout().removeItem(topo)
+            topo.setParent(None)
+            self.tabs.widget(0).layout().insertLayout(0,topo)
         self.controls[0].setText("Atualizar")
         self.controls[0].setToolTip("Atualiza o inventário e as identificações WinGet")
         self.controls[7].setText("Analisar resíduos")

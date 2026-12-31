@@ -111,6 +111,8 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
             analisar.reset_mock()
             w.start("Analisar proteção");analisar.assert_called_once()
     assert w.pagina_atual=="protecao"
+    assert pp.vistas.currentIndex()==0
+    pp.alternar_alertas.click();assert pp.vistas.currentIndex()==1
     pp.modo="monitor"
     pp.receber({"status":{"AntivirusEnabled":True,"RealTimeProtectionEnabled":True},
                 "pref":{"path":["C:\\","D:\\"],"process":[],"ext":[]},"erros":[]})
@@ -173,6 +175,7 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
     assert not pp.pendencias and pp.hashes_verificados==11 and "Análise parcial" not in pp.status.text()
     assert pp.table.rowCount()==alertas
     pp.mostrar_pendencias(False);assert not pp.exibindo_pendencias
+    pp.alternar_alertas.click();assert pp.vistas.currentIndex()==0
     w.go("inicio")
     # Um clique inicia um worker; cliques repetidos não disparam outro.
     with patch.object(w,"worker") as worker:
@@ -207,7 +210,7 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
     dlg.aceitar();assert dlg.escolha=="Energia"
     dlg.deleteLater()
     # Dados simulados claros para inspeção; nenhum resultado vem de consulta real.
-    w.got_hw({"Windows":"Windows 11 • dados simulados","CPU":"AMD Ryzen 5 5500","RAM":"16 GB","GPU":"GPU de teste"})
+    w.got_hw({"Windows":"Windows 11 • dados simulados","CPU":"AMD Ryzen 5 5500","RAM":"8 GB 2667 MT/s, 8 GB 2667 MT/s","GPU":"GPU de teste"})
     w.got_sensor(({"uso":42,"temp":46},[("C:",512*2**30,250*2**30),("D:",1024*2**30,800*2**30)]))
     with patch.object(w,"worker"):
         w.counter=1;w.reading=False;w.tick()
@@ -225,6 +228,13 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
     mostrar_analise(w,visual_dados)
     # O redesenho utiliza o inventário real já recebido e os mesmos IDs de ações.
     assert w.hardware_resumo.dados["CPU"]=="AMD Ryzen 5 5500"
+    from detalhes import capacidade_ram,cartoes_hardware
+    assert capacidade_ram(dict(cartoes_hardware(w.hardware_resumo.dados))["Memória RAM"])=="16 GB • 2 módulo(s)"
+    assert capacidade_ram({"Módulo 1":"8 GB","Módulo 2":"N/D"})=="Capacidade não confirmada"
+    from ilustracoes import PASTA
+    from PySide6.QtGui import QPixmap
+    for nome in ("pc","monitor","escudo","velocimetro","restauracao","windows"):
+        assert not QPixmap(str(PASTA/(nome+".png"))).isNull(),nome
     w.go("sistema");assert w.sistema_tabs.count()==2
     w.sistema_tabs.setCurrentIndex(1);w.sistema_tabs.setCurrentIndex(0)
     w.go("otimizacao");tabs=w.otimizacao_tabs;p=w.painel_otimizacoes
