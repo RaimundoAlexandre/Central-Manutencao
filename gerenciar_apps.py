@@ -79,9 +79,9 @@ class TelaProgramas(QDialog):
             if integrado:
                 linha=QHBoxLayout();linha.setSpacing(6);c.addLayout(linha)
                 marca=IconeLabel({"inventario":"package","upgrade":"refresh","espaco":"disk","residuos":"clean"}[modo],26,"actionIcon",38,acento={"inventario":"azul","upgrade":"violeta","espaco":"verde","residuos":"ambar"}[modo])
-                linha.addWidget(marca);linha.addWidget(numero,1)
-            else:c.addWidget(numero)
-            rotulo=label(titulo,"sub");rotulo.setWordWrap(True);c.addWidget(rotulo)
+                linha.addWidget(marca);dados=QVBoxLayout();dados.setSpacing(2);linha.addLayout(dados,1);dados.addWidget(numero)
+            else:c.addWidget(numero);dados=c
+            rotulo=label(titulo,"sub");rotulo.setWordWrap(True);dados.addWidget(rotulo)
             if integrado:
                 acento={"inventario":"azul","upgrade":"violeta","espaco":"verde","residuos":"ambar"}[modo]
                 c.parentWidget().setProperty("acentoProgramas",acento);numero.setProperty("acentoProgramas",acento)

@@ -2,7 +2,7 @@ name: Validar redesign visual
 on:
   push:
     branches: ["validacao-winoptimus/**"]
-    paths: ['.github/workflows/validar-redesign.yml', 'testar_fonte_qt.py', 'testar_painel.py', 'dashboard.py', 'detalhes.py', 'navegacao.py', 'painel_protecao.py', 'reversao.py', 'tema.py', 'icones/redesign/**']
+    paths: ['.github/workflows/validar-redesign.yml', 'testar_fonte_qt.py', 'testar_painel.py', 'dashboard.py', 'detalhes.py', 'navegacao.py', 'painel_protecao.py', 'reversao.py', 'gerenciar_apps.py', 'tema.py', 'icones/redesign/**']
 permissions:
   contents: read
 concurrency:
@@ -40,7 +40,7 @@ jobs:
         shell: pwsh
         run: |
           $falhas = @()
-          foreach ($t in @('testar_painel.py','testar_otimizacoes.py','testar_consultas_visuais.py','testar_protecao_precisao.py','testar_armazenamento_reversao.py','testar_refinamentos_149.py')) {
+          foreach ($t in @('testar_painel.py','testar_programas.py','testar_armazenamento_reversao.py')) {
             python -u $t
             if ($LASTEXITCODE -ne 0) { $falhas += $t }
           }

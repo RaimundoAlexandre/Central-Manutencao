@@ -46,7 +46,8 @@ def _cartao_atalho(self,titulo,icone,acao,pagina,descricao=None,acento="azul"):
     b.setFixedHeight(56 if descricao is not None else 62)
     l=QHBoxLayout(b) if descricao is not None else QVBoxLayout(b)
     l.setContentsMargins(7,4,7,4);l.setSpacing(3)
-    ic=IconeLabel(icone,25,"actionIcon",32 if descricao is not None else 28,acento=acento)
+    ic=IconeLabel(icone,25 if descricao is not None else 30,"actionIcon",32 if descricao is not None else 40,acento=acento)
+    if descricao is None:l.addStretch()
     l.addWidget(ic,0,Qt.AlignVCenter if descricao is not None else Qt.AlignHCenter)
     nome=label(titulo,"actionTitle");nome.setWordWrap(True)
     nome.setAlignment(Qt.AlignLeft|Qt.AlignVCenter if descricao is not None else Qt.AlignCenter)
@@ -58,7 +59,7 @@ def _cartao_atalho(self,titulo,icone,acao,pagina,descricao=None,acento="azul"):
         b.setToolTip(tr(descricao))
     else:
         # Reserve duas linhas completas: o tamanho fixo de 62 px cortava o título.
-        l.addWidget(nome,1)
+        l.addWidget(nome);l.addStretch()
         b.titulo_atalho=nome;b.icone_atalho=ic
         b.setToolTip(tr(titulo))
     for w in (ic,nome):w.setAttribute(Qt.WA_TransparentForMouseEvents)
@@ -76,9 +77,9 @@ def dashboard(self,l):
     welcome=box(l,True);welcome.setContentsMargins(14,4,10,4)
     welcome.parentWidget().setProperty("boasVindas",True)
     welcome.addWidget(IconeLabel("monitor",29,"actionIcon",36,acento="azul"))
-    col=QVBoxLayout();col.setSpacing(1)
+    col=QVBoxLayout();col.setSpacing(5);col.addStretch()
     titulo=label("Bem-vindo ao WinOptimus","heading");titulo.setWordWrap(True);col.addWidget(titulo)
-    self.os=label("Manutenção, otimização e ferramentas para o seu Windows","sub");self.os.setWordWrap(True);col.addWidget(self.os)
+    self.os=label("Manutenção, otimização e ferramentas para o seu Windows","sub");self.os.setWordWrap(True);col.addWidget(self.os);col.addStretch()
     welcome.addLayout(col,1)
     self.arte_inicio=ilustracao("monitor",280,103);welcome.addWidget(self.arte_inicio)
 
@@ -149,13 +150,15 @@ def reflow_painel(self,largura):
     largura_analise=(largura-8)//2-32 if horizontal else largura-32
     botoes=self.analise_detalhes.sizeHint().width()+self.analisar_btn.sizeHint().width()+8
     self.analise_bottom.setDirection(QBoxLayout.LeftToRight if largura_analise>=botoes else QBoxLayout.TopToBottom)
+    nota=144 if horizontal and largura_analise>=360 else 112
+    self.analise_nota.setFixedSize(nota,nota);self.analise_stack.setMinimumHeight(nota+4)
     # No rodapé compacto, evita que um botão longo concorra com as duas
     # informações de status. Em 16:9 conserva o rodapé horizontal.
     self.rodape_painel.setDirection(QBoxLayout.LeftToRight if largura>=680 else QBoxLayout.TopToBottom)
     cols=4 if largura>=850 or not horizontal and largura>=510 else 2
     for b in self.atalhos_cards:
         fm=b.titulo_atalho.fontMetrics()
-        altura=max(62,8+3+b.icone_atalho.height()+2*fm.lineSpacing())
+        altura=max(72,8+6+b.icone_atalho.height()+2*fm.lineSpacing())
         b.setMinimumHeight(altura);b.setMaximumHeight(16777215 if horizontal else altura)
         b.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Expanding if horizontal else QSizePolicy.Fixed)
     _grade(self.atalhos_grid,self.atalhos_cards,cols)

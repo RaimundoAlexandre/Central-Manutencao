@@ -214,7 +214,7 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
     dlg.aceitar();assert dlg.escolha=="Energia"
     dlg.deleteLater()
     # Dados simulados claros para inspeção; nenhum resultado vem de consulta real.
-    w.got_hw({"Windows":"Windows 11 • dados simulados","CPU":"AMD Ryzen 5 5500","RAM":"8 GB 2667 MT/s, 8 GB 2667 MT/s","GPU":"GPU de teste"})
+    w.got_hw({"Windows":"Windows 11 • dados simulados","CPU":"AMD Ryzen 5 5500","RAM":"8 GB 2667 MT/s, 8 GB 2667 MT/s","GPU":"GPU de teste | driver 32.0.0.0","Placa-mãe":"Placa de teste","Discos":"NVMe 512 GB","Rede":"Adaptador de teste"})
     w.got_sensor(({"uso":42,"temp":46},[("C:",512*2**30,250*2**30),("D:",1024*2**30,800*2**30)]))
     with patch.object(w,"worker"):
         w.counter=1;w.reading=False;w.tick()

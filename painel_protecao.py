@@ -50,7 +50,7 @@ class PainelProtecao(QWidget):
         self.composicao_geral=g;self.vistas.addWidget(area_interna(geral))
         escopo=box(g,weight=2);escopo.setContentsMargins(15,14,15,14);escopo.setSpacing(9)
         escopo.addStretch()
-        escopo.addWidget(ilustracao("escudo",116,124),0,Qt.AlignHCenter)
+        escopo.addWidget(ilustracao("escudo",146,155),0,Qt.AlignHCenter)
         self.titulo_protecao=label("Aguardando análise","heading");self.titulo_protecao.setWordWrap(True);self.titulo_protecao.setAlignment(Qt.AlignCenter);escopo.addWidget(self.titulo_protecao)
         self.estado_protecao=label("Consulte o estado do Windows. A auditoria complementa o antivírus, não o substitui.","sub");self.estado_protecao.setWordWrap(True);self.estado_protecao.setAlignment(Qt.AlignCenter);escopo.addWidget(self.estado_protecao)
         self.monitor=label("Monitoramento: aguardando primeira consulta.","sub");self.monitor.setWordWrap(True);self.monitor.setAlignment(Qt.AlignCenter);escopo.addWidget(self.monitor)
@@ -65,9 +65,9 @@ class PainelProtecao(QWidget):
         ):
             row=box(direita,True,weight=1);row.setContentsMargins(12,9,12,9);row.setSpacing(9)
             row.addWidget(IconeLabel(icone,27,"actionIcon",42),0,Qt.AlignVCenter)
-            col=QVBoxLayout();col.setSpacing(3);row.addLayout(col,1)
+            col=QVBoxLayout();col.setSpacing(4);row.addLayout(col,1);col.addStretch()
             t=label(titulo,"section");t.setWordWrap(True);t.setMinimumWidth(0);col.addWidget(t)
-            d=label(descricao,"sub");d.setWordWrap(True);d.setMinimumWidth(0);col.addWidget(d)
+            d=label(descricao,"sub");d.setWordWrap(True);d.setMinimumWidth(0);col.addWidget(d);col.addStretch()
             if titulo=="Configurações de segurança":
                 self.defender=button("Defender",lambda:self.abrir("windowsdefender:"));row.addWidget(self.defender)
             elif titulo=="Portas e conexões":

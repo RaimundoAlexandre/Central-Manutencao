@@ -78,6 +78,7 @@ def montar_interface(self, live):
     for chave,nome,icone in PAGINAS:
         w = QWidget()
         w.setObjectName("page")
+        if chave in ("inicio","sistema","programas","protecao","otimizacao","reversao"):w.setProperty("visualRedesign",True)
         l = QVBoxLayout(w)
         l.setContentsMargins(10, 8, 10, 8)
         l.setSpacing(8)
@@ -182,23 +183,28 @@ def montar_interface(self, live):
                     # A proposta mostra uma área de ação; cada ação existente mantém sua revisão.
                     painel=box(fl,weight=1);painel.setContentsMargins(14,14,14,14);painel.setSpacing(8)
                     composicao=QBoxLayout(QBoxLayout.LeftToRight);painel.addLayout(composicao);self.desempenho_composicao=composicao
-                    hero=QVBoxLayout();hero.setSpacing(7);composicao.addLayout(hero,2)
-                    hero.addStretch()
-                    hero.addWidget(ilustracao("velocimetro",176,136),0,Qt.AlignHCenter)
-                    t=label("Desempenho do sistema","heading");t.setWordWrap(True);hero.addWidget(t)
-                    d=label("Avalie e revise ajustes adequados ao seu computador, sem mudanças automáticas.","sub");d.setWordWrap(True);hero.addWidget(d);hero.addStretch()
+                    hero=QHBoxLayout();hero.setSpacing(14);composicao.addLayout(hero,2)
+                    hero.addWidget(ilustracao("velocimetro",132,104),0,Qt.AlignVCenter)
+                    texto_hero=QVBoxLayout();texto_hero.setSpacing(6);hero.addLayout(texto_hero,1);texto_hero.addStretch()
+                    t=label("Desempenho do sistema","heading");t.setWordWrap(True);texto_hero.addWidget(t)
+                    d=label("Avalie e revise ajustes adequados ao seu computador, sem mudanças automáticas.","sub");d.setWordWrap(True);texto_hero.addWidget(d);texto_hero.addStretch()
                     escolhas=QVBoxLayout();escolhas.setSpacing(8);composicao.addLayout(escolhas,3)
                     for nome,explica,ico in (
                         ("Avaliar desempenho do computador","Execute a avaliação do Windows e consulte os resultados.","activity"),
                         ("Manutenção personalizada","Escolha os itens de manutenção e revise antes de aplicar.","clean"),
                         ("Jogos e gráficos","Revise as configurações existentes de jogos e gráficos.","game"),
                     ):
-                        row=box(escolhas,True,weight=1);row.setContentsMargins(9,8,9,8);row.setSpacing(8)
-                        row.addWidget(IconeLabel(ico,24,"actionIcon",34))
-                        col=QVBoxLayout();col.setSpacing(4);row.addLayout(col,1)
-                        acao=self.action(nome,ico,"blue" if nome=="Manutenção personalizada" else "")
-                        acao.setText({"Avaliar desempenho do computador":"Avaliar desempenho","Manutenção personalizada":"Revisar manutenção","Jogos e gráficos":"Jogos e gráficos"}[nome]);acao.setToolTip(nome)
-                        col.addWidget(acao);d=label(explica,"sub");d.setWordWrap(True);col.addWidget(d)
+                        acao=self.action(nome,ico)
+                        acao.setText("");acao.setObjectName("action");acao.setAccessibleName(nome);acao.setToolTip(nome)
+                        acao.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Expanding);acao.setMinimumHeight(76)
+                        row=QHBoxLayout(acao);row.setContentsMargins(12,8,12,8);row.setSpacing(10)
+                        marca=IconeLabel(ico,28,"actionIcon",42);row.addWidget(marca,0,Qt.AlignVCenter)
+                        col=QVBoxLayout();col.setSpacing(4);row.addLayout(col,1);col.addStretch()
+                        t=label({"Avaliar desempenho do computador":"Avaliar desempenho","Manutenção personalizada":"Revisar manutenção","Jogos e gráficos":"Jogos e gráficos"}[nome],"section");t.setWordWrap(True);col.addWidget(t)
+                        d=label(explica,"sub");d.setWordWrap(True);col.addWidget(d);col.addStretch()
+                        seta=label("›","heading");row.addWidget(seta,0,Qt.AlignVCenter)
+                        for filho in (marca,t,d,seta):filho.setAttribute(Qt.WA_TransparentForMouseEvents)
+                        escolhas.addWidget(acao,1)
                     rodape=QHBoxLayout();fl.addLayout(rodape);rodape.addStretch()
                     rodape.addWidget(button("Restaurar alterações",lambda:self.go("reversao"),"history"))
                 else:

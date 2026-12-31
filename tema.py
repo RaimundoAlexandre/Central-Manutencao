@@ -61,6 +61,11 @@ QLabel[estado="neutro"],QLabel#section[estado="neutro"],QLabel#heading[estado="n
 QLabel#brand{font-size:16px;font-weight:600;color:@titulo@}
 QLabel#metric{font-size:22px;font-weight:bold;color:@acento@}
 QLabel#sub{color:@secundario@;font-size:12px}
+QWidget[visualRedesign="true"] QLabel#heading{font-size:22px;font-weight:700}
+QWidget[visualRedesign="true"] QLabel#section{font-size:15px;font-weight:700;color:@titulo@}
+QWidget[visualRedesign="true"] QLabel#sub{font-size:13px}
+QWidget[visualRedesign="true"] QLabel#metric{font-size:26px}
+QWidget[visualRedesign="true"] QLabel#actionTitle{font-size:14px;font-weight:600}
 QPushButton,QComboBox,QLineEdit,QSpinBox,QDoubleSpinBox{background:@superficie@;border:1px solid @borda@;border-radius:7px;padding:6px 10px}
 QPushButton:hover,QComboBox:hover{background:@hover@;border-color:@foco@}
 QPushButton:pressed{background:@selecao@}
