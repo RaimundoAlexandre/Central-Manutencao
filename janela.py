@@ -70,6 +70,7 @@ class Window(QWidget):
         self.prev = None
         self.montar_interface(live)
         if live:
+            self.painel_protecao.iniciar_monitor()
             self.worker(inventory, self.got_hw)
             self.timer = QTimer(self)
             self.timer.timeout.connect(self.tick)
@@ -97,6 +98,12 @@ class Window(QWidget):
 
     # Bloqueia o fechamento enquanto houver operação ativa; não interrompe comandos do Windows.
     def closeEvent(self, e):
+        protecao=getattr(self,"painel_protecao",None)
+        if protecao and protecao.job:
+            protecao.parar_monitor()
+            e.ignore()
+            self.status.setText("Aguarde a consulta de proteção terminar.");self.status.show()
+            QTimer.singleShot(500,self.close);return
         painel_apps=getattr(self,"painel_programas",None)
         if painel_apps and (painel_apps.job or getattr(painel_apps.nativos_ui,"job",None)):
             e.ignore();self.status.setText("Aguarde a operação em Programas.");self.status.show();return
@@ -108,8 +115,11 @@ class Window(QWidget):
                 QTimer.singleShot(500, self.close)
         elif self.fila_espera:
             if not self.confirm("Descartar as operações que aguardam na fila e fechar?","Fechar"):
-                e.ignore();return
+                e.ignore()
+                if protecao and self.live and not protecao.timer.isActive():protecao.iniciar_monitor()
+                return
             self.fila_espera.clear()
+        if e.isAccepted() and protecao:protecao.parar_monitor()
 
 
     # Reorganiza a grade quando o tamanho da janela muda.

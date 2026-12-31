@@ -145,4 +145,74 @@ class ApresentacaoEventos(unittest.TestCase):
         self.assertIn("Sucesso",textos[0]);self.assertNotIn("Sucesso",textos[1])
         self.assertIn("2 registros semelhantes",textos[2]);self.assertNotIn("semelhantes",textos[4])
 
+class Protecao(unittest.TestCase):
+    """Regressões de detecção, correção individual, limites e objeto de arquivo seguro."""
+    def test_exclusoes_e_status_sem_falso_sucesso(self):
+        import protecao as p
+        r={"status":{"AntivirusEnabled":True,"RealTimeProtectionEnabled":False,"IsTamperProtected":False},
+           "pref":{"path":["C:\\",r"D:\Projetos"],"process":["powershell.exe"],"ext":["dll"]},"erros":[]}
+        a=p.achados_estado(r)
+        self.assertEqual(len(a),6)
+        self.assertEqual(sum(x.risco=="Alto" for x in a),5)
+        self.assertEqual(p.achados_estado({"status":None,"pref":None,"erros":["indisponível"]}),[])
+        self.assertTrue(p._amplo("path",r"C:\*"))
+        self.assertFalse(p._amplo("path",r"C:\Projetos\dados"))
+    def test_heuristica_generica_nao_e_hash(self):
+        import protecao as p
+        t={"nome":"Atualização","pasta":"\\","estado":"Ready","acoes":[
+            {"exe":r"C:\Users\User\AppData\Local\Temp\up.exe","args":"","cwd":"","classe":"MSFT_TaskExecAction"}]}
+        a,cand=p._tarefa_achado(t)
+        self.assertEqual(a.risco,"Atenção");self.assertEqual(a.acao,"tarefa");self.assertEqual(len(cand),1)
+        self.assertFalse(p._tarefa_achado(dict(t,pasta="\\Microsoft\\Windows\\Teste\\"))[0].acao)
+        self.assertIsNone(p._tarefa_achado(dict(t,estado="Disabled"))[0])
+        self.assertTrue(p._suspeita("powershell.exe","Add-MpPreference -ExclusionPath C:\\"))
+        self.assertTrue(p._suspeita("powershell.exe","-EncodedCommand AAAA"))
+        self.assertFalse(p._suspeita(r"C:\Program Files\Editor\Editor.exe",""))
+    def test_exclusao_literal_sem_script_injetado(self):
+        import protecao as p
+        alvo="C:\\dados'; throw 'INJECAO'"
+        a=p.Achado("exclusao","path|"+alvo,"Atenção","Exclusão","", "exclusao",{"tipo":"path","valor":alvo})
+        with patch.object(p,"_json",return_value={"resta":False}) as ps:
+            self.assertIn("removida",p.corrigir(a));script=ps.call_args.args[0]
+            self.assertIn("Remove-MpPreference -ExclusionPath",script)
+            self.assertNotIn(alvo,script);self.assertNotIn("Set-MpPreference",script)
+        with patch.object(p,"_json",return_value={"resta":True}):
+            with self.assertRaises(RuntimeError):p.corrigir(a)
+    def test_tarefa_protegida_nao_alterada(self):
+        import protecao as p
+        a=p.Achado("tarefa","Microsoft","Atenção","Tarefa","", "tarefa",{"tarefa":{"nome":"Teste","pasta":"\\Microsoft\\Windows\\"}})
+        with patch.object(p,"_json") as ps:
+            with self.assertRaises(ValueError):p.corrigir(a)
+            ps.assert_not_called()
+    def test_firewall_regra_especifica_sem_bloquear_porta_global(self):
+        import protecao as p
+        r={"perfis":[{"Name":"Public","Enabled":"True","DefaultInboundAction":"Block"}],
+           "regras":[{"nome":"Teste","titulo":"Teste","perfil":"Public","porta":["3389"],"protocolo":"TCP","programa":"Any","servico":"Any","remoto":["Any"]}]}
+        a=p.achados_rede(r)
+        self.assertEqual(len(a),1);self.assertEqual(a[0].acao,"regra")
+        with patch.object(p,"_json",return_value={"desativada":True}) as cmd:
+            self.assertIn("local desabilitada",p.corrigir(a[0]))
+            script=cmd.call_args.args[0];self.assertIn("Disable-NetFirewallRule -InputObject",script)
+            self.assertNotIn("Set-NetFirewallProfile",script);self.assertNotIn("New-NetFirewallRule",script)
+        self.assertEqual(p.achados_rede({"tcp":[{"LocalPort":443,"State":"Listen"}]}),[])
+
+    def test_arquivo_confirmado_mesmo_handle(self):
+        import os,hashlib
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        import protecao as p
+        if os.name!="nt":self.skipTest("Validação do handle exclusivamente no Windows")
+        with TemporaryDirectory(dir=os.environ["LOCALAPPDATA"]) as tmp:
+            arquivo=Path(tmp)/"amostra.bin";vizinho=Path(tmp)/"preservar.txt"
+            arquivo.write_bytes(b"fixture inofensiva");vizinho.write_text("preservar",encoding="utf8")
+            sha=hashlib.sha256(arquivo.read_bytes()).hexdigest()
+            item=p.Achado("arquivo",str(arquivo),"Confirmado","Fixture","", "arquivo",{"sha":sha})
+            with patch.dict(p.IOC,{sha:("Simulação","fixture de teste")}):
+                arquivo.write_bytes(b"alterado")
+                with self.assertRaises(RuntimeError):p.corrigir(item)
+                self.assertTrue(arquivo.exists())
+                arquivo.write_bytes(b"fixture inofensiva")
+                self.assertIn("removido",p.corrigir(item))
+            self.assertFalse(arquivo.exists());self.assertTrue(vizinho.exists())
+
 if __name__=="__main__":unittest.main()

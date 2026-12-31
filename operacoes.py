@@ -119,6 +119,10 @@ def start(self, name):
     # Atalhos persistidos de versões antigas podem apontar para ações retiradas.
     if name not in ACTIONS:return
     cmd = ACTIONS[name]
+    if cmd=="protecao_auditoria":
+        self.go("protecao")
+        if self.live:self.painel_protecao.analisar_agora()
+        return
     painel_apps=getattr(self,"painel_programas",None)
     if painel_apps and self.live and name in ("Gerenciar aplicativos","Instalar aplicativos","Aplicativos nativos"):
         self.go("programas");painel_apps.mostrar_aba(name);return

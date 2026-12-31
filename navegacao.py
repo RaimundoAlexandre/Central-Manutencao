@@ -103,6 +103,12 @@ def montar_interface(self, live):
             tabs.addTab(area_interna(avancadas),tr("Ferramentas avançadas"))
             self.stack.addWidget(w)
             continue
+        if chave == "protecao":
+            from painel_protecao import PainelProtecao
+            self.painel_protecao=PainelProtecao(self)
+            l.addWidget(self.painel_protecao,1)
+            self.stack.addWidget(w)
+            continue
         if chave == "programas":
             # Página fixa: não existe área de rolagem externa, nem oculta.
             # As abas e listas internas ocupam o espaço restante da janela.

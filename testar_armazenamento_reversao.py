@@ -15,7 +15,7 @@ from tema import aplicar_tema
 from armazenamento import TelaArmazenamento,TelaResultadoArmazenamento,TelaSaudeDiscos
 from utilitarios import TelaQR,analisar_pasta
 from buscar_arquivos import TelaBusca
-from arquivos_bloqueados import TelaBloqueios
+from arquivos_bloqueados import TelaBloqueios,Bloqueio
 import reversao as rev
 import otimizacoes as ot
 import politicas as pol
@@ -102,7 +102,7 @@ q.tamanho.setCurrentIndex(0);assert not q.salvar.isEnabled() and q.imagem is Non
 q.tamanho.setCurrentIndex(2);q.atualizar()
 b=TelaBusca(w);b.first=False;b.scope.blockSignals(True);b.scope.addItem("C:/","C:/");b.scope.blockSignals(False);b.ready=True
 b.kind="search";b.pending=False;b.resultado((([("teste.pdf",str(Path.home()/"teste.pdf"),1024,1700000000)],False,1,0,1700000000),1,1))
-bloq=TelaBloqueios(w);bloq.path.setText("C:/Exemplo/teste.txt");bloq.resultado(([("Explorador",1234,"")],0))
+bloq=TelaBloqueios(w);bloq.path.setText("C:/Exemplo/teste.txt");bloq.resultado(([Bloqueio("Explorador",1234,"",1234,1,1)],0))
 saude=TelaSaudeDiscos(w);saude.first=False
 saude.receber(0,[("SSD NVMe",{"Saúde informada pelo Windows":"Saudável","Temperatura":"43 °C","Capacidade":"512 GiB","Desgaste informado":"Não informado"}),("HDD",{"Saúde informada pelo Windows":"Atenção","Temperatura":"36 °C","Capacidade":"2 TiB"})])
 with patch("ferramentas.localizar",return_value=Path("smartctl.exe")),patch("ferramentas.obter",return_value=None) as obter,patch.object(saude,"executar") as executar:

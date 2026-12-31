@@ -167,7 +167,7 @@ with tempfile.TemporaryDirectory() as tmp:
     dlg=residuos.PreviaResiduos(w,[],0)
     assert not dlg.selecionados();dlg.close()
     dlg=bloqueios.TelaBloqueios(w)
-    dlg.resultado(([("Exemplo",123,"")],0))
+    dlg.resultado(([bloqueios.Bloqueio("Exemplo",123,"",1234,1,1)],0))
     assert dlg.table.item(0,1).text()=="123";dlg.close()
     dlg=busca.TelaBusca(w)
     dlg.kind="search";dlg.resultado((indice.consultar([dest],"ÁRV"),1,1))

@@ -24,8 +24,8 @@ from selecao import Seletor,ler_favoritos
 import analise_rapida as ar
 from dashboard import ATALHOS,CATEGORIAS
 
-assert set(ACTIONS)==set(GRUPO_ACAO) and len(ACTIONS)==79
-assert sum(map(len,GROUPS.values()))==68 and len(INTERNAS)==11
+assert set(ACTIONS)==set(GRUPO_ACAO) and len(ACTIONS)==80
+assert sum(map(len,GROUPS.values()))==69 and len(INTERNAS)==11
 assert set(GRUPO_ACAO.values()) <= set(INDICES)
 registros=registros_busca(DICAS)
 for removida in ("Gerenciar discos","Otimizar discos"):
@@ -33,7 +33,7 @@ for removida in ("Gerenciar discos","Otimizar discos"):
     assert all(x[2]!=removida for x in registros)
 for mantida in ("Analisar armazenamento","Saúde dos discos","Verificar disco","Reparar disco","Recuperar arquivos apagados"):
     assert mantida in ACTIONS
-assert len({x[2] for x in registros})==68
+assert len({x[2] for x in registros})==69
 for filhao,pai in INTERNAS.items():
     assert filhao in next(x[3] for x in registros if x[2]==pai)
 
@@ -97,6 +97,24 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
             b.click()
             if acao:start.assert_called_with(acao)
             else:assert w.pagina_atual==pagina
+    # Proteção: seleção individual, autorização explícita e cancelamento sem mutação.
+    import protecao as prot
+    pp=w.painel_protecao;pp.autorizadas=set()
+    assert not pp.timer.isActive() and not pp.corrigir.isEnabled()
+    pp.modo="monitor"
+    pp.receber({"status":{"AntivirusEnabled":True,"RealTimeProtectionEnabled":True},
+                "pref":{"path":["C:\\","D:\\"],"process":[],"ext":[]},"erros":[]})
+    assert pp.table.rowCount()==2
+    pp.table.selectRow(0);assert pp.corrigir.isEnabled()
+    with patch("painel_protecao.confirmar",return_value=False),patch.object(pp,"iniciar") as iniciar:
+        pp.corrigir.click();iniciar.assert_not_called()
+    with patch("painel_protecao.confirmar",return_value=True),patch("protecao.salvar_autorizadas") as salvar:
+        pp.ignorar.click();salvar.assert_called_once();assert len(pp.autorizadas)==1
+    pp.table.selectRow(0)
+    with patch.object(pp,"iniciar") as iniciar:
+        pp.verificar.click();iniciar.assert_called_once()
+    pp.outros=[prot.Achado("arquivo",r"C:\ProgramData\amostra.dll","Confirmado","Arquivo com hash conhecido","Simulação local", "arquivo",{"sha":"teste"})]
+    pp.render()
     w.go("inicio")
     # Um clique inicia um worker; cliques repetidos não disparam outro.
     with patch.object(w,"worker") as worker:
@@ -220,4 +238,4 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
     consulta.assert_not_called()
     w2.close()
     cache.write_text('{"schema":1}',encoding="utf8");assert ar.ler_cache(cache) is None
-print("Painel: 79 ações, 13 páginas, 7 consultas, cache, favoritos, telemetria e responsividade aprovados.")
+print("Painel: 80 ações, 14 páginas, 7 consultas, cache, favoritos, telemetria e responsividade aprovados.")

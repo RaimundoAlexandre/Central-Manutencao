@@ -97,6 +97,7 @@ DICAS.update({
 })
 
 DICAS.update({
+    "Analisar proteção": "Audita exclusões do Defender, persistência e indicadores conhecidos; correções são individuais.",
     "Buscar arquivos": "Localiza arquivos por nome usando um índice local atualizado sob demanda.",
     "Identificar arquivos bloqueados": "Identifica processos que utilizam um arquivo e permite solicitar o fechamento normal de aplicativos.",
 })

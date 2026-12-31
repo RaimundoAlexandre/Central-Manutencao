@@ -254,6 +254,13 @@ Otimizar Windows|Optimize Windows|Optimizar Windows|Optimiser Windows|Windows op
 Arquivos desnecessários|Unnecessary files|Archivos innecesarios|Fichiers inutiles|Nicht benötigte Dateien
 Inicialização do Windows|Windows startup|Inicio de Windows|Démarrage de Windows|Windows-Autostart
 Proteção do Windows|Windows protection|Protección de Windows|Protection Windows|Windows-Schutz
+Proteção|Protection|Protección|Protection|Schutz
+Analisar proteção|Analyze protection|Analizar protección|Analyser la protection|Schutz analysieren
+Alterações recentes|Recent changes|Cambios recientes|Modifications récentes|Letzte Änderungen
+Abrir Defender|Open Defender|Abrir Defender|Ouvrir Defender|Defender öffnen
+Autorizar exclusão|Approve exclusion|Autorizar exclusión|Autoriser l’exclusion|Ausschluss genehmigen
+Reativar alerta|Restore alert|Reactivar alerta|Réactiver l’alerte|Warnung reaktivieren
+Abrir configuração|Open settings|Abrir configuración|Ouvrir les paramètres|Einstellungen öffnen
 Espaço em disco|Disk space|Espacio en disco|Espace disque|Speicherplatz
 Programas desatualizados|Outdated programs|Programas desactualizados|Programmes obsolètes|Veraltete Programme
 Mais detalhes|More details|Más detalles|Plus de détails|Weitere Details
