@@ -194,7 +194,7 @@ def montar_interface(self, live):
                         ("Manutenção personalizada","Escolha os itens de manutenção e revise antes de aplicar.","clean"),
                         ("Jogos e gráficos","Revise as configurações existentes de jogos e gráficos.","game"),
                     ):
-                        acao=self.action(nome,ico)
+                        acao=self.action(nome)
                         acao.setText("");acao.setObjectName("action");acao.setAccessibleName(nome);acao.setToolTip(nome)
                         acao.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Expanding);acao.setMinimumHeight(76)
                         row=QHBoxLayout(acao);row.setContentsMargins(12,8,12,8);row.setSpacing(10)

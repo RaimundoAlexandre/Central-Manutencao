@@ -87,7 +87,7 @@ def montar_resumo_hardware(grid,cartoes,largura):
         if arte:
             corpo.addWidget(ilustracao(arte,154 if arte=="pc" else 60,119 if arte=="pc" else 60),0,Qt.AlignVCenter)
         else:
-            corpo.addWidget(IconeLabel(icone,24,"actionIcon",36,acento="turquesa" if titulo=="Memória RAM" else "azul"),0,Qt.AlignTop)
+            corpo.addWidget(IconeLabel(icone,24,"actionIcon",36,acento="turquesa" if titulo=="Memória RAM" else "azul"),0,Qt.AlignVCenter)
         coluna_texto=QVBoxLayout();coluna_texto.setSpacing(4);corpo.addLayout(coluna_texto,1)
         coluna_texto.addStretch()
         h=label(titulo,"heading" if arte else "section");h.setWordWrap(True);h.setMinimumWidth(0);coluna_texto.addWidget(h)

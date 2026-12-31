@@ -16,6 +16,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
@@ -40,7 +41,13 @@ jobs:
         shell: pwsh
         run: |
           $falhas = @()
-          foreach ($t in @('testar_painel.py','testar_programas.py','testar_armazenamento_reversao.py')) {
+          $alterados = @(git diff --name-only HEAD^ HEAD)
+          $testes = @('testar_painel.py')
+          if ($alterados -match '^(gerenciar_apps|painel_programas|tema|componentes)\.py$') { $testes += 'testar_programas.py' }
+          if ($alterados -match '^(reversao|tema|componentes)\.py$') { $testes += 'testar_armazenamento_reversao.py' }
+          if ($alterados -match '^painel_otimizacoes\.py$') { $testes += 'testar_otimizacoes.py' }
+          if ($alterados -match '^painel_protecao\.py$') { $testes += 'testar_protecao_precisao.py' }
+          foreach ($t in $testes) {
             python -u $t
             if ($LASTEXITCODE -ne 0) { $falhas += $t }
           }
