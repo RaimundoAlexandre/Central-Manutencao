@@ -1,12 +1,30 @@
 """Página independente de proteção: monitor leve e auditoria explícita com ações individuais."""
-from PySide6.QtCore import Qt,QTimer,QElapsedTimer
-from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QTableWidget,QTableWidgetItem,QAbstractItemView,QPlainTextEdit,QSizePolicy
+from PySide6.QtCore import Qt,QTimer,QElapsedTimer,QRect
+from PySide6.QtGui import QColor,QPainter
+from html import escape
+from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QTableWidget,QTableWidgetItem,QAbstractItemView,QPlainTextEdit,QSizePolicy,QPushButton,QFrame,QStyledItemDelegate,QStyleOptionViewItem,QStyle
 from componentes import painel,button,label,barra_progresso,colunas_legiveis
 from desempenho import Tarefa
 from visual import confirmar
 from sistema import DATA,launch
 from idioma import tr
 import protecao as motor
+from tema import RISCOS_PROTECAO,tema_atual
+
+NIVEIS=("Confirmado","Alto","Atenção","Revisão")
+
+class RiscoDelegate(QStyledItemDelegate):
+    """Pílula de nível com contraste nos dois temas e seleção nativa preservada."""
+    def paint(self,painter,option,index):
+        nivel=index.data()
+        if nivel not in NIVEIS:return super().paint(painter,option,index)
+        opt=QStyleOptionViewItem(option);self.initStyleOption(opt,index);opt.text=""
+        opt.widget.style().drawControl(QStyle.CE_ItemViewItem,opt,painter,opt.widget)
+        cor,fundo=RISCOS_PROTECAO[tema_atual()][nivel]
+        rect=QRect(option.rect.left()+8,option.rect.center().y()-11,min(option.rect.width()-15,option.fontMetrics.horizontalAdvance(nivel)+28),23)
+        painter.save();painter.setRenderHint(QPainter.Antialiasing);painter.setPen(Qt.NoPen);painter.setBrush(QColor(fundo));painter.drawRoundedRect(rect,6,6)
+        painter.setBrush(QColor(cor));painter.drawEllipse(rect.left()+7,rect.center().y()-3,6,6)
+        painter.setPen(QColor(cor));painter.drawText(rect.adjusted(17,0,-4,0),Qt.AlignVCenter|Qt.AlignLeft,nivel);painter.restore()
 
 class PainelProtecao(QWidget):
     """Não cria serviço ou tarefa persistente. Monitora apenas durante execução do app."""
@@ -15,7 +33,8 @@ class PainelProtecao(QWidget):
         self.janela=janela;self.job=None;self.modo="";self.alvo=None
         self.estado_rows=[];self.outros=[];self.rows=[];self.eventos=[];self.erros_estado=[];self.erros_scan=[]
         self.autorizadas=motor.autorizadas(DATA/"protecao_autorizadas.json")
-        self.ignoradas=set();self.analisado=False
+        self.ignoradas=set();self.analisado=False;self.filtro=None;self.cartoes={};self.numeros={}
+        self.setProperty("visualProtecao",True);self.setProperty("visualModerno",True)
         self.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Ignored)
         l=QVBoxLayout(self);l.setContentsMargins(0,0,0,0);l.setSpacing(7)
         painel(l,"Proteção","Detectar, investigar e corrigir riscos específicos do Windows.","shield")
@@ -27,12 +46,25 @@ class PainelProtecao(QWidget):
         self.rede_btn=button("Portas e conexões",self.consultar_rede);superior.addWidget(self.rede_btn)
         superior.addStretch()
         self.defender=button("Defender",lambda:self.abrir("windowsdefender:"));superior.addWidget(self.defender)
+        cards=QHBoxLayout();cards.setSpacing(8);l.addLayout(cards)
+        for nivel in NIVEIS:
+            b=QPushButton();b.setObjectName("cartaoRisco");b.setProperty("nivel",nivel);b.setCheckable(True)
+            b.setMinimumHeight(64);b.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Fixed)
+            b.setToolTip("Filtrar por "+nivel+"; clique novamente para mostrar todos.")
+            lay=QVBoxLayout(b);lay.setContentsMargins(12,5,12,5);lay.setSpacing(0)
+            numero=label("0","numeroRisco");nome=label(nivel,"nomeRisco")
+            for widget in (numero,nome):
+                widget.setAttribute(Qt.WA_TransparentForMouseEvents);lay.addWidget(widget)
+            b.setAccessibleName(nivel+": 0");b.clicked.connect(lambda checked,n=nivel:self.filtrar(n if checked else None))
+            self.cartoes[nivel]=b;self.numeros[nivel]=numero;cards.addWidget(b,1)
         self.monitor=label("Monitoramento: aguardando primeira consulta.","sub");self.monitor.setWordWrap(True);l.addWidget(self.monitor)
         self.resumo=label("Análise de persistência e hashes sob demanda.","section");self.resumo.setWordWrap(True);l.addWidget(self.resumo)
         self.table=QTableWidget(0,3);self.table.setHorizontalHeaderLabels(["Risco","Problema","Alvo"])
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionMode(QAbstractItemView.SingleSelection);self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.verticalHeader().hide();self.table.setShowGrid(False);self.table.setAlternatingRowColors(True)
+        self.table.setWordWrap(False);self.table.verticalHeader().setDefaultSectionSize(36)
+        self.table.setItemDelegateForColumn(0,RiscoDelegate(self.table))
         self.table.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Expanding);self.table.setMinimumHeight(95)
         colunas_legiveis(self.table,2,{0:150,1:350})
         # A tabela está vazia neste ponto: sizeHintForColumn mede apenas o cabeçalho.
@@ -42,12 +74,15 @@ class PainelProtecao(QWidget):
         self.table.setColumnWidth(1,max(285,fm.horizontalAdvance("Exclusão ampla do Defender")+36))
         self.table.horizontalHeader().setMinimumSectionSize(75)
         self.table.itemSelectionChanged.connect(self.selecao);l.addWidget(self.table,1)
-        self.detalhe=QPlainTextEdit();self.detalhe.setReadOnly(True);self.detalhe.setMinimumHeight(55);self.detalhe.setMaximumHeight(130)
-        self.detalhe.setPlaceholderText("Selecione um item para consultar a evidência.");l.addWidget(self.detalhe)
-        acoes=QHBoxLayout();l.addLayout(acoes)
-        self.verificar=button("Verificar",self.verificar_agora);acoes.addWidget(self.verificar)
-        self.corrigir=button("Corrigir",self.corrigir_agora,style="blue");acoes.addWidget(self.corrigir)
-        self.ignorar=button("Ignorar",self.ignorar_agora);acoes.addWidget(self.ignorar);acoes.addStretch()
+        detalhe_card=QFrame();detalhe_card.setObjectName("detalheProtecao")
+        detalhes=QVBoxLayout(detalhe_card);detalhes.setContentsMargins(12,6,12,8);detalhes.setSpacing(4);l.addWidget(detalhe_card)
+        self.detalhe_titulo=label("Evidência selecionada","section");detalhes.addWidget(self.detalhe_titulo)
+        self.detalhe=QPlainTextEdit();self.detalhe.setReadOnly(True);self.detalhe.setMinimumHeight(55);self.detalhe.setMaximumHeight(100)
+        self.detalhe.setPlaceholderText("Selecione um item para consultar a evidência.");detalhes.addWidget(self.detalhe)
+        acoes=QHBoxLayout();detalhes.addLayout(acoes)
+        self.verificar=button("Verificar",self.verificar_agora,style="blue");acoes.addStretch();acoes.addWidget(self.verificar)
+        self.corrigir=button("Corrigir",self.corrigir_agora,style="danger");acoes.addWidget(self.corrigir)
+        self.ignorar=button("Ignorar",self.ignorar_agora);acoes.addWidget(self.ignorar)
         self.status=label("Nenhuma alteração automática será aplicada.","sub");self.status.setWordWrap(True);l.addWidget(self.status)
         self.progresso=barra_progresso(12,True,False);self.progresso.hide();l.addWidget(self.progresso)
         self.timer=QTimer(self);self.timer.setInterval(60000);self.timer.timeout.connect(self.monitorar)
@@ -96,32 +131,43 @@ class PainelProtecao(QWidget):
         self.ignorar.setEnabled(livre and a is not None and a.tipo not in ("arquivo","ameaca") and a.risco!="Confirmado")
         self.corrigir.setText(tr("Abrir configuração" if a and a.acao in ("defender","uac","firewall") else "Corrigir"))
         self.ignorar.setText(tr("Reativar alerta" if a and self._ignorado(a) else "Autorizar exclusão" if a and a.tipo=="exclusao" else "Ignorar"))
+        self.detalhe_titulo.setText(a.risco+" · "+a.titulo if a else "Evidência selecionada")
         self.detalhe.setPlainText((a.detalhe
             +("\nIndício isolado: não confirma malware nem segurança." if a.risco=="Revisão" else "")
             +("\nExclusão autorizada; a redução de proteção permanece." if self._ignorado(a) and a.tipo=="exclusao"
               else "\nIndício ignorado nesta sessão; não comprova segurança." if self._ignorado(a) else "")) if a else "")
     def _ignorado(self,a):
         return a.chave in (self.autorizadas if a.tipo=="exclusao" else self.ignoradas)
+    def filtrar(self,nivel):
+        self.filtro=nivel
+        self.render()
     def render(self):
         """Mantém a seleção e exibe autorizações sem transformar risco em segurança."""
         a=self.selecionado();chave=a.chave if a else None
         ordem={"Confirmado":0,"Alto":1,"Atenção":2,"Revisão":3}
-        self.rows=sorted(self.estado_rows+self.outros,key=lambda x:(self._ignorado(x),ordem.get(x.risco,9),x.titulo,x.alvo))
+        todas=sorted(self.estado_rows+self.outros,key=lambda x:(self._ignorado(x),ordem.get(x.risco,9),x.titulo,x.alvo))
+        for nivel,b in self.cartoes.items():
+            total=sum(x.risco==nivel and not self._ignorado(x) for x in todas)
+            self.numeros[nivel].setText(str(total));b.setAccessibleName(f"{nivel}: {total}");b.setChecked(nivel==self.filtro)
+        self.rows=[x for x in todas if self.filtro is None or (x.risco==self.filtro and not self._ignorado(x))]
         self.table.blockSignals(True)
         self.table.setRowCount(len(self.rows));ind=-1
         for i,x in enumerate(self.rows):
             alvo=x.dados.get("valor",x.alvo) if x.tipo=="exclusao" else x.alvo
             titulo=x.titulo+(" (autorizado)" if x.tipo=="exclusao" and self._ignorado(x) else " (ignorado)" if self._ignorado(x) else "")
             for j,v in enumerate((x.risco,titulo,alvo)):
-                item=QTableWidgetItem(v);item.setToolTip(v);self.table.setItem(i,j,item)
+                item=QTableWidgetItem(v);item.setToolTip("<p>"+escape(v)+"</p>")
+                if j==1:
+                    f=item.font();f.setBold(True);item.setFont(f)
+                self.table.setItem(i,j,item)
             if x.chave==chave:ind=i
         self.table.clearSelection()
         if ind>=0:self.table.selectRow(ind)
         self.table.blockSignals(False)
-        n=sum(not self._ignorado(x) and x.risco!="Revisão" for x in self.rows)
-        revisoes=sum(not self._ignorado(x) and x.risco=="Revisão" for x in self.rows)
-        permitidos=sum(self._ignorado(x) for x in self.rows)
-        self.resumo.setText(f"{n} alerta(s) • {revisoes} para revisão • {permitidos} autorizado(s)/ignorado(s)" + (" • análise de persistência realizada" if self.analisado else " • análise de persistência pendente"))
+        n=sum(not self._ignorado(x) and x.risco!="Revisão" for x in todas)
+        revisoes=sum(not self._ignorado(x) and x.risco=="Revisão" for x in todas)
+        permitidos=sum(self._ignorado(x) for x in todas)
+        self.resumo.setText(f"{n} alerta(s) • {revisoes} para revisão • {permitidos} autorizado(s)/ignorado(s)" + (" • análise de persistência realizada" if self.analisado else " • análise de persistência pendente") + (" • filtro: "+self.filtro if self.filtro else ""))
         for b in self.janela.nav:
             if b.property("pagina")=="protecao":
                 b.setText("  "+tr("Proteção")+(f" ({n})" if n else ""));break
@@ -148,7 +194,10 @@ class PainelProtecao(QWidget):
             # Consulta parcial não apaga alertas anteriores sem revalidação específica.
             novos={x.chave:x for x in itens}
             if erros:
-                for x in self.estado_rows+self.outros:novos.setdefault(x.chave,x)
+                descartadas=getattr(r,"revisoes_descartadas",())
+                for x in self.estado_rows+self.outros:
+                    if x.risco=="Revisão" and x.chave in descartadas:continue
+                    novos.setdefault(x.chave,x)
             self.estado_rows=[x for x in novos.values() if x.tipo in ("estado","exclusao")]
             self.outros=[x for x in novos.values() if x.tipo not in ("estado","exclusao")]
             self.eventos_btn.setEnabled(bool(eventos));self.render()

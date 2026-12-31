@@ -131,6 +131,13 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
     assert pp.table.columnWidth(0)>=120 and pp.table.columnWidth(1)>=285
     assert "1 para revisão" in pp.resumo.text() and "3 alerta(s)" in pp.resumo.text()
     assert all("|" not in pp.table.item(i,2).text() for i,x in enumerate(pp.rows) if x.tipo=="exclusao")
+    # Os cartões filtram sem alterar o total geral nem autorizações.
+    total_linhas=pp.table.rowCount()
+    pp.cartoes["Revisão"].click()
+    assert pp.table.rowCount()==1 and pp.rows[0].risco=="Revisão"
+    assert "3 alerta(s)" in pp.resumo.text() and pp.numeros["Revisão"].text()=="1"
+    pp.cartoes["Revisão"].click()
+    assert pp.table.rowCount()==total_linhas and pp.filtro is None
     i=next(i for i,x in enumerate(pp.rows) if x.risco=="Revisão");pp.table.selectRow(i)
     assert pp.verificar.isEnabled() and not pp.corrigir.isEnabled()
     assert "não confirma malware" in pp.detalhe.toPlainText()
@@ -142,6 +149,11 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
         aplicar_tema(app,tema_protecao);app.processEvents()
         assert pp.table.columnWidth(1)>=285
         assert pp.grab().save(str(destino/f"protecao-{tema_protecao}.png"))
+    # Uma análise parcial só descarta revisão revalidada; conserva os demais alertas.
+    revisao=next(x for x in pp.outros if x.risco=="Revisão")
+    pp.modo="analisar"
+    pp.receber(prot.ResultadoAuditoria([],["Consulta parcial simulada"],0,[],[revisao.chave]))
+    assert revisao not in pp.outros and any(x.risco=="Confirmado" for x in pp.outros)
     w.go("inicio")
     # Um clique inicia um worker; cliques repetidos não disparam outro.
     with patch.object(w,"worker") as worker:

@@ -1,3 +1,9 @@
+## WinOptimus 1.4.30 — visual e precisão contextual da Proteção
+
+- Cartões de risco interativos com classificação, filtros e contagens independentes; evidências e ações agrupadas, caminhos completos preservados.
+- Revisão isolada do Windows Search é descartada somente com contexto conhecido, identidade dos processos, assinatura válida da Microsoft e hashes revalidados. Sinais adicionais, IOC, falhas de consulta e ameaças ativas continuam visíveis.
+- Monitoramento de 60 segundos permanece leve; assinatura apenas sob demanda. Sem novas exclusões permanentes ou autorização automática.
+
 ## WinOptimus 1.4.29 — precisão e visual da Proteção
 
 - Correção da largura das colunas de risco e problema, alvo legível e área de evidências ampliada.

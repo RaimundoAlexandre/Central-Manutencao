@@ -243,6 +243,33 @@ def _folha_modernizada(valor):
 """
 
 
+# Níveis distintos, sem tratar uma revisão como ameaça confirmada.
+RISCOS_PROTECAO = {
+    "escuro":{"Confirmado":("#ff9ba4","#35202c"),"Alto":("#ffba79","#38291e"),
+              "Atenção":("#ffe08c","#34301b"),"Revisão":("#a2d6ff","#15334d")},
+    "claro":{"Confirmado":("#9b243a","#fce5e9"),"Alto":("#994b16","#ffecd9"),
+             "Atenção":("#775406","#fff3cd"),"Revisão":("#205f9d","#dfedff")},
+}
+
+def _folha_protecao(valor):
+    p=PALETAS[valor];raiz='QWidget[visualProtecao="true"]'
+    regras=[f"""
+{raiz} QFrame#detalheProtecao{{background:{p['cartao']};border:1px solid {p['borda']};border-radius:10px}}
+{raiz} QFrame#detalheProtecao QPlainTextEdit{{background:transparent;border:0;padding:0}}
+{raiz} QPushButton#cartaoRisco{{padding:0;border-radius:9px}}
+{raiz} QLabel#numeroRisco{{font-size:22px;font-weight:700;background:transparent}}
+{raiz} QLabel#nomeRisco{{font-size:13px;font-weight:600;background:transparent}}
+"""]
+    for nivel,(cor,fundo) in RISCOS_PROTECAO[valor].items():
+        sel=f'{raiz} QPushButton#cartaoRisco[nivel="{nivel}"]'
+        regras.append(f"""
+{sel}{{background:{fundo};border:1px solid {p['borda']}}}
+{sel}:hover,{sel}:focus{{border:1px solid {cor}}}
+{sel}:checked{{border:2px solid {cor}}}
+{sel} QLabel{{color:{cor}}}
+""")
+    return "".join(regras)
+
 def folha(valor):
     """Gera CSS a partir de tokens; recursos locais também funcionam empacotados."""
     if valor not in PALETAS:
@@ -251,7 +278,7 @@ def folha(valor):
     tokens = dict(PALETAS[valor], check='"'+(icones/"check.svg").as_posix()+'"',
                   mixed='"'+(icones/"mixed.svg").as_posix()+'"',
                   **{k:'"'+(icones/(k+".svg")).as_posix()+'"' for k in ("switch_off","switch_on","switch_unknown")})
-    return re.sub(r"@([a-z_]+)@", lambda m: tokens[m.group(1)], _MODELO) + _folha_inicio(valor, icones) + _folha_lateral(valor) + _folha_modernizada(valor) + _folha_programas(valor, icones)
+    return re.sub(r"@([a-z_]+)@", lambda m: tokens[m.group(1)], _MODELO) + _folha_inicio(valor, icones) + _folha_lateral(valor) + _folha_modernizada(valor) + _folha_programas(valor, icones) + _folha_protecao(valor)
 
 
 STYLE = folha("escuro")  # API legada dos testes e do ponto de entrada.

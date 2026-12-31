@@ -4,6 +4,7 @@ Nenhum código de terceiros é executado. Consultas não alteram configurações
 são individuais, explícitas e revalidadas. Indicadores exatos são extensíveis por revisão.
 """
 from dataclasses import dataclass, field
+from datetime import datetime
 import base64
 import hashlib
 import json
@@ -90,7 +91,7 @@ $t=$_;[ordered]@{nome=[string]$t.TaskName;pasta=[string]$t.TaskPath;estado=[stri
 })}catch{$r.erros+='Agendador: '+$_.Exception.Message}
 try{$r.servicos=@(Get-CimInstance Win32_Service -ErrorAction Stop | Select-Object Name,PathName,StartMode,State)}catch{$r.erros+='Serviços: '+$_.Exception.Message}
 try{$r.inicio=@(Get-CimInstance Win32_StartupCommand -ErrorAction Stop | Select-Object Name,Command,Location,User)}catch{$r.erros+='Inicialização: '+$_.Exception.Message}
-try{$r.processos=@(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {$_.ProcessId -ne $PID} | Select-Object Name,ExecutablePath,CommandLine,ProcessId,@{n='Criacao';e={if($_.CreationDate){$_.CreationDate.ToUniversalTime().ToString('o')}}})}catch{$r.erros+='Processos: '+$_.Exception.Message}
+try{$r.processos=@(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {$_.ProcessId -ne $PID} | Select-Object Name,ExecutablePath,CommandLine,ProcessId,ParentProcessId,@{n='Criacao';e={if($_.CreationDate){$_.CreationDate.ToUniversalTime().ToString('o')}}})}catch{$r.erros+='Processos: '+$_.Exception.Message}
 try{$r.wmi=@(Get-CimInstance -Namespace root/subscription -ClassName CommandLineEventConsumer -ErrorAction Stop | Select-Object Name,ExecutablePath,CommandLineTemplate)
 $r.wmi+=@(Get-CimInstance -Namespace root/subscription -ClassName ActiveScriptEventConsumer -ErrorAction Stop | Select-Object Name,ScriptingEngine,ScriptFileName)
 }catch{$r.erros+='Assinaturas WMI: '+$_.Exception.Message}
@@ -305,7 +306,10 @@ def _filhos(p,limite=40):
                 if ntpath.splitext(e.name)[1].lower() in EXTENSOES:yield e.path
     except OSError:return
 
-def _auditar_hashes(candidatos):
+def _identidade(st):
+    return (st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns,st.st_ctime_ns) if st is not None else None
+
+def _auditar_hashes(candidatos,verificados=None):
     """Orçamento por quantidade e bytes; não abre volumes inteiros nem consulta rede."""
     achados=[];vistos=set();bytes_=0;contagem=0;incompleto=False
     for p in candidatos:
@@ -320,6 +324,10 @@ def _auditar_hashes(candidatos):
         bytes_+=st.st_size;contagem+=1
         h=_hash(p)
         if h is None:incompleto=True;continue
+        if verificados is not None and k in verificados:
+            depois=_regular(p)
+            if _identidade(st)==_identidade(depois):verificados[k]=(h,_identidade(st))
+            else:incompleto=True
         if h in IOC:
             familia,fonte=IOC[h]
             acao="arquivo" if _subpasta(p,_raizes()) else ""
@@ -410,12 +418,102 @@ def _tarefa_achado(t):
                   f"{pasta}{nome}\n"+ "\n".join(dict.fromkeys(sinais))+"\n"+ "\n".join(comandos),
                   acao,{"tarefa":t}),candidatos
 
+class ResultadoAuditoria(tuple):
+    """Contrato de quatro campos preservado; revisões efetivamente revalidadas."""
+    def __new__(cls,itens,erros,n,eventos,descartadas=()):
+        obj=super().__new__(cls,(itens,erros,n,eventos))
+        obj.revisoes_descartadas=frozenset(descartadas)
+        return obj
+
+def _contexto_search(e,processos):
+    """Somente o formato conhecido do Windows Search; variantes desconhecidas ficam visíveis."""
+    raiz=os.environ.get("SystemRoot");pd=os.environ.get("ProgramData")
+    if not raiz or not pd:return None
+    filho=ntpath.join(raiz,"System32","SearchProtocolHost.exe")
+    pai=ntpath.join(raiz,"System32","SearchIndexer.exe")
+    if str(e.get("ExecutablePath") or "").casefold()!=filho.casefold():return None
+    cmd=e.get("CommandLine")
+    if not isinstance(cmd,str) or len(cmd)>4096:return None
+    # Gramática deliberadamente restrita: aspas simples, sem escapes nem sufixos.
+    tokens=re.findall(r'"[^"\r\n]*"|[^\s"]+',cmd)
+    if len(tokens) not in (9,10) or ' '.join(tokens)!=cmd.strip():return None
+    a=[t[1:-1] if t.startswith('"') and t.endswith('"') else t for t in tokens]
+    if a[0].casefold()!=filho.casefold():return None
+    if not re.fullmatch(r"Global\\UsGthrFltPipeMssGthrPipe(?:[0-9]{1,10}_?|_S-[0-9-]{3,150}_?)",a[1],re.I):return None
+    if not re.fullmatch(r"Global\\UsGthrCtrlFltPipeMssGthrPipe(?:[0-9]{1,10}_?|_S-[0-9-]{3,150}_?)",a[2],re.I):return None
+    if a[1].casefold().split("mssgthrpipe",1)[-1].rstrip("_")!=a[2].casefold().split("mssgthrpipe",1)[-1].rstrip("_"):return None
+    if a[3:7]!=["1","-2147483646",r"Software\Microsoft\Windows Search","Mozilla/4.0 (compatible; MSIE 6.0; Windows NT; MS Search 4.0 Robot)"]:return None
+    if a[7].casefold()!=ntpath.join(pd,"Microsoft","Search","Data","Temp","usgthrsvc").casefold():return None
+    if a[8:] not in (["DownLevelDaemon"],["DownLevelDaemon","1"]):return None
+    pid=e.get("ProcessId");ppid=e.get("ParentProcessId")
+    if type(pid) is not int or type(ppid) is not int or min(pid,ppid)<=0 or pid==ppid:return None
+    parent=processos.get(ppid)
+    if not parent or str(parent.get("ExecutablePath") or "").casefold()!=pai.casefold():return None
+    if not isinstance(parent.get("CommandLine"),str) or not parent["CommandLine"]:return None
+    if _suspeita(pai,parent["CommandLine"]):return None
+    if parent["CommandLine"].casefold() not in (pai.casefold()+" /embedding",
+            '"'+pai.casefold()+'" /embedding'):return None
+    try:
+        if datetime.fromisoformat(parent["Criacao"].replace("Z","+00:00"))>=datetime.fromisoformat(e["Criacao"].replace("Z","+00:00")):return None
+    except (KeyError,AttributeError,TypeError,ValueError):return None
+    return (filho,pai,e,parent)
+
+def _assinaturas_search(caminhos,identidades):
+    """Uma consulta nativa limitada; nunca roda os arquivos examinados."""
+    from sistema import ps
+    script=_payload({"caminhos":caminhos,"processos":identidades})+r"""
+$r=[ordered]@{assinaturas=@();processos=@()}
+foreach($p in $v.caminhos){
+  $s=Get-AuthenticodeSignature -LiteralPath $p -ErrorAction Stop
+  $r.assinaturas+= [ordered]@{caminho=$p;status=[string]$s.Status;subject=[string]$s.SignerCertificate.Subject}
+}
+foreach($id in $v.processos){
+  $p=Get-CimInstance Win32_Process -Filter ('ProcessId='+[int]$id) -ErrorAction Stop
+  if($p){$r.processos+= @($p | Select-Object ExecutablePath,CommandLine,ProcessId,ParentProcessId,@{n='Criacao';e={if($_.CreationDate){$_.CreationDate.ToUniversalTime().ToString('o')}}})}
+}
+ConvertTo-Json -InputObject $r -Depth 5 -Compress
+"""
+    return json.loads(ps(script,12).strip().lstrip("\ufeff"))
+
+def _confirmar_search(contextos,verificados):
+    """Descarta apenas a heurística isolada, após assinatura, hash e identidade vivos."""
+    if not contextos:return set()
+    # Limite de duas imagens do sistema e oito processos no total por auditoria.
+    elegiveis=[]
+    for chave,(filho,pai,e,parent) in contextos[:4]:
+        imagens=[verificados.get(_normal(p)) for p in (filho,pai)]
+        if all(v and v[0] not in IOC and v[1][2]<=4*1024*1024 for v in imagens):elegiveis.append((chave,filho,pai,e,parent))
+    if not elegiveis:return set()
+    caminhos=list(dict.fromkeys(p for _,f,pai,_,_ in elegiveis for p in (f,pai)))
+    ids=list(dict.fromkeys(x["ProcessId"] for *_,e,parent in elegiveis for x in (e,parent)))
+    try:
+        if any(_identidade(_regular(p))!=verificados[_normal(p)][1] for p in caminhos):return set()
+        r=_assinaturas_search(caminhos,ids)
+        assinaturas={x["caminho"].casefold():x for x in r["assinaturas"]}
+        sujeitos={"CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington, C=US",
+                  "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"}
+        for p in caminhos:
+            sig=assinaturas.get(p.casefold(),{})
+            h,ident=verificados[_normal(p)]
+            if sig.get("status")!="Valid" or sig.get("subject") not in sujeitos:return set()
+            if _identidade(_regular(p))!=ident or _hash(p)!=h or _identidade(_regular(p))!=ident:return set()
+        vivos={x["ProcessId"]:x for x in r["processos"]}
+        campos=("ExecutablePath","CommandLine","ProcessId","ParentProcessId","Criacao")
+        def igual(x):
+            y=vivos.get(x["ProcessId"],{})
+            return all(k in y and y[k]==x.get(k) for k in campos)
+        return {chave for chave,_,_,e,parent in elegiveis if igual(e) and igual(parent)}
+    except Exception:
+        # Falha, tempo limite ou formato inesperado não equivalem a legitimidade.
+        return set()
+
 def auditar():
     """Análise sob demanda: cobertura parcial e limites são reportados como tais."""
     r=estado();a=achados_estado(r);erros=list(r["erros"]);dados={}
     try:dados=persistencia();erros+=dados["erros"]
     except Exception as exc:erros.append("Persistência indisponível: "+str(exc))
-    candidatos=[];candidatos_fortes=[]
+    candidatos=[];candidatos_fortes=[];contextos=[]
+    processos={e.get("ProcessId"):e for e in _itens(dados.get("processos")) if isinstance(e,dict) and type(e.get("ProcessId")) is int}
     for t in _itens(dados.get("ameacas")):
         if isinstance(t,dict) and t.get("IsActive") is True:
             a.append(Achado("ameaca",str(t.get("ThreatID")),"Alto","Ameaça ativa reportada pelo Defender",
@@ -448,6 +546,11 @@ def auditar():
                     identidade.update(pid=e["ProcessId"],criacao=e.get("Criacao"),comando=e.get("CommandLine"))
                 a.append(Achado(grupo,alvo,_risco(sinais),{"servicos":"Serviço a revisar","inicio":"Inicialização a revisar","processos":"Processo a revisar","wmi":"Persistência WMI a revisar"}[grupo],
                                 "\n".join(sinais)+"\n"+alvo,dados=identidade))
+                if grupo=="processos" and sinais==[_REFERENCIA_TEMP] and dados.get("ameacas")==[] and len(contextos)<4:
+                    contexto=_contexto_search(e,processos)
+                    if contexto:
+                        contextos.append((a[-1].chave,contexto))
+                        candidatos.extend(contexto[:2])
     prioritarios=[]
     # Verifica também diretórios vinculados a indicadores e exclusões pontuais.
     for base in _raizes():
@@ -461,7 +564,10 @@ def auditar():
                 if _local(p) and _subpasta(p,_raizes()):
                     if _regular(p):prioritarios.append(p)
                     else:prioritarios.extend(_filhos(p,24))
-    encontrados,n,parcial=_auditar_hashes(prioritarios+candidatos_fortes+candidatos);a+=encontrados
+    verificados={_normal(p):None for _,c in contextos for p in c[:2]}
+    encontrados,n,parcial=_auditar_hashes(prioritarios+candidatos_fortes+candidatos,verificados);a+=encontrados
+    descartadas=_confirmar_search(contextos,verificados)
+    a=[x for x in a if x.chave not in descartadas or x.risco!="Revisão"]
     if parcial:erros.append("Alguns candidatos não puderam ser verificados ou excederam o limite de leitura.")
     eventos=[]
     for e in _itens(dados.get("eventos")):
@@ -470,7 +576,7 @@ def auditar():
         if re.search(r"(?i)\\exclusions\\|DisableRealtimeMonitoring|DisableBehaviorMonitoring",v):
             eventos.append(str(e.get("data"))+"\n"+v)
     unicos={x.chave:x for x in a}
-    return list(unicos.values()),erros,n,eventos
+    return ResultadoAuditoria(list(unicos.values()),erros,n,eventos,descartadas)
 
 def _payload(d):
     """Codifica dados como JSON/base64; nenhuma interpolação de texto em comando."""
