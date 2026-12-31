@@ -196,6 +196,26 @@ def testar():
     # Arquivo maior que o limite de correção nunca ganha exclusão automática.
     with patch.object(p,"_subpasta",return_value=True):
         assert not p._achado_hash(caminhos[0],sha,p.MAX_ARQUIVO+1).acao
+    # Apresentação não promove uma conexão ou uma escuta a ameaça.
+    from apresentacao_rede import conexoes,perfis,regras,alteracoes
+    rede={"perfis":[{"Name":"Private","Enabled":"True","DefaultInboundAction":"Block"}],
+          "processos":[{"ProcessId":42,"Name":"chrome.exe","ExecutablePath":"C:/Chrome/chrome.exe"}],
+          "tcp":[{"OwningProcess":42,"State":"Established","LocalAddress":"::1","LocalPort":50000,"RemoteAddress":"2001:db8::2","RemotePort":443},
+                 {"OwningProcess":0,"State":"Listen","LocalPort":135,"RemotePort":0}],
+          "udp":[{"OwningProcess":42,"LocalPort":5353}],"regras":[
+              {"nome":"ampla","titulo":"Entrada","perfil":"Public","porta":["3389"],"protocolo":"TCP","programa":"Any","servico":"Any","remoto":["Any"]},
+              {"nome":"restrita","titulo":"Entrada restrita","perfil":"Public","porta":["3389"],"remoto":["192.0.2.1"]}],"erros":[]}
+    with patch.object(p,"rede") as consultar:
+        linhas=conexoes(rede)
+        assert linhas[0]["linha"]==("chrome.exe","TCP","50000","443","2001:db8::2","Conectado")
+        assert "2001:db8::2" in linhas[0]["detalhe"]
+        assert linhas[1]["linha"][3]==linhas[2]["linha"][3]=="—"
+        assert "PID: 0" in linhas[1]["detalhe"]
+        assert [x["estado"] for x in perfis(rede)]==["Não informado","Ativo","Não informado"]
+        assert [x["linha"][-1] for x in regras(rede)]==["Atenção","—"]
+        assert not conexoes({"tcp":None,"udp":[]})
+        assert alteracoes(["2026-01-01\nHKLM\\Exclusions\\Paths"])[0]["linha"][1]=="Exclusões do Defender"
+        consultar.assert_not_called()
     print("Proteção: sinais isolados, sinais fortes, identidade, correções e IOC aprovados.",flush=True)
 
 if __name__=="__main__":

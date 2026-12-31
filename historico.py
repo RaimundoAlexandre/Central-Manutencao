@@ -25,11 +25,13 @@ def history(self, l):
     t.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
     t.setColumnWidth(0, 180)
     t.setColumnWidth(2, 145)
-    t.cellDoubleClicked.connect(
-        lambda r, c: self.showtext(
-            t.item(r, 1).text(), t.item(r, 1).data(Qt.UserRole)
-        )
-    )
+    def abrir_registro(r,c):
+        """Expõe o estado registrado, não um relatório bruto sem contexto."""
+        from visual import resultado
+        if not t.item(r,1):return
+        resultado(self,t.item(r,1).text(),t.item(r,2).text(),
+                  "Registro de "+t.item(r,0).text(),str(t.item(r,1).data(Qt.UserRole) or ""))
+    t.cellDoubleClicked.connect(abrir_registro)
     filters=QHBoxLayout()
     self.history_query=QLineEdit()
     self.history_query.setPlaceholderText("Buscar por data, operação ou resultado…")

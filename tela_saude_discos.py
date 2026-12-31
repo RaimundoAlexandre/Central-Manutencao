@@ -167,14 +167,17 @@ class TelaSaudeDiscos(QDialog):
         self.cards.addStretch()
     def detalhes(self,nome,campos):
         """Preserva exportação e SMART opcional sem poluir a tela principal."""
-        dlg=QDialog(self);dlg.setWindowTitle(nome);dlg.resize(620,450);l=QVBoxLayout(dlg);painel(l,nome,"Informações técnicas informadas pelo dispositivo","disk")
-        texto="\n".join(f"{k}: {v}" for k,v in campos.items());edit=QPlainTextEdit(texto);edit.setReadOnly(True);l.addWidget(edit)
+        from relatorios_visuais import dialogo,tabela_campos
+        dlg,l=dialogo(self,nome,"Informações técnicas informadas pelo dispositivo","disk",720,500)
+        texto="\n".join(f"{k}: {v}" for k,v in campos.items())
+        l.addWidget(tabela_campos(campos.items()),1)
+        aviso=label("","sub");aviso.setWordWrap(True);l.addWidget(aviso);aviso.hide()
         def exportar():
             path,_=QFileDialog.getSaveFileName(dlg,"Exportar relatório","saude-discos.txt","Texto (*.txt)")
             if path:
                 try:
                     with open(path,"w",encoding="utf8") as f:f.write(nome+"\n"+texto)
-                except OSError as e:edit.appendPlainText(str(e))
+                except OSError as e:aviso.setText(str(e));aviso.show()
         def opcional():
             from ferramentas import obter
             exe=obter(dlg,"smart",confirmar_execucao=True)

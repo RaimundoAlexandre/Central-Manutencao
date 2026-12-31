@@ -287,7 +287,7 @@ class PainelProtecao(QWidget):
             self.outros=[x for x in self.outros if x.tipo not in ("firewall","regra")]+motor.achados_rede(r)
             self.render()
             self.status.setText("Consulta de rede concluída." if not r.get("erros") else "Consulta de rede parcial: "+"; ".join(r["erros"])[:200])
-            self.rede_resultado=motor.resumo_rede(r)
+            self.rede_resultado=r
         elif self.modo=="corrigir":
             if self.alvo:
                 self.estado_rows=[x for x in self.estado_rows if x.chave!=self.alvo.chave]
@@ -300,7 +300,8 @@ class PainelProtecao(QWidget):
         self.analisar.setEnabled(True);self.rede_btn.setEnabled(True);self.selecao();self.selecao_pendencia()
         resultado=self.rede_resultado;self.rede_resultado=None
         if resultado is not None and self.timer.isActive():
-            self.janela.showtext("Portas e conexões",resultado)
+            from relatorios_visuais import tela_portas
+            dlg=tela_portas(self.janela,resultado);dlg.exec();dlg.deleteLater()
     def consultar_rede(self):
         if not self._ocupado():self.iniciar("rede",motor.rede,"Consultando Firewall, portas e conexões…")
     def verificar_agora(self):
@@ -338,7 +339,9 @@ class PainelProtecao(QWidget):
         self.render()
     def mostrar_eventos(self):
         """Exibe histórico limitado e somente leitura, sem atribuir autoria ao evento."""
-        if self.eventos:self.janela.showtext("Alterações recentes do Defender","Últimos 30 dias, até 100 eventos consultados. O registro não identifica necessariamente o autor.\n\n"+"\n\n".join(self.eventos))
+        if self.eventos:
+            from relatorios_visuais import tela_alteracoes
+            dlg=tela_alteracoes(self.janela,self.eventos);dlg.exec();dlg.deleteLater()
     def abrir(self,cmd):
         try:launch(cmd)
         except Exception as ex:self.status.setText(str(ex))

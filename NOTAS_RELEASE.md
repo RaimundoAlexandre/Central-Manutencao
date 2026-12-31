@@ -1,3 +1,9 @@
+## WinOptimus 1.4.32 — padronização visual das consultas
+
+- Portas, conexões e alterações do Defender com filtros, seleção e detalhes integrais; sem alterações nas regras de detecção.
+- Diagnóstico de rede, saúde do disco, arquivos duplicados e histórico com apresentação estruturada; exportação e relatórios existentes preservados.
+- Avisos curtos em cartões e relatórios extensos sob demanda; mantém as proteções, confirmações e atualização incremental.
+
 ## WinOptimus 1.4.31 — cobertura da análise de Proteção
 
 - Detalhes das pendências de análise: arquivo, tamanho conhecido e motivo específico, sem classificá-las como ameaças.

@@ -170,14 +170,34 @@ def resultado(parent,titulo,estado,mensagem,detalhes=None):
 
 # Exibe texto de saída e oferece exportação somente quando solicitada.
 def showtext(self, name, s, export=False):
+    """Apresenta avisos simples e mantém relatórios extensos disponíveis sob demanda."""
     dlg = QDialog(self)
     dlg.setWindowTitle(tr(name))
     l = QVBoxLayout(dlg)
     painel(l,name,"","activity")
-    area = QPlainTextEdit()
-    area.setReadOnly(True)
-    area.setPlainText(s)
-    l.addWidget(area)
+    s = str(s or "")
+    sensivel = "wi-fi" in name.casefold() or "wifi" in name.casefold()
+    longo = len(s)>300 or len(s.splitlines())>5
+    if longo or sensivel:
+        area = QPlainTextEdit()
+        area.setReadOnly(True)
+        area.setPlainText(s)
+        if not sensivel:
+            card=box(l)
+            card.addWidget(texto("Relatório disponível. Consulte ou copie os detalhes técnicos.","sub"))
+            def alternar_detalhes():
+                """Expande ou recolhe o relatório, sem alterar seu conteúdo."""
+                visivel=not area.isVisible();area.setVisible(visivel)
+                alternar.setText(tr("Ocultar detalhes técnicos" if visivel else "Ver detalhes técnicos"))
+            alternar=button("Ver detalhes técnicos",alternar_detalhes)
+            l.addWidget(alternar)
+        l.addWidget(area,1)
+        area.setVisible(sensivel)
+    else:
+        card=box(l)
+        aviso=texto(s or "Sem informações retornadas.")
+        aviso.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        card.addWidget(aviso)
     bar = box(l, True, "")
 
     def save():
@@ -204,7 +224,7 @@ def showtext(self, name, s, export=False):
                 )
             )
             summary = re.findall(
-                r"(?im)^\\s*\\d+\\s+(?:erros?|avisos?|informaç(?:ão|ões)|errors?|warnings?|information)",
+                r"(?im)^\s*\d+\s+(?:erros?|avisos?|informaç(?:ão|ões)|errors?|warnings?|information)",
                 s,
             )
             if summary:
@@ -214,8 +234,9 @@ def showtext(self, name, s, export=False):
         bar.addWidget(button("Exportar TXT", save))
     bar.addStretch()
     bar.addWidget(button("Fechar", dlg.accept, style="blue"))
-    dlg.resize(min(760, self.width()-40), min(530, max(260, 155 + 19 * (s.count("\n") + len(s) // 70))))
+    dlg.resize(min(760, max(320, self.width()-40)), min(530, max(260, 155 + 19 * (s.count("\n") + len(s) // 70))))
     dlg.exec()
+    dlg.deleteLater()
 
 # Usa o diálogo de confirmação padronizado da interface.
 def confirm(self, s, acao="Continuar"):

@@ -176,8 +176,83 @@ assert limp.analisar_btn.isEnabled()
 for c in limp.checks.values():c.setChecked(False)
 assert not limp.analisar_btn.isEnabled() and limp.count.text().startswith("0 de ")
 for g,c in limp.checks.items():c.setChecked(not g.startswith("Prefetch"))
+# Novas consultas: registros simulados, sem tocar nas configurações do Windows.
+from relatorios_visuais import tela_portas,tela_alteracoes,dialogo,cartao_campos,tabela_campos
+from armazenamento import TelaResultadoArmazenamento
+rede_visual={"perfis":[{"Name":"Domain","Enabled":"True","DefaultInboundAction":"Block","DefaultOutboundAction":"Allow"},
+    {"Name":"Private","Enabled":"True","DefaultInboundAction":"Block","DefaultOutboundAction":"Allow"}],
+    "tcp":[{"OwningProcess":42,"State":"Established","LocalAddress":"::1","LocalPort":52001,"RemoteAddress":"2001:db8::2","RemotePort":443},
+           {"OwningProcess":43,"State":"Listen","LocalAddress":"0.0.0.0","LocalPort":135}],
+    "udp":[{"OwningProcess":42,"LocalAddress":"::","LocalPort":5353}],
+    "processos":[{"ProcessId":42,"Name":"chrome.exe","ExecutablePath":"C:/Chrome/chrome.exe"}],
+    "regras":[{"nome":"r","titulo":"Regra de exemplo","perfil":"Public","porta":["3389"],"protocolo":"TCP","programa":"Any","servico":"Any","remoto":["Any"]}],"erros":["Perfil público indisponível"]}
+portas=tela_portas(w,rede_visual)
+assert portas.conexoes.tabela.rowCount()==3 and portas.regras.tabela.rowCount()==1
+portas.conexoes.tabela.selectRow(0);assert "2001:db8::2" in portas.conexoes.detalhe.toPlainText()
+portas.conexoes.filtro.setCurrentIndex(3)
+assert portas.conexoes.tabela.isRowHidden(0) and not portas.conexoes.tabela.isRowHidden(2)
+assert not portas.conexoes.detalhe.toPlainText()
+portas.conexoes.filtro.setCurrentIndex(0);portas.conexoes.busca.setText("chrome 443")
+assert not portas.conexoes.tabela.isRowHidden(0) and portas.conexoes.tabela.isRowHidden(2)
+portas.conexoes.busca.clear();portas.conexoes.tabela.selectRow(0)
+alter=tela_alteracoes(w,["2026-01-01 10:00\nExemplo de alteração"])
+alter.lista.tabela.selectRow(0);assert "Exemplo" in alter.lista.detalhe.toPlainText()
+campos,layout=dialogo(w,"Detalhes do diagnóstico","Rede","network",620,450)
+layout.addWidget(cartao_campos([("MTU",1500),("RSS",False),("Gateway",None)]))
+smart,layout=dialogo(w,"Saúde dos discos","Informações do dispositivo","disk",720,500)
+layout.addWidget(tabela_campos([("Modelo","SSD NVMe"),("Temperatura",45),("Saúde",None)]))
+duplicados=TelaResultadoArmazenamento(w,{"raiz":"C:/Teste","grandes":[],"vazias":[],"repetidos":[],
+    "grupos_duplicados":[{"tamanho":1024,"quantidade":2,"caminhos":["C:/Teste/a.txt","C:/Teste/b.txt"]}],
+    "total_grandes":0,"total_vazias":0,"total_repetidos":1,"ignorados":0,"economia":1024,"texto":"Relatório"})
+from PySide6.QtWidgets import QTabWidget,QDialog,QPlainTextEdit,QPushButton
+abas_duplicados=duplicados.findChild(QTabWidget)
+abas_duplicados.setCurrentIndex(2)
+lista_duplicados=abas_duplicados.widget(2)
+lista_duplicados.tabela.selectRow(0)
+assert lista_duplicados.detalhe.toPlainText()=="C:/Teste/a.txt\nC:/Teste/b.txt"
+lista_duplicados.busca.setText("inexistente")
+assert lista_duplicados.tabela.isRowHidden(0) and not lista_duplicados.detalhe.toPlainText()
+lista_duplicados.busca.clear();lista_duplicados.tabela.selectRow(0)
+
+# Confere o contrato real da análise numa pasta temporária, sem remoção.
+from threading import Event
+from utilitarios import analisar_pasta
+with TemporaryDirectory() as tmp:
+    raiz=Path(tmp)
+    for nome in ("a.txt","b.txt"):
+        (raiz/nome).write_bytes(b"conteudo igual")
+    analise=analisar_pasta(raiz,1,True,Event(),estruturado=True)
+    grupo=analise["grupos_duplicados"][0]
+    assert grupo["quantidade"]==2 and grupo["tamanho"]==len(b"conteudo igual")
+    assert set(map(Path,grupo["caminhos"]))=={raiz/"a.txt",raiz/"b.txt"}
+    assert all(p.read_bytes()==b"conteudo igual" for p in map(Path,grupo["caminhos"]))
+
+# O histórico encaminha os dados exatos, inclusive estado e relatório original.
+w.row(["2026-12-31","Verificação simulada","Parcial","Detalhe integral"])
+with patch("visual.resultado") as resultado_historico:
+    w.table.cellDoubleClicked.emit(0,1)
+    resultado_historico.assert_called_once_with(w,"Verificação simulada","Parcial","Registro de 2026-12-31","Detalhe integral")
+w.table.removeRow(0)
+from visual import showtext,montar_resultado
+historico_visual=montar_resultado(w,"Verificação simulada","Parcial","Registro de 2026-12-31","Detalhe integral")
+def conferir_relatorio(dlg):
+    """Valida o diálogo real sem bloquear a suíte com uma janela modal."""
+    dlg.show();app.processEvents()
+    detalhe=dlg.findChild(QPlainTextEdit)
+    assert detalhe and detalhe.toPlainText()=="Relatório de exemplo\n"*30 and not detalhe.isVisible()
+    botao=next(b for b in dlg.findChildren(QPushButton) if b.text()=="Ver detalhes técnicos")
+    botao.click();assert detalhe.isVisible()
+    botao.click();assert not detalhe.isVisible()
+    dlg.hide()
+    return QDialog.Accepted
+with patch.object(QDialog,"exec",conferir_relatorio):
+    showtext(w,"Consulta simulada","Relatório de exemplo\n"*30)
+
+novos=(("portas-conexoes",portas),("alteracoes-defender",alter),("rede-detalhes",campos),("smart-detalhes",smart),("armazenamento-duplicados",duplicados),("historico-detalhes",historico_visual))
 for tema in ("escuro","claro"):
     aplicar_tema(app,tema)
+    for nome,dlg in novos:
+        captura(dlg,nome+"-"+tema,(850,545) if tema=="claro" else (960,560))
     for nome,dlg in (("seguranca",s),("rotas",rotas),("estatisticas",estat),
         ("som",som),("adaptadores",adapt),("limpeza",limp),("windows-update",wu),*((nome,dlg) for nome,dlg in listas.items())):
         captura(dlg,nome+"-"+tema,(850,545) if tema=="claro" else (960,560))

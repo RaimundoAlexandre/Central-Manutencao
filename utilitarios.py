@@ -110,6 +110,7 @@ def analisar_pasta(raiz, minimo, duplicados, cancelar, estruturado=False):
     pilha = [raiz]
     grupos = defaultdict(list)
     grandes, vazias, repetidos = [], [], []
+    grupos_duplicados = []
     ignorados = economia = total_grandes = total_vazias = total_repetidos = 0
     while pilha:
         if cancelar.is_set():return "Análise cancelada."
@@ -186,6 +187,7 @@ def analisar_pasta(raiz, minimo, duplicados, cancelar, estruturado=False):
                     # Limita a apresentação, não a contagem nem a economia calculada.
                     limite=min(500,max(0,5000-caminhos_exibidos))
                     caminhos_exibidos+=min(limite,len(iguais))
+                    grupos_duplicados.append({"tamanho":tamanho,"quantidade":len(iguais),"caminhos":iguais[:limite]})
                     repetidos.append(f"{tamanho} bytes por cópia • {len(iguais)} arquivos\n" + "\n".join(iguais[:limite]) + ("\n…demais caminhos omitidos." if len(iguais)>limite else ""))
     linhas = [f"Itens ignorados ou inacessíveis: {ignorados}", "Nenhum arquivo foi alterado."]
     if duplicados:
@@ -196,7 +198,7 @@ def analisar_pasta(raiz, minimo, duplicados, cancelar, estruturado=False):
     linhas += [f"Pastas vazias: {total_vazias}", *vazias, "Exibidos até 500 resultados por categoria e 5.000 caminhos de arquivos duplicados."]
     texto="\n\n".join(linhas)
     if estruturado:
-        return {"raiz":str(raiz),"grandes":sorted(grandes,reverse=True)[:500],"vazias":vazias,"repetidos":repetidos,
+        return {"raiz":str(raiz),"grandes":sorted(grandes,reverse=True)[:500],"vazias":vazias,"repetidos":repetidos,"grupos_duplicados":grupos_duplicados,
                 "total_grandes":total_grandes,"total_vazias":total_vazias,"total_repetidos":total_repetidos if duplicados else None,
                 "economia":economia if duplicados else None,"ignorados":ignorados,"texto":texto}
     return texto

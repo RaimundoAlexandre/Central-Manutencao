@@ -109,14 +109,16 @@ class PainelRede(QWidget):
         if self.barra.isVisible():self.detalhe.setText(self.barra.toolTip())
     def detalhes_diag(self):
         """Consulta detalhada em uma aba de diálogo, sem poluir o resumo."""
-        from PySide6.QtWidgets import QDialog,QPlainTextEdit
+        from relatorios_visuais import dialogo,cartao_campos,fechar
         if not self.atual:return
         d=self.atual
         def valor(x):return "Não informado" if x is None or x=="" else str(x)
         tcp=d.get("tcp") or {}
         linhas=[("Velocidade negociada",d.get("velocidade")),("MTU",d.get("mtu")),("Erros/descartes durante amostra",d.get("erros_delta")),("RSS",d.get("rss")),("Autoajuste TCP",tcp.get("AutoTuningLevelEffective")),("LSO",d.get("lso")),("Checksum",d.get("checksum")),("Buffers",d.get("buffers")),("Gateway", (d.get("local") or {}).get("ping"))]
-        dlg=QDialog(self);dlg.setWindowTitle("Detalhes do diagnóstico");dlg.resize(540,380);lay=QVBoxLayout(dlg)
-        edit=QPlainTextEdit("\n".join(f"{k}: {valor(v)}" for k,v in linhas));edit.setReadOnly(True);lay.addWidget(edit);lay.addWidget(button("Fechar",dlg.accept));dlg.exec()
+        dlg,lay=dialogo(self,"Detalhes do diagnóstico","Parâmetros consultados da conexão.","network",620,450)
+        lay.addWidget(cartao_campos(linhas),1)
+        fechar(lay,dlg,"\n".join(f"{k}: {valor(v)}" for k,v in linhas))
+        dlg.exec();dlg.deleteLater()
     def consentimento(self):
         """M-Lab publica IP e resultados; autorização explícita antes de descobrir servidores."""
         if self.consentiu:return True

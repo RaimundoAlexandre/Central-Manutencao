@@ -175,8 +175,20 @@ class TelaResultadoArmazenamento(QDialog):
                     item=QTableWidgetItem(v);item.setToolTip(v);t.setItem(i,j,item)
             colunas_legiveis(t,0,{1:130})
             tabs.addTab(t,titulo)
-        duplicados=QPlainTextEdit();duplicados.setReadOnly(True)
-        duplicados.setPlainText("\n\n".join(dados["repetidos"]) if dados["total_repetidos"] else "Não pesquisados." if dados["total_repetidos"] is None else "Nenhum grupo encontrado no escopo consultado.")
+        from relatorios_visuais import ListaConsulta
+        from apresentacao_rede import registro
+        grupos=[]
+        for g in dados.get("grupos_duplicados",[]):
+            caminhos=g["caminhos"];quantidade=g["quantidade"]
+            detalhe="\n".join(caminhos)+("\n…demais caminhos omitidos." if len(caminhos)<quantidade else "")
+            grupos.append(registro((caminhos[0] if caminhos else "Caminhos omitidos",formatar("Size",g["tamanho"]),quantidade),detalhe))
+        # Compatibilidade com resultados anteriores sem o campo estruturado.
+        if "grupos_duplicados" not in dados:
+            for g in dados["repetidos"]:
+                cab,_,detalhe=g.partition("\n")
+                grupos.append(registro((cab,"—","—"),detalhe))
+        duplicados=ListaConsulta(("Arquivo do grupo","Tamanho por cópia","Arquivos"),grupos,0,{1:150,2:85},
+            vazio="Não pesquisados." if dados["total_repetidos"] is None else "Nenhum grupo encontrado.")
         tabs.addTab(duplicados,"Duplicados")
         nota=label("Cópias adicionais (tamanho lógico estimado): "+formatar("Size",dados["economia"]) if dados["economia"] is not None else "Pesquisa de duplicados não selecionada.","sub");nota.setWordWrap(True);l.addWidget(nota)
         row=QHBoxLayout();l.addLayout(row);row.addWidget(button("Copiar relatório",lambda:QApplication.clipboard().setText(dados["texto"])))
