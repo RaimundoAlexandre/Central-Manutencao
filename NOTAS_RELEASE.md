@@ -1,3 +1,9 @@
+## WinOptimus 1.4.31 — cobertura da análise de Proteção
+
+- Detalhes das pendências de análise: arquivo, tamanho conhecido e motivo específico, sem classificá-las como ameaças.
+- Verificação individual sob demanda, até 256 MiB por arquivo, mantendo os limites automáticos e o monitoramento de 60 segundos.
+- Contagem de hashes concluídos, preservação de alertas e indicação de consultas parciais; sem remoção ou autorização automática.
+
 ## WinOptimus 1.4.30 — visual e precisão contextual da Proteção
 
 - Cartões de risco interativos com classificação, filtros e contagens independentes; evidências e ações agrupadas, caminhos completos preservados.

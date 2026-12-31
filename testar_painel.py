@@ -154,6 +154,24 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
     pp.modo="analisar"
     pp.receber(prot.ResultadoAuditoria([],["Consulta parcial simulada"],0,[],[revisao.chave]))
     assert revisao not in pp.outros and any(x.risco=="Confirmado" for x in pp.outros)
+    # Pendências não alteram contagem de risco e consulta é individual.
+    pend=prot.PendenciaArquivo(r"C:\ProgramData\pendente.exe","Acima do limite de 32 MiB por arquivo",40*1024*1024)
+    hashes=prot.ResultadoHashes([],11,[pend],0,10)
+    pp.modo="analisar"
+    pp.receber(prot.ResultadoAuditoria(list(pp.estado_rows+pp.outros),["Há candidatos não verificados"],11,[],hashes=hashes,erros_fontes=[]))
+    assert pp.pendencias_btn.text()=="Pendências (1)" and "Análise parcial" in pp.status.text()
+    alertas=pp.table.rowCount();pp.pendencias_btn.click();app.processEvents()
+    assert pp.exibindo_pendencias and pp.pendencias_table.rowCount()==1 and pp.table.rowCount()==alertas
+    assert not pp.pendencias_verificar.isEnabled()
+    pp.pendencias_table.selectRow(0)
+    assert pp.pendencias_verificar.isEnabled() and pend.caminho in pp.pendencias_detalhe.toPlainText()
+    with patch.object(pp,"iniciar") as iniciar,patch.object(prot,"verificar_pendencia",return_value=prot.ResultadoPendente(pend.caminho,None)) as individual:
+        pp.pendencias_verificar.click();iniciar.assert_called_once()
+        modo,fn,msg=iniciar.call_args.args;assert modo=="pendencia"
+        pp.modo=modo;pp.receber(fn());individual.assert_called_once_with(pend)
+    assert not pp.pendencias and pp.hashes_verificados==11 and "Análise parcial" not in pp.status.text()
+    assert pp.table.rowCount()==alertas
+    pp.mostrar_pendencias(False);assert not pp.exibindo_pendencias
     w.go("inicio")
     # Um clique inicia um worker; cliques repetidos não disparam outro.
     with patch.object(w,"worker") as worker:

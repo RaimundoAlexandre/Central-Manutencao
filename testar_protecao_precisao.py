@@ -136,6 +136,66 @@ def testar():
             assert any(x.tipo=="processos" for x in resultado[0])
         with patch.object(p,"_hash",return_value=None):
             assert any(x.tipo=="processos" for x in p.auditar()[0])
+    # Pendências são cobertura, não risco e não mudam a prioridade.
+    caminhos=[fr"C:\ProgramData\{i}.exe" for i in range(7)]
+    tamanhos={caminhos[0]:1,caminhos[1]:p.MAX_ARQUIVO+1,caminhos[2]:2,
+              caminhos[3]:3,caminhos[4]:4,caminhos[5]:1,caminhos[6]:1}
+    def regular(c,info=None):
+        if c==caminhos[2]:
+            if info is not None:info["motivo"]="Acesso negado"
+            return None
+        return SimpleNamespace(st_size=tamanhos[c])
+    def ler(c,info=None,**kwargs):
+        if c==caminhos[3]:
+            info["motivo"]="Arquivo bloqueado por outra operação";return None
+        return sha if c==caminhos[0] else "b"*64
+    with patch.object(p,"_regular",side_effect=regular) as stat_call,patch.object(p,"_hash",side_effect=ler) as hash_call,patch.object(p,"MAX_ARQUIVOS",2):
+        resultado=p._auditar_hashes(caminhos+[caminhos[0]])
+        achados,n,parcial=resultado
+        assert n==2 and parcial and resultado.verificados==1
+        assert len(achados)==1 and achados[0].risco=="Confirmado"
+        assert len(resultado.pendencias)==6
+        motivos=[x.motivo for x in resultado.pendencias]
+        assert "32 MiB" in motivos[0] and motivos[1]=="Acesso negado" and "bloqueado" in motivos[2]
+        assert all("quantidade" in m for m in motivos[3:])
+        assert stat_call.call_count==4 and hash_call.call_count==2
+    with patch.object(p,"_regular",side_effect=regular),patch.object(p,"_hash",side_effect=ler),patch.object(p,"MAX_BYTES",1),patch.object(p,"MAX_PENDENCIAS",2):
+        resultado=p._auditar_hashes(caminhos)
+        assert resultado.verificados==1 and len(resultado.pendencias)==2 and resultado.omitidas==4
+    with patch.object(p,"_local",return_value=True),patch.object(p.os,"stat",side_effect=FileNotFoundError()):
+        info={};assert p._regular(caminhos[0],info) is None and info["motivo"]=="Arquivo não localizado"
+    with patch.object(p,"_local",return_value=True),patch.object(p.os,"stat",side_effect=PermissionError()):
+        info={};assert p._regular(caminhos[0],info) is None and info["motivo"]=="Acesso negado"
+    # Leitura real de dados inofensivos e limite individual; nenhum inventário ou Defender.
+    import tempfile,hashlib
+    from pathlib import Path
+    with tempfile.TemporaryDirectory() as temp:
+        arquivo=Path(temp).resolve()/"amostra.txt";arquivo.write_bytes(b"teste local")
+        pend=p.PendenciaArquivo(str(arquivo),"Limite de quantidade atingido")
+        with patch.object(p,"_local",return_value=True),patch.object(p,"persistencia") as inventario:
+            resultado=p.verificar_pendencia(pend)
+            assert resultado.pendencia is None and resultado.achado is None
+            assert p._hash(str(arquivo))==hashlib.sha256(b"teste local").hexdigest()
+            info={};assert p._hash(str(arquivo),info,teto=1) is None and "limite" in info["motivo"]
+            with patch.dict(p.IOC,{hashlib.sha256(b"teste local").hexdigest():("Teste","Local")}):
+                resultado=p.verificar_pendencia(pend)
+                assert resultado.achado.risco=="Confirmado"
+            arquivo.unlink()
+            assert p.verificar_pendencia(pend).pendencia.motivo=="Arquivo não localizado"
+            inventario.assert_not_called()
+    def hash_manual(c,info,**kwargs):
+        assert kwargs["teto"]==p.MAX_ARQUIVO_MANUAL
+        info["tamanho"]=p.MAX_ARQUIVO+1
+        return sha
+    pend=p.PendenciaArquivo(caminhos[0],"Limite por arquivo")
+    with patch.object(p,"_hash",side_effect=hash_manual) as leitura,patch.object(p,"persistencia") as inventario:
+        resultado=p.verificar_pendencia(pend)
+        assert resultado.pendencia is None and resultado.achado.risco=="Confirmado"
+        assert not resultado.achado.acao
+        leitura.assert_called_once();inventario.assert_not_called()
+    # Arquivo maior que o limite de correção nunca ganha exclusão automática.
+    with patch.object(p,"_subpasta",return_value=True):
+        assert not p._achado_hash(caminhos[0],sha,p.MAX_ARQUIVO+1).acao
     print("Proteção: sinais isolados, sinais fortes, identidade, correções e IOC aprovados.",flush=True)
 
 if __name__=="__main__":

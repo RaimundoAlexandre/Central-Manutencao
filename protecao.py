@@ -45,6 +45,8 @@ PREFS = {"path":"ExclusionPath", "process":"ExclusionProcess", "ext":"ExclusionE
 MAX_ARQUIVOS = 160
 MAX_BYTES = 128 * 1024 * 1024
 MAX_ARQUIVO = 32 * 1024 * 1024
+MAX_ARQUIVO_MANUAL = 256 * 1024 * 1024
+MAX_PENDENCIAS = 256
 
 @dataclass(frozen=True)
 class Achado:
@@ -270,29 +272,58 @@ def _suspeita(exe, args=""):
         sinais.append("executável em caminho gravável associado à campanha; confirmar hash")
     return list(dict.fromkeys(sinais))
 
-def _regular(p):
-    """Ignora reparse points, dispositivos, caminhos remotos e arquivos especiais."""
-    if not _local(p):return None
+def _motivo_io(exc):
+    """Classifica códigos do Windows sem depender do idioma da mensagem."""
+    codigo=getattr(exc,"winerror",None)
+    if codigo in (32,33):return "Arquivo bloqueado por outra operação"
+    if isinstance(exc,FileNotFoundError) or codigo in (2,3):return "Arquivo não localizado"
+    if isinstance(exc,PermissionError) or codigo==5:return "Acesso negado"
+    return "Falha de leitura ou consulta"+(f" (código {codigo})" if codigo is not None else "")
+
+def _regular(p,info=None):
+    """Preserva a política de caminhos locais; informa por que um candidato não foi lido."""
+    def falha(motivo):
+        if info is not None:info["motivo"]=motivo
+        return None
+    if not _local(p):return falha("Caminho não local ou não permitido")
     try:
         st=os.stat(p,follow_symlinks=False)
-        if not stat.S_ISREG(st.st_mode) or getattr(st,"st_file_attributes",0)&0x400:return None
-        if _normal(os.path.realpath(p))!=_normal(p):return None
+        if info is not None:info["tamanho"]=st.st_size
+        if getattr(st,"st_file_attributes",0)&0x400 or _normal(os.path.realpath(p))!=_normal(p):
+            return falha("Link, redirecionamento ou caminho não verificável")
+        if not stat.S_ISREG(st.st_mode):return falha("Não é um arquivo regular")
         return st
-    except OSError:return None
+    except OSError as exc:return falha(_motivo_io(exc))
 
-def _hash(p):
-    """Hash local limitado para candidatos estáticos; não é uma varredura completa."""
-    st=_regular(p)
-    if st is None or st.st_size>MAX_ARQUIVO:return None
+def _hash(p,info=None,*,teto=MAX_ARQUIVO,st=None):
+    """Leitura por blocos, sem executar o arquivo; tamanho limitado à fotografia inicial."""
+    info={} if info is None else info
+    st=_regular(p,info) if st is None else st
+    if st is None:return None
+    info["tamanho"]=st.st_size
+    if st.st_size>teto:
+        info["motivo"]=f"Acima do limite de {teto//(1024*1024)} MiB por arquivo"
+        return None
     try:
-        h=hashlib.sha256();total=0
+        h=hashlib.sha256();restante=st.st_size
         with open(p,"rb") as f:
-            for b in iter(lambda:f.read(1024*1024),b""):
-                total+=len(b)
-                if total>MAX_ARQUIVO:return None
-                h.update(b)
+            inicio=os.fstat(f.fileno())
+            if (not stat.S_ISREG(inicio.st_mode) or inicio.st_size!=st.st_size or
+                ((inicio.st_dev and inicio.st_ino and st.st_dev and st.st_ino) and
+                 (inicio.st_dev,inicio.st_ino)!=(st.st_dev,st.st_ino))):
+                info["motivo"]="Arquivo alterado durante a verificação";return None
+            while restante:
+                b=f.read(min(1024*1024,restante))
+                if not b:
+                    info["motivo"]="Arquivo alterado durante a verificação";return None
+                restante-=len(b);h.update(b)
+            if _identidade(os.fstat(f.fileno()))!=_identidade(inicio):
+                info["motivo"]="Arquivo alterado durante a verificação";return None
+        if _identidade(_regular(p))!=_identidade(st):
+            info["motivo"]="Arquivo alterado ou indisponível durante a verificação";return None
         return h.hexdigest()
-    except OSError:return None
+    except OSError as exc:
+        info["motivo"]=_motivo_io(exc);return None
 
 def _filhos(p,limite=40):
     """Somente filhos diretos de diretório local, sem atravessar junctions."""
@@ -309,31 +340,82 @@ def _filhos(p,limite=40):
 def _identidade(st):
     return (st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns,st.st_ctime_ns) if st is not None else None
 
+@dataclass(frozen=True)
+class PendenciaArquivo:
+    caminho: str
+    motivo: str
+    tamanho: int|None=None
+
+@dataclass(frozen=True)
+class ResultadoPendente:
+    caminho: str
+    pendencia: PendenciaArquivo|None
+    achado: Achado|None=None
+
+class ResultadoHashes(tuple):
+    """Compatível com o retorno anterior; detalhes somente em memória."""
+    def __new__(cls,achados,n,pendencias,omitidas,verificados):
+        obj=super().__new__(cls,(achados,n,bool(pendencias or omitidas)))
+        obj.pendencias=tuple(pendencias);obj.omitidas=omitidas;obj.verificados=verificados
+        return obj
+
+def _achado_hash(p,h,tamanho):
+    if h not in IOC:return None
+    familia,fonte=IOC[h]
+    # A correção existente não remove arquivos acima do limite normal.
+    acao="arquivo" if tamanho<=MAX_ARQUIVO and _subpasta(p,_raizes()) else ""
+    return Achado("arquivo",p,"Confirmado","Arquivo com hash malicioso conhecido",
+                  f"{p}\nSHA-256: {h}\nFamília: {familia}\nFonte: {fonte}",acao,
+                  {"sha":h,"tamanho":tamanho})
+
 def _auditar_hashes(candidatos,verificados=None):
-    """Orçamento por quantidade e bytes; não abre volumes inteiros nem consulta rede."""
-    achados=[];vistos=set();bytes_=0;contagem=0;incompleto=False
+    """Orçamento original, prioridade original, sem reabrir candidatos pendentes."""
+    achados=[];vistos=set();bytes_=0;contagem=0;sucessos=0;pendencias=[];omitidas=0
+    def registrar(p,motivo,tamanho=None):
+        nonlocal omitidas
+        if len(pendencias)<MAX_PENDENCIAS:pendencias.append(PendenciaArquivo(p,motivo,tamanho))
+        else:omitidas+=1
     for p in candidatos:
         k=_normal(p)
         if k in vistos:continue
         vistos.add(k)
-        st=_regular(p)
-        if st is None:continue
-        if st.st_size>MAX_ARQUIVO or bytes_+st.st_size>MAX_BYTES or contagem>=MAX_ARQUIVOS:
-            incompleto=True
-            continue
+        # Não consulta metadados de arquivos posteriores ao limite de quantidade/bytes.
+        if contagem>=MAX_ARQUIVOS:
+            registrar(p,"Limite de quantidade atingido");continue
+        if bytes_>=MAX_BYTES:
+            registrar(p,"Orçamento total de leitura atingido");continue
+        info={};st=_regular(p,info)
+        if st is None:
+            registrar(p,info.get("motivo","Arquivo indisponível"),info.get("tamanho"));continue
+        if st.st_size>MAX_ARQUIVO:
+            registrar(p,"Acima do limite de 32 MiB por arquivo",st.st_size);continue
+        if bytes_+st.st_size>MAX_BYTES:
+            registrar(p,"Orçamento total de leitura atingido",st.st_size);continue
         bytes_+=st.st_size;contagem+=1
-        h=_hash(p)
-        if h is None:incompleto=True;continue
+        h=_hash(p,info,st=st)
+        if h is None:
+            registrar(p,info.get("motivo","Falha de leitura"),st.st_size);continue
         if verificados is not None and k in verificados:
             depois=_regular(p)
             if _identidade(st)==_identidade(depois):verificados[k]=(h,_identidade(st))
-            else:incompleto=True
-        if h in IOC:
-            familia,fonte=IOC[h]
-            acao="arquivo" if _subpasta(p,_raizes()) else ""
-            achados.append(Achado("arquivo",p,"Confirmado","Arquivo com hash malicioso conhecido",
-                                  f"{p}\nSHA-256: {h}\nFamília: {familia}\nFonte: {fonte}",acao,{"sha":h}))
-    return achados,contagem,incompleto
+            else:
+                registrar(p,"Arquivo alterado durante a verificação",st.st_size)
+                achado=_achado_hash(p,h,st.st_size)
+                if achado:achados.append(achado)
+                continue
+        sucessos+=1
+        achado=_achado_hash(p,h,st.st_size)
+        if achado:achados.append(achado)
+    return ResultadoHashes(achados,contagem,pendencias,omitidas,sucessos)
+
+def verificar_pendencia(pendencia):
+    """Uma leitura local explícita; não reexecuta inventário nem altera configurações."""
+    if not isinstance(pendencia,PendenciaArquivo):raise ValueError("Pendência inválida.")
+    p=pendencia.caminho;info={}
+    h=_hash(p,info,teto=MAX_ARQUIVO_MANUAL)
+    if h is None:
+        return ResultadoPendente(p,PendenciaArquivo(p,info.get("motivo","Falha de leitura"),info.get("tamanho")))
+    return ResultadoPendente(p,None,_achado_hash(p,h,info["tamanho"]))
 
 def persistencia():
     """Consulta tarefas, processos, inicialização, serviços e WMI uma única vez."""
@@ -420,9 +502,13 @@ def _tarefa_achado(t):
 
 class ResultadoAuditoria(tuple):
     """Contrato de quatro campos preservado; revisões efetivamente revalidadas."""
-    def __new__(cls,itens,erros,n,eventos,descartadas=()):
+    def __new__(cls,itens,erros,n,eventos,descartadas=(),hashes=None,erros_fontes=None):
         obj=super().__new__(cls,(itens,erros,n,eventos))
         obj.revisoes_descartadas=frozenset(descartadas)
+        obj.pendencias=getattr(hashes,"pendencias",())
+        obj.omitidas=getattr(hashes,"omitidas",0)
+        obj.verificados=getattr(hashes,"verificados",n)
+        obj.erros_fontes=tuple(erros if erros_fontes is None else erros_fontes)
         return obj
 
 def _contexto_search(e,processos):
@@ -565,10 +651,12 @@ def auditar():
                     if _regular(p):prioritarios.append(p)
                     else:prioritarios.extend(_filhos(p,24))
     verificados={_normal(p):None for _,c in contextos for p in c[:2]}
-    encontrados,n,parcial=_auditar_hashes(prioritarios+candidatos_fortes+candidatos,verificados);a+=encontrados
+    hashes=_auditar_hashes(prioritarios+candidatos_fortes+candidatos,verificados)
+    encontrados,n,parcial=hashes;a+=encontrados
+    erros_fontes=list(erros)
     descartadas=_confirmar_search(contextos,verificados)
     a=[x for x in a if x.chave not in descartadas or x.risco!="Revisão"]
-    if parcial:erros.append("Alguns candidatos não puderam ser verificados ou excederam o limite de leitura.")
+    if parcial:erros.append("Há candidatos não verificados; consulte as pendências.")
     eventos=[]
     for e in _itens(dados.get("eventos")):
         if not isinstance(e,dict):continue
@@ -576,7 +664,7 @@ def auditar():
         if re.search(r"(?i)\\exclusions\\|DisableRealtimeMonitoring|DisableBehaviorMonitoring",v):
             eventos.append(str(e.get("data"))+"\n"+v)
     unicos={x.chave:x for x in a}
-    return ResultadoAuditoria(list(unicos.values()),erros,n,eventos,descartadas)
+    return ResultadoAuditoria(list(unicos.values()),erros,n,eventos,descartadas,hashes,erros_fontes)
 
 def _payload(d):
     """Codifica dados como JSON/base64; nenhuma interpolação de texto em comando."""
@@ -689,7 +777,8 @@ def corrigir_arquivo(achado):
 def verificar(achado):
     """Revalidação de um achado; não executa o aplicativo nem aplica alterações."""
     if achado.tipo=="arquivo":
-        h=_hash(achado.alvo)
+        teto=MAX_ARQUIVO_MANUAL if achado.dados.get("tamanho",0)>MAX_ARQUIVO else MAX_ARQUIVO
+        h=_hash(achado.alvo,teto=teto)
         return "Hash malicioso ainda corresponde." if h==achado.dados.get("sha") else "Hash não corresponde ou arquivo indisponível; não implica segurança."
     if achado.tipo in ("exclusao","estado"):
         r=estado()
