@@ -118,6 +118,20 @@ jobs:
           }
           .\.buildenv\Scripts\python.exe -u testar_revisao_segura.py
           if ($LASTEXITCODE -ne 0) { throw 'Falha na revisão de segurança' }
+      - name: Verificar regressões de navegação e rede antes dos motores nativos
+        if: steps.versao.outputs.existing == 'false' && steps.versao.outputs.reusar == ''
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: windows
+        run: |
+          # Falhar cedo, agrupando diagnósticos independentes, sem repetir estes
+          # mesmos testes na etapa após a compilação dos motores.
+          $falhas = @()
+          foreach ($t in @('testar.py','testar_refinamentos_148.py','testar_refinamentos_149.py')) {
+            & .\.buildenv\Scripts\python.exe -u $t
+            if ($LASTEXITCODE -ne 0) { $falhas += $t }
+          }
+          if ($falhas.Count -ne 0) { throw "Regressões de navegação e rede: $($falhas -join ', ')" }
       - name: Compilar motor Rust e registrar licenças
         if: steps.versao.outputs.existing == 'false' && steps.versao.outputs.reusar == ''
         shell: pwsh
@@ -172,8 +186,6 @@ jobs:
           .\.buildenv\Scripts\python.exe testar_novidades.py
           if ($LASTEXITCODE -ne 0) { throw 'Falha nas novidades da versão' }
           $env:QT_QPA_PLATFORM = 'windows'
-          .\.buildenv\Scripts\python.exe testar.py
-          if ($LASTEXITCODE -ne 0) { throw 'Falha nos testes de interface e regressão' }
           .\.buildenv\Scripts\python.exe testar_modularizacao.py
           if ($LASTEXITCODE -ne 0) { throw 'Falha na composição modular da interface' }
           $env:QT_QPA_PLATFORM = 'offscreen'
@@ -185,7 +197,7 @@ jobs:
           # internamente para medir viewports exatos.
           $env:QT_QPA_PLATFORM = 'windows'
           # As etapas da modernização são regressões obrigatórias do candidato final.
-          foreach ($t in @('testar_fundacao_visual.py','testar_painel.py','testar_otimizacoes.py','testar_consultas_visuais.py','testar_protecao_precisao.py','testar_armazenamento_reversao.py','testar_visual.py','testar_auditoria.py','testar_correcoes_141.py','testar_discos_142.py','testar_capacidade_segura.py','testar_capacidade_rapida.py','testar_capacidade_flash.py','testar_mapa_flash.py','testar_refinamentos_148.py','testar_refinamentos_149.py')) {
+          foreach ($t in @('testar_fundacao_visual.py','testar_painel.py','testar_otimizacoes.py','testar_consultas_visuais.py','testar_protecao_precisao.py','testar_armazenamento_reversao.py','testar_visual.py','testar_auditoria.py','testar_correcoes_141.py','testar_discos_142.py','testar_capacidade_segura.py','testar_capacidade_rapida.py','testar_capacidade_flash.py','testar_mapa_flash.py')) {
             if ($t -in @('testar_auditoria.py','testar_correcoes_141.py')) { $env:QT_QPA_PLATFORM = 'offscreen' }
             # As dimensões do diálogo de discos são verificadas no renderizador Windows real.
             if ($t -eq 'testar_discos_142.py') { $env:QT_QPA_PLATFORM = 'windows' }

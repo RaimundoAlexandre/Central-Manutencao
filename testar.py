@@ -41,8 +41,23 @@ for width, height in ((1280, 720), (1024, 650), (850, 600)):
                 item.click()
                 assert seen[-1] == item.property("acao")
 from sistema import GROUPS
-integrados={"Gerenciar aplicativos","Instalar aplicativos","Aplicativos nativos"}
-assert set(seen) == {n for g in GROUPS.values() for n in g}-(integrados-{"Gerenciar aplicativos"})
+# Os setores integrados não executam ações apenas ao navegar.
+integrados={"Gerenciar aplicativos","Instalar aplicativos","Aplicativos nativos","Hardware"}
+esperados={n for g in GROUPS.values() for n in g}-integrados
+assert set(seen)==esperados, ("faltantes",esperados-set(seen),"inesperados",set(seen)-esperados)
+# Verificação positiva dos atalhos integrados, em vez de simplesmente excluí-los.
+from unittest.mock import patch
+from dashboard import ATALHOS
+quantidade=len(seen)
+for titulo,pagina in (("Programas","programas"),("Hardware","sistema")):
+    w.go("inicio")
+    next(b for item,b in zip(ATALHOS,w.atalhos_cards) if item[0]==titulo).click()
+    app.processEvents()
+    assert w.stack.currentIndex()==INDICES[pagina] and len(seen)==quantidade
+assert w.sistema_tabs.currentIndex()==0
+with patch.object(w,"hardware_detalhes") as detalhes:
+    w.hardware_resumo.btn_relatorio.click()
+    detalhes.assert_called_once_with("Processador")
 w.go("programas")
 for nome,idx in (("Gerenciar aplicativos",0),("Instalar aplicativos",1),("Aplicativos nativos",2)):
     w.painel_programas.mostrar_aba(nome)

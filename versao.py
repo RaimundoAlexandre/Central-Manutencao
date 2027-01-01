@@ -17,3 +17,5 @@ APP_MUTEX = "Local\\WinOptimus.RaimundoAlexandre"
 # Candidato 1.4.16: cabeçalho de capacidade adaptável a fontes ampliadas.
 
 # Candidato 1.4.27: botão de proteção integrado ao despachante de ações.
+
+# Validação 1.4.36: contratos atualizados para navegação integrada e origem NDT7.

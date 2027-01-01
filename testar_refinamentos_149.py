@@ -14,13 +14,13 @@ MIB=2**20
 assert os.name=="nt","Executar somente no Windows."
 alvo=dict(machine="mlab1.measurement-lab.org",download="wss://fixture.invalid/download",upload="wss://fixture.invalid/upload")
 etapas=[]
-with patch.object(rede,"latencia_inicial",AsyncMock(return_value=50)),patch.object(rede,"_teste",AsyncMock(side_effect=[(592.,50.),RuntimeError("token privado")])) as t:
+with patch.object(rede,"latencia_inicial",AsyncMock(return_value=50)),patch.object(rede,"_teste",AsyncMock(side_effect=[(592.,50.,None),RuntimeError("token privado")])) as t:
     r=rede.medir(alvo,lambda *a:etapas.append(a),Event())
     assert r["download"]==592 and r["upload"] is None and r["ping"]==50 and t.await_count==2
     assert "token privado" not in str(r) and etapas[0][0]=="ping"
-with patch.object(rede,"latencia_inicial",AsyncMock(return_value=50)),patch.object(rede,"_teste",AsyncMock(side_effect=[RuntimeError(),(300.,51.)])) as t:
+with patch.object(rede,"latencia_inicial",AsyncMock(return_value=50)),patch.object(rede,"_teste",AsyncMock(side_effect=[RuntimeError(),(300.,51.,'app')])) as t:
     r2=rede.medir(alvo,lambda *_:None,Event())
-    assert r2["download"] is None and r2["upload"]==300 and t.await_count==2
+    assert r2["download"] is None and r2["upload"]==300 and r2["upload_origem"]=="app" and t.await_count==2
 d=dict(dns=True,gateways=1,adaptador="{12345678-1234-1234-1234-123456789abc}",rss=False,
     tcp=dict(AutoTuningLevelLocal="Disabled",AutoTuningLevelGroupPolicy="NotConfigured",AutoTuningLevelEffective="Disabled"))
 assert rede.recomendacoes(d)==["tcp","rss"]
