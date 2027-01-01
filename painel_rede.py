@@ -79,7 +79,7 @@ class PainelRede(QWidget):
         row=QHBoxLayout();row.setSpacing(4);card.addLayout(row)
         self.btn_diag=janela.action("Diagnosticar rede","activity","blue");self.btn_diag.setText("Diagnosticar");row.addWidget(self.btn_diag)
         self.btn_opt=button("Otimizar",self.otimizar);row.addWidget(self.btn_opt)
-        grid=QGridLayout();grid.setSpacing(5);card.addLayout(grid);self.valores={}
+        grid=QGridLayout();grid.setSpacing(5);card.addLayout(grid,1);self.valores={}
         for i,(chave,titulo) in enumerate((("interfaces","Interfaces"),("rota","Rota padrão"),("dns","DNS"),("ping","Ping externo"),("perda","Perda"),("jitter","Jitter"))):
             quadro=QFrame();quadro.setProperty("medidaRede",True);cl=QVBoxLayout(quadro);cl.setContentsMargins(8,6,8,6);cl.setSpacing(3)
             cl.addWidget(IconeLabel({"interfaces":"network","rota":"network","dns":"shield","ping":"activity","perda":"activity","jitter":"activity"}[chave],22,acento="azul"),0,Qt.AlignLeft)
@@ -90,7 +90,6 @@ class PainelRede(QWidget):
         self.barra=barra_progresso(8,False,False);self.barra.hide();card.addWidget(self.barra)
         self.detalhes_btn=button("Ver detalhes",self.detalhes_diag);card.addWidget(self.detalhes_btn);self.detalhes_btn.setEnabled(False)
         self.btn_reverter=button("Desfazer ajustes",self.reverter);self.btn_reverter.setVisible(bool(self.reversoes));card.addWidget(self.btn_reverter)
-        card.addStretch()
         speed=box(l,weight=3);speed.setContentsMargins(8,8,8,8);speed.setSpacing(4)
         self.cartao_speed=speed
         header=QHBoxLayout();speed.addLayout(header);titulo=label("Teste de velocidade","heading");titulo.setWordWrap(True);titulo.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);header.addWidget(titulo,1)
@@ -99,12 +98,12 @@ class PainelRede(QWidget):
         row=QHBoxLayout();row.setSpacing(4);speed.addLayout(row);self.combo=QComboBox();self.combo.addItem("Servidor automático",None);self.combo.setMinimumWidth(95);self.combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon);self.combo.setMinimumContentsLength(8);row.addWidget(self.combo,1)
         self.btn_servidor=button("Servidores",self.escolher);self.btn_servidor.setToolTip("Escolher servidor do M-Lab");row.addWidget(self.btn_servidor)
         self.status_teste=label("M-Lab · nenhuma medição realizada","sub");self.status_teste.setWordWrap(True);self.status_teste.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);speed.addWidget(self.status_teste)
-        self.vel=Velocimetro();speed.addWidget(self.vel)
+        self.vel=Velocimetro();self.vel.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Expanding);speed.addWidget(self.vel,1)
         row=QHBoxLayout();row.setSpacing(4);speed.addLayout(row);self.medidas={}
         for k,t in (("download","Download"),("upload","Upload"),("ping","Latência TCP")):
             c=box(row,weight=1);c.setContentsMargins(8,7,8,7);c.setSpacing(3);titulo_m=label(t,"sub");titulo_m.setWordWrap(True);titulo_m.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);c.addWidget(titulo_m);v=label("—","section");v.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Fixed);c.addWidget(v);self.medidas[k]=v
         self.comparacao=label("","sub");self.comparacao.setWordWrap(True);self.comparacao.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);speed.addWidget(self.comparacao)
-        self.aviso=label("M-Lab · uma conexão TCP","sub");self.aviso.setWordWrap(True);self.aviso.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);self.aviso.setToolTip("Servidor, Wi-Fi e rota podem influenciar o resultado.");speed.addWidget(self.aviso);speed.addStretch()
+        self.aviso=label("M-Lab · uma conexão TCP","sub");self.aviso.setWordWrap(True);self.aviso.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);self.aviso.setToolTip("Servidor, Wi-Fi e rota podem influenciar o resultado.");speed.addWidget(self.aviso)
         self.timer=QTimer(self);self.timer.setInterval(1000);self.timer.timeout.connect(self.atualizar_tempo)
         self.fase=""
     def reflow(self,largura):
@@ -257,6 +256,9 @@ class PainelRede(QWidget):
             if r.get(k) is not None:v.setText(f"{r[k]:.1f} "+("ms" if k=="ping" else "Mbps"))
             elif v.text()!="—":v.setText("≈ "+v.text());v.setToolTip("Amostra parcial, não confirmada; não é o resultado final.")
         if r.get("upload_estimativa") is not None:self.medidas["upload"].setText(f"≈ {r['upload_estimativa']:.1f} Mbps");self.medidas["upload"].setToolTip("Estimativa local, não confirmada pelo servidor.")
+        if r.get("upload_origem")=="tcp" and r.get("upload") is not None:
+            self.medidas["upload"].setText(f"{r['upload']:.1f} Mbps (TCP)")
+            self.medidas["upload"].setToolTip("Bytes recebidos pelo servidor em TCP, incluindo overhead.")
         completo=r.get("download") is not None and r.get("upload") is not None
         if r.get("upload") is not None:self.vel.mostrar("Upload",r["upload"])
         elif r.get("download") is not None:self.vel.mostrar("Download",r["download"])
@@ -264,7 +266,7 @@ class PainelRede(QWidget):
         self.status_teste.setText(estado+" · "+r["machine"].split(".")[0])
         erros=" ".join(r.get("erros",[]))
         if erros:self.status_teste.setToolTip(erros);self.comparacao.setText(erros)
-        if completo and self.baseline and self.baseline["machine"]==r["machine"]:
+        if completo and self.baseline and self.baseline["machine"]==r["machine"] and self.baseline.get("upload_origem")==r.get("upload_origem"):
             self.comparacao.setText(f"Anterior → atual: ↓ {self.baseline['download']:.1f} → {r['download']:.1f} · ↑ {self.baseline['upload']:.1f} → {r['upload']:.1f} Mbps.")
         if completo:self.baseline=r
         self.janela.complete("Teste de velocidade",(estado," · ".join(f"{k}: {v.text()}" for k,v in self.medidas.items())+" "+erros),mostrar_popup=False)

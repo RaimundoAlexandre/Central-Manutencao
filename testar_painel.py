@@ -101,6 +101,14 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
             b.click()
             if acao:start.assert_called_with(acao)
             else:assert w.pagina_atual==pagina
+    # Hardware seleciona a aba certa e o relatório abre direto.
+    w.sistema_tabs.setCurrentIndex(1)
+    next(b for item,b in zip(ATALHOS,w.atalhos_cards) if item[0]=="Hardware").click()
+    assert w.pagina_atual=="sistema" and w.sistema_tabs.currentIndex()==0
+    with patch.object(w,"hardware_detalhes") as direto:
+        w.hardware_resumo.btn_relatorio.click();direto.assert_called_once_with("Processador")
+    w.go("sobre")
+    assert w.canal_autor.toolTip()=="https://www.youtube.com/@alexandregaldino5508"
     # Atalho Rede navega, sem diagnóstico nem confirmação; diagnóstico explícito
     # no setor usa o fluxo existente, sem confirmação redundante.
     with patch.object(w,"confirm") as confirmar,patch.object(rede,"consultar") as consultar:
@@ -322,6 +330,11 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
                 if w.stack.currentWidget().verticalScrollBar().maximum() or w.nav_scroll.verticalScrollBar().maximum():
                     falhas_layout.append((tema,tamanho,"rolagem vertical inicial",w.stack.currentWidget().verticalScrollBar().maximum(),w.nav_scroll.verticalScrollBar().maximum(),w.central_painel.direction(),w.stats.columnCount()))
                 assert w.grab().save(str(destino/f"inicio-{tema}.png"))
+                w.alternar_categorias.click();app.processEvents()
+                assert all(b.isVisible() for b in w.categorias_cards)
+                assert w.stack.currentWidget().verticalScrollBar().maximum()==0, "Mais: rolagem externa em 1280x720"
+                assert w.grab().save(str(destino/f"inicio-expandido-{tema}.png"))
+                w.alternar_categorias.click();app.processEvents()
                 altura=w.analise_stack.height();w.analise_detalhes.click();app.processEvents()
                 assert w.analise_stack.height()==altura and w.analise_scroll.verticalScrollBar().maximum()>0
                 assert w.analise_scroll.horizontalScrollBar().maximum()==0

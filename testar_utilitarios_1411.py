@@ -16,7 +16,7 @@ import conversor as cv
 import renomear as rn
 import descoberta_rede as dr
 from telas_utilitarios import TelaConversor,TelaRenomear,TelaRedeLocal
-from teste_perifericos import TelaPerifericos
+from teste_perifericos import TelaPerifericos,codigo_fisico
 assert os.name=="nt","Validação exclusiva no Windows."
 app=QApplication([]);app.setStyle("Fusion")
 assert {b"jpeg",b"png",b"webp",b"bmp",b"ico"} <= {bytes(x) for x in QImageWriter.supportedImageFormats()}
@@ -96,7 +96,34 @@ with pasta_usuario_teste() as tmp:
     assert 30 in perif.teclado_ansi.testadas and not perif.teclado_ansi.ativas
     perif.teclado_ansi.limpar()
     assert not perif.teclado_ansi.testadas and 30 in perif.teclado.testadas
+    # NDT7: fixtures locais do protocolo, sem abrir conexão nem consumir banda.
+    from rede_motor import medida
+    import json
+    pacote={"Origin":"server","Test":"upload","TCPInfo":{"BytesReceived":125000000,"ElapsedTime":5000000,"MinRTT":20000}}
+    assert medida(json.dumps(pacote),"upload")== (200.0,5000000,20.0)
+    assert medida(json.dumps(pacote),"download")[0] is None
+    pacote["AppInfo"]={"NumBytes":100000000,"ElapsedTime":5000000}
+    assert medida(json.dumps(pacote),"upload")[0]==160.0
+    pacote["Origin"]="client"
+    assert medida(json.dumps(pacote),"upload")[0] is None
     assert perif.tabs.tabText(perif.tabs.indexOf(perif.pagina_mouse))=="Mouse"
+    # Pares físicos: prefixo E0 não pode ser descartado, mesmo com NumLock desligado.
+    for make in (0x52,0x47,0x49,0x53,0x4f,0x51,0x48,0x4b,0x50,0x4d,0x1c,0x35,0x1d,0x38):
+        assert codigo_fisico(make,2,0x41)==make|0x100
+        assert codigo_fisico(make,0,0x41)==make
+    assert codigo_fisico(0x37,2,0x2c)==0x137
+    assert codigo_fisico(0x45,4,0x13)==0x145
+    assert codigo_fisico(0x45,2,0x90)==69
+    assert codigo_fisico(0x2a,2,0x10) is None
+    for teclado in (perif.teclado,perif.teclado_ansi):
+        teclado.limpar()
+        for scan in (0x152,0x147,0x52,0x47,0x137,0x145):
+            teclado.registrar(scan,True)
+            teclado.registrar(scan,False)
+        assert teclado.testadas=={0x152,0x147,0x52,0x47,0x137,0x145}
+        assert not teclado.ativas
+        teclado.limpar();teclado.registrar(0x137,False)
+        assert teclado.testadas=={0x137} and not teclado.ativas
     out=Path("capturas-utilitarios-1411");out.mkdir(exist_ok=True)
     for tema in ("escuro","claro"):
         aplicar_tema(app,tema)

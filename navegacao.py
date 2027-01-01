@@ -2,7 +2,8 @@
 import platform
 from functools import partial
 from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QIcon, QKeySequence, QDesktopServices
+from PySide6.QtGui import QIcon, QKeySequence, QDesktopServices, QPainter, QPixmap, QColor, QPolygonF
+from PySide6.QtCore import QPointF
 from PySide6.QtWidgets import (QComboBox, QGridLayout, QHBoxLayout, QLabel, QMessageBox,
     QScrollArea, QBoxLayout, QSizePolicy, QStackedWidget, QTabWidget, QVBoxLayout, QWidget, QApplication, QLayout)
 from componentes import label, box, button, IconeLabel, DescricaoCartao, area_interna
@@ -167,6 +168,21 @@ def montar_interface(self, live):
             url = "https://github.com/RaimundoAlexandre"
             link=button("GitHub do autor",lambda: QDesktopServices.openUrl(QUrl(url)),style="blue")
             link.setToolTip(url);card.addWidget(link,0,Qt.AlignLeft)
+            # Link discreto, área toda clicável; nenhum acesso externo até o clique.
+            canal="https://www.youtube.com/@alexandregaldino5508"
+            yt=button("",lambda:QDesktopServices.openUrl(QUrl(canal)));self.canal_autor=yt
+            yt.setObjectName("action");yt.setAccessibleName(tr("Canal do autor"));yt.setToolTip(canal)
+            yt.setMinimumHeight(58);yt.setMaximumWidth(310)
+            linha=QHBoxLayout(yt);linha.setContentsMargins(10,7,10,7)
+            ic=QLabel();pm=QPixmap(36,28);pm.fill(Qt.transparent)
+            p=QPainter(pm);p.setRenderHint(QPainter.Antialiasing);p.setPen(Qt.NoPen)
+            p.setBrush(QColor("#ff0000"));p.drawRoundedRect(1,2,34,24,6,6)
+            p.setBrush(QColor("white"));p.drawPolygon(QPolygonF([QPointF(15,8),QPointF(15,20),QPointF(25,14)]));p.end();ic.setPixmap(pm)
+            linha.addWidget(ic);textos=QVBoxLayout();textos.setSpacing(1);linha.addLayout(textos,1)
+            a=label("Canal do autor","section");b=label("Conheça meu canal no YouTube","sub");b.setWordWrap(True)
+            textos.addWidget(a);textos.addWidget(b)
+            for widget in (ic,a,b):widget.setAttribute(Qt.WA_TransparentForMouseEvents)
+            card.addWidget(yt,0,Qt.AlignRight)
         elif chave == "otimizacao":
             # Uma única instância de ajustes compartilha escolhas nas duas áreas.
             from painel_otimizacoes import PainelOtimizacoes

@@ -210,11 +210,17 @@ def servidores():
     if not alvos:raise RuntimeError("Nenhum servidor M-Lab disponível.")
     return alvos
 
-def medida(msg):
+def medida(msg,modo=None):
     """Interpreta apenas medidas válidas: bytes e microssegundos dão Mbps."""
     try:
         d=json.loads(msg);a=d.get("AppInfo") or {};tcp=d.get("TCPInfo") or {}
         n=a.get("NumBytes");t=a.get("ElapsedTime");rtt=tcp.get("MinRTT")
+        if modo=="upload":
+            if d.get("Origin") not in (None,"server") or d.get("Test") not in (None,"upload"):return None,0,None
+            # O servidor pode omitir AppInfo; BytesReceived confirma tráfego TCP,
+            # mas inclui overhead. Não misturar os dois contadores.
+            if type(n) is not int or n<0 or type(t) is not int or t<=0:
+                n=tcp.get("BytesReceived");t=tcp.get("ElapsedTime")
         Mbps=n*8/t if type(n) is int and n>=0 and type(t) is int and t>0 else None
         return Mbps,t if Mbps is not None else 0,rtt/1000 if type(rtt) is int and rtt>0 else None
     except (ValueError,TypeError,AttributeError,OverflowError):return None,0,None
@@ -229,14 +235,14 @@ async def _teste(url,modo,emitir,cancelar):
     """
     from websockets.asyncio.client import connect
     from websockets.exceptions import ConnectionClosedOK
-    inicio=0.;ultimo=0.;bytes_=0;taxa=None;tempo=0;latencia=None;last_data=0.;enviados=0;fim_envio=0.;recepcao_fim=False
+    inicio=0.;ultimo=0.;bytes_=0;taxa=None;tempo=0;latencia=None;last_data=0.;enviados=0;fim_envio=0.;recepcao_fim=False;origem=None
     async with asyncio.timeout(23):
         async with connect(url,subprotocols=[PROTOCOLO],compression=None,ping_interval=None,
                            open_timeout=8,close_timeout=2,max_size=16*2**20,max_queue=8) as ws:
             if ws.subprotocol!=PROTOCOLO:raise RuntimeError("Servidor não negociou NDT7.")
             inicio=time.monotonic()
             async def receber():
-                nonlocal ultimo,bytes_,taxa,tempo,latencia,last_data,recepcao_fim
+                nonlocal ultimo,bytes_,taxa,tempo,latencia,last_data,recepcao_fim,origem
                 while not cancelar.is_set():
                     try:msg=await asyncio.wait_for(ws.recv(),timeout=.5)
                     except TimeoutError:
@@ -249,8 +255,14 @@ async def _teste(url,modo,emitir,cancelar):
                         if modo!="download":raise RuntimeError("Resposta inesperada.")
                         bytes_+=len(msg);last_data=agora
                     else:
-                        m,t,r=medida(msg)
-                        if m is not None and t>=tempo:taxa,tempo=m,t
+                        m,t,r=medida(msg,modo)
+                        if m is not None:
+                            # A métrica TCP é alternativa; se AppInfo existe,
+                            # mantenha a mesma base até finalizar.
+                            app,_,_=medida(msg)
+                            fonte="app" if app is not None else "tcp"
+                            if fonte=="app" and origem!="app" or fonte==origem and t>=tempo or origem is None:
+                                taxa,tempo,origem=m,t,fonte
                         if r is not None:latencia=r if latencia is None else min(latencia,r)
                     if agora-ultimo>=.15:
                         v=bytes_*8/max(.001,agora-inicio)/1e6 if modo=="download" else taxa
@@ -282,7 +294,7 @@ async def _teste(url,modo,emitir,cancelar):
                 duracao=fim_envio-inicio
                 raise UploadNaoConfirmado(enviados*8/duracao/1e6 if duracao>=2 and enviados else None)
             emitir(modo,taxa,latencia)
-            return taxa,latencia
+            return taxa,latencia,origem
 
 async def latencia_inicial(url):
     """Mede conexão TCP ao servidor escolhido, sem revelar token nem confundir com ICMP."""
@@ -306,8 +318,9 @@ def medir(alvo,emitir,cancelar):
             if cancelar.is_set():break
             emitir("fase_"+modo,0,None)
             try:
-                valor,_=await _teste(alvo[modo],modo,emitir,cancelar)
+                valor,_,origem=await _teste(alvo[modo],modo,emitir,cancelar)
                 r[modo]=valor
+                if modo=="upload":r["upload_origem"]=origem
             except InterruptedError:break
             except UploadNaoConfirmado as e:
                 r["upload_estimativa"]=e.estimativa;r["erros"].append("Upload: servidor não confirmou recebimento.")

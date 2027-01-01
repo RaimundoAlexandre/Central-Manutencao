@@ -28,9 +28,9 @@ CATEGORIAS = (
 ATALHOS = (
     ("Limpeza","clean","Limpeza completa",None),
     ("Otimizar","activity",None,"otimizacao"),
-    ("Reparar","repair","Reparar Windows",None),
-    ("Programas","package","Gerenciar aplicativos",None),
-    ("Hardware","cpu","Hardware",None),
+    ("Reparar","repair",None,"diagnostico"),
+    ("Programas","package",None,"programas"),
+    ("Hardware","cpu",None,"sistema"),
     ("Rede","network",None,"rede"),
     ("Teclado e mouse","mouse","Testar teclado e mouse",None),
     ("Ferramentas","repair",None,"ferramentas"),
@@ -39,7 +39,12 @@ ATALHOS = (
 
 def _cartao_atalho(self,titulo,icone,acao,pagina,descricao=None,acento="azul"):
     """Atalho visual; ações usam o mesmo despachante e páginas a mesma navegação."""
-    b=self.action(acao) if acao else button(titulo,lambda:self.go(pagina))
+    def navegar():
+        """Leva o usuário à área correspondente, sem executar ferramentas."""
+        if pagina=="sistema":self.sistema_tabs.setCurrentIndex(0)
+        if pagina=="rede":self.rede_tabs.setCurrentIndex(0)
+        self.go(pagina)
+    b=self.action(acao) if acao else button(titulo,navegar)
     b.setText("");b.setObjectName("action");b.setProperty("acentoInicio",acento)
     b.setAccessibleName(tr(titulo))
     b.setMinimumWidth(0);b.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Fixed)
@@ -115,7 +120,7 @@ def dashboard(self,l):
     self.atalhos_cards=[_cartao_atalho(self,*item,acento=acento) for item,acento in zip(ATALHOS,("azul","azul","azul","azul","azul","azul","azul","azul"))]
     categorias=box(l);categorias.setContentsMargins(12,7,12,7);categorias.setSpacing(5)
     categorias.parentWidget().setProperty("blocoInicio",True)
-    alternar=button("Mais",lambda:alternar_categorias());alternar.setToolTip("Todas as categorias");topo_rapido.addWidget(alternar)
+    alternar=button("Mais",lambda:alternar_categorias());self.alternar_categorias=alternar;self.categorias_abertas=False;alternar.setToolTip("Todas as categorias");topo_rapido.addWidget(alternar)
     from PySide6.QtWidgets import QWidget
     corpo_categorias=QWidget();categorias.addWidget(corpo_categorias)
     self.categorias_grid=QGridLayout(corpo_categorias);self.categorias_grid.setContentsMargins(0,0,0,0);self.categorias_grid.setSpacing(5)
@@ -123,6 +128,7 @@ def dashboard(self,l):
         """Expande atalhos secundários sem deslocar os indicadores por padrão."""
         aberto=corpo_categorias.isHidden()
         categorias.parentWidget().setVisible(aberto);corpo_categorias.setVisible(aberto);alternar.setText(tr("Ocultar" if aberto else "Mais"))
+        self.categorias_abertas=aberto;self.reflow()
     corpo_categorias.hide();categorias.parentWidget().hide()
     self.categorias_cards=[_cartao_atalho(self,NOMES[k],ICONES[k],None,k,desc,acento) for (k,desc),acento in zip(CATEGORIAS,("azul","violeta","verde","ambar","azul","turquesa","verde","ambar"))]
     foot=box(l,True);self.rodape_painel=foot;foot.setContentsMargins(10,5,10,5)
@@ -153,7 +159,9 @@ def reflow_painel(self,largura):
     largura_analise=(largura-8)//2-32 if horizontal else largura-32
     botoes=self.analise_detalhes.sizeHint().width()+self.analisar_btn.sizeHint().width()+8
     self.analise_bottom.setDirection(QBoxLayout.LeftToRight if largura_analise>=botoes else QBoxLayout.TopToBottom)
-    nota=144 if horizontal and largura_analise>=360 else 112
+    compacto=self.categorias_abertas and horizontal
+    self.arte_inicio.setFixedHeight(76 if compacto else 103)
+    nota=100 if compacto else 144 if horizontal and largura_analise>=360 else 112
     self.analise_nota.setFixedSize(nota,nota);self.analise_stack.setMinimumHeight(nota+4)
     # No rodapé compacto, evita que um botão longo concorra com as duas
     # informações de status. Em 16:9 conserva o rodapé horizontal.
@@ -161,10 +169,13 @@ def reflow_painel(self,largura):
     cols=4 if largura>=850 or not horizontal and largura>=510 else 2
     for b in self.atalhos_cards:
         fm=b.titulo_atalho.fontMetrics()
-        altura=max(72,8+6+b.icone_atalho.height()+2*fm.lineSpacing())
+        b.icone_atalho.setFixedSize(30 if compacto else 40,30 if compacto else 40)
+        altura=max(56 if compacto else 72,8+6+b.icone_atalho.height()+fm.lineSpacing()*(1 if compacto and largura>=1000 else 2))
         b.setMinimumHeight(altura);b.setMaximumHeight(16777215 if horizontal else altura)
         b.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Expanding if horizontal else QSizePolicy.Fixed)
     _grade(self.atalhos_grid,self.atalhos_cards,cols)
+    for b in self.categorias_cards:
+        b.setFixedHeight(max(47,2*b.fontMetrics().lineSpacing()+10) if compacto else 56)
     _grade(self.categorias_grid,self.categorias_cards,4 if largura>=830 else 2 if largura>=380 else 1)
 
 

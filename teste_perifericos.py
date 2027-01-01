@@ -30,11 +30,20 @@ ROWS_ANSI=[[(scan,ANSI_ROTULOS.get(scan,nome)) for scan,nome in row if scan not 
 ROWS_ANSI[2][-1],ROWS_ANSI[3][-1]=ROWS_ANSI[3][-1],ROWS_ANSI[2][-1]
 EXTRAS_ANSI=[[(scan,ANSI_ROTULOS.get(scan,nome)) for scan,nome in row if scan!=126] for row in EXTRAS]
 
+def codigo_fisico(make, flags, vk):
+    """Converte RAWKEYBOARD para as chaves físicas já usadas pelos dois mapas."""
+    if vk==0xff or make==0xff:return None
+    if vk==0x13:return 0x145  # Pause: sequência E1, sem release em alguns dispositivos.
+    if vk==0x2c:return 0x137  # Snapshot, inclusive evento apenas de liberação.
+    if vk==0x90:return 69    # Num Lock, distinto de Pause.
+    if not make or flags&4 or (flags&2 and make in (0x2a,0x36)):return None
+    return (make&0x7f)|(0x100 if flags&2 else 0)
+
 class Teclado(QWidget):
     """Mapa físico indicativo; cada instância registra apenas seus próprios eventos."""
     def __init__(self, rows=ROWS, extras=EXTRAS):
         super().__init__();self.setFocusPolicy(Qt.StrongFocus)
-        self.teclas={};self.testadas=set();self.ativas=set();self.repeticoes=0
+        self.teclas={};self.testadas=set();self.ativas=set();self.repeticoes=0;self.raw_ativo=False
         l=QVBoxLayout(self);l.setContentsMargins(4,4,4,4);l.setSpacing(4)
         self.info=label("Clique nesta área e pressione as teclas. Atalhos reservados ao Windows podem não chegar ao app.","sub");self.info.setWordWrap(True);l.addWidget(self.info)
         card=box(l);card.setContentsMargins(6,5,6,5);card.setSpacing(3)
@@ -57,16 +66,30 @@ class Teclado(QWidget):
             b.setObjectName("blue" if scan in self.ativas else "")
             b.setStyleSheet("padding:3px 2px;"+("background:#217347;color:white;" if scan in self.testadas and scan not in self.ativas else ""))
             b.style().unpolish(b);b.style().polish(b);b.update()
-    def evento(self,e,premida):
-        scan=int(e.nativeScanCode())&0x1ff
-        if e.key()==Qt.Key_Print:scan=0x137
-        elif e.key()==Qt.Key_Pause:scan=0x145
+    def registrar(self,scan,premida,repeticao=False):
+        """Atualiza somente posições conhecidas e trata teclas de pulso."""
+        if scan not in self.teclas:return
         if premida:
-            if e.isAutoRepeat():self.repeticoes+=1
-            elif scan in self.teclas:self.testadas.add(scan);self.ativas.add(scan)
-        elif not e.isAutoRepeat():self.ativas.discard(scan)
+            if repeticao or scan in self.ativas:self.repeticoes+=1
+            else:self.testadas.add(scan);self.ativas.add(scan)
+            if scan==0x145:self.ativas.discard(scan)
+        elif not repeticao:
+            if scan==0x137:self.testadas.add(scan)
+            self.ativas.discard(scan)
         self.pintar(scan)
         self.estado.setText(f"{len(self.testadas)}/{len(self.teclas)} testadas • {len(self.ativas)} pressionadas • {self.repeticoes} autorrepetições")
+    def evento(self,e,premida):
+        """Fallback Qt quando Raw Input não está disponível; evita contagem dupla."""
+        if not self.raw_ativo:
+            scan=int(e.nativeScanCode())&0x1ff
+            if e.key()==Qt.Key_Print:scan=0x137
+            elif e.key()==Qt.Key_Pause:scan=0x145
+            elif e.key()==Qt.Key_NumLock:scan=69
+            elif not (e.modifiers()&Qt.KeypadModifier) and e.key() in (
+                    Qt.Key_Insert,Qt.Key_Home,Qt.Key_PageUp,Qt.Key_Delete,Qt.Key_End,
+                    Qt.Key_PageDown,Qt.Key_Up,Qt.Key_Left,Qt.Key_Down,Qt.Key_Right):
+                if scan in (0x52,0x47,0x49,0x53,0x4f,0x51,0x48,0x4b,0x50,0x4d):scan|=0x100
+            self.registrar(scan,premida,e.isAutoRepeat())
         e.accept()
     def event(self,e):
         if e.type()==QEvent.ShortcutOverride:e.accept();return True
@@ -141,6 +164,11 @@ class RAWHEADER(C.Structure):
 class RAWMOUSE(C.Structure):
     _fields_=[("flags",W.USHORT),("buttons",W.ULONG),("rawbuttons",W.ULONG),("x",W.LONG),("y",W.LONG),("extra",W.ULONG)]
 
+class RAWKEYBOARD(C.Structure):
+    """Estrutura Win32 com códigos make e flags de extensão/liberação."""
+    _fields_=[("make",W.USHORT),("flags",W.USHORT),("reserved",W.USHORT),
+              ("vk",W.USHORT),("message",W.UINT),("extra",W.ULONG)]
+
 class TelaPerifericos(QDialog):
     """Registra Raw Input para mouse apenas na janela de teste, sem INPUTSINK."""
     def __init__(self,parent):
@@ -152,7 +180,7 @@ class TelaPerifericos(QDialog):
         nota=label("Taxa de eventos Raw Input observada; não equivale necessariamente ao polling USB nominal.","sub");nota.setWordWrap(True);col.addWidget(nota)
         col.addWidget(button("Reiniciar teste",self.mouse.limpar));self.tabs.addTab(pg,"Mouse");self.pagina_mouse=pg
         row=QHBoxLayout();row.addStretch();row.addWidget(button("Fechar",self.reject));l.addLayout(row)
-        self.registrado=False;self.tabs.currentChanged.connect(self.aba)
+        self.registrado=False;self.teclado_registrado=False;self.tabs.currentChanged.connect(self.aba)
         self.timer=QTimer(self);self.timer.setInterval(500);self.timer.timeout.connect(self.atualizar_hz)
     def raw(self,ativar):
         """RIDEV_REMOVE exige hwnd nulo; não usa INPUTSINK nem intercepta eventos."""
@@ -163,15 +191,44 @@ class TelaPerifericos(QDialog):
             if fn(C.byref(d),1,C.sizeof(d)):self.registrado=ativar
             elif ativar:self.mouse.hz.setText("Raw Input indisponível.")
         except (OSError,AttributeError):self.mouse.hz.setText("Raw Input indisponível.")
+    def raw_teclado(self,ativar):
+        """Registra somente a aba ativa, sem INPUTSINK, NOLEGACY ou hooks."""
+        if ativar!=self.teclado_registrado:
+            try:
+                fn=C.windll.user32.RegisterRawInputDevices
+                fn.argtypes=[C.POINTER(RAWINPUTDEVICE),W.UINT,W.UINT];fn.restype=W.BOOL
+                d=RAWINPUTDEVICE(1,6,0 if ativar else 1,int(self.winId()) if ativar else None)
+                if fn(C.byref(d),1,C.sizeof(d)):self.teclado_registrado=ativar
+            except (OSError,AttributeError):pass
+        for p in (self.teclado,self.teclado_ansi):
+            p.raw_ativo=self.teclado_registrado and ativar and self.tabs.currentWidget() is p
+
     def aba(self,i):
         """Ativa a captura do mouse somente na aba correspondente; foca o teclado selecionado."""
         pagina=self.tabs.widget(i);mouse=pagina is self.pagina_mouse
-        self.raw(mouse and self.isVisible());self.mouse.amostras.clear()
+        self.raw(mouse and self.isVisible());self.raw_teclado(not mouse and self.isVisible());self.mouse.amostras.clear()
         if not mouse:
             self.timer.stop()
             if isinstance(pagina,Teclado):pagina.setFocus()
         elif self.isVisible():self.timer.start()
     def nativeEvent(self,t,m):
+        # O processamento é restrito à janela em foco e à aba selecionada;
+        # deixa o Qt/DefWindowProc concluir a limpeza de WM_INPUT.
+        p=self.tabs.currentWidget() if hasattr(self,"tabs") else None
+        if (getattr(self,"teclado_registrado",False) and self.isActiveWindow()
+                and isinstance(p,Teclado) and p.hasFocus()):
+            msg=W.MSG.from_address(int(m))
+            if msg.message==0x00ff:
+                get=C.windll.user32.GetRawInputData
+                get.argtypes=[W.HANDLE,W.UINT,C.c_void_p,C.POINTER(W.UINT),W.UINT];get.restype=W.UINT
+                n=W.UINT(0);hsize=C.sizeof(RAWHEADER)
+                if get(msg.lParam,0x10000003,None,C.byref(n),hsize)==0 and hsize+C.sizeof(RAWKEYBOARD)<=n.value<=4096:
+                    buf=C.create_string_buffer(n.value)
+                    if get(msg.lParam,0x10000003,buf,C.byref(n),hsize)==n.value:
+                        h=RAWHEADER.from_buffer_copy(buf)
+                        if h.type==1:
+                            raw=RAWKEYBOARD.from_buffer_copy(buf,hsize)
+                            p.registrar(codigo_fisico(raw.make,raw.flags,raw.vk),not bool(raw.flags&1))
         if getattr(self,'registrado',False) and self.isActiveWindow() and self.tabs.currentWidget() is self.pagina_mouse:
             msg=W.MSG.from_address(int(m))
             if msg.message==0x00ff:
@@ -195,4 +252,4 @@ class TelaPerifericos(QDialog):
     def showEvent(self,e):
         super().showEvent(e);self.aba(self.tabs.currentIndex())
     def hideEvent(self,e):
-        self.raw(False);self.timer.stop();super().hideEvent(e)
+        self.raw(False);self.raw_teclado(False);self.timer.stop();super().hideEvent(e)

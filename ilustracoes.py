@@ -5,7 +5,7 @@ uma medição de desempenho ou uma certificação de segurança.
 """
 from pathlib import Path
 from PySide6.QtCore import Qt,QRectF
-from PySide6.QtGui import QPixmap,QPainter,QColor,QLinearGradient,QRadialGradient
+from PySide6.QtGui import QPixmap,QPainter,QColor,QLinearGradient,QRadialGradient,QPainterPath,QPen,QBrush
 from PySide6.QtWidgets import QLabel,QSizePolicy,QFrame
 
 PASTA = Path(__file__).resolve().parent / "icones" / "redesign"
@@ -57,24 +57,44 @@ class BannerIntegrado(QFrame):
             self._chave=chave
             pm=QPixmap(max(1,round(w*dpr)),max(1,round(h*dpr)));pm.setDevicePixelRatio(dpr);pm.fill(Qt.transparent)
             p=QPainter(pm);p.setRenderHint(QPainter.Antialiasing);p.setRenderHint(QPainter.SmoothPixmapTransform)
-            luz=QRadialGradient(.86*w,.86*h,.65*w)
-            luz.setColorAt(0,QColor(26,118,225,82 if escuro else 40));luz.setColorAt(.52,QColor(18,91,186,29));luz.setColorAt(1,Qt.transparent)
-            p.fillRect(QRectF(2,2,w-4,h-4),luz)
-            trilho=QLinearGradient(0,0,w,h)
-            trilho.setColorAt(0,Qt.transparent);trilho.setColorAt(.58,QColor(30,100,192,12));trilho.setColorAt(1,QColor(85,64,210,30 if escuro else 15))
-            p.fillRect(QRectF(2,2,w-4,h-4),trilho)
+            # Uma única superfície: curvas atravessam o cartão e passam
+            # atrás do monitor recortado, sem carregar o fundo retangular.
+            limite=QPainterPath();limite.addRoundedRect(QRectF(2,2,w-4,h-4),8,8)
+            p.setClipPath(limite)
+            luz=QRadialGradient(.82*w,.94*h,.63*w)
+            luz.setColorAt(0,QColor(35,110,245,100 if escuro else 39))
+            luz.setColorAt(.5,QColor(23,75,171,45 if escuro else 17));luz.setColorAt(1,Qt.transparent)
+            p.fillRect(QRectF(0,0,w,h),luz)
+            for deslocamento,cor in ((0.0,(16,164,255)),(.20,(53,76,236)),(.37,(133,76,246))):
+                trilho=QPainterPath();trilho.moveTo(0,h*(1.04+deslocamento))
+                trilho.cubicTo(.30*w,h*(1.07+deslocamento),.46*w,h*(.72+deslocamento),.61*w,h*(.63+deslocamento))
+                trilho.cubicTo(.78*w,h*(.36+deslocamento),.88*w,h*(.10+deslocamento),w,h*(.55+deslocamento))
+                faixa=QPainterPath(trilho);faixa.lineTo(w,h);faixa.lineTo(0,h);faixa.closeSubpath()
+                grad=QLinearGradient(0,0,w,0)
+                grad.setColorAt(0,Qt.transparent);grad.setColorAt(.30,QColor(*cor,12))
+                grad.setColorAt(.70,QColor(*cor,54 if escuro else 25));grad.setColorAt(1,QColor(*cor,90 if escuro else 30))
+                p.fillPath(faixa,grad)
+                brilho=QLinearGradient(0,0,w,0);brilho.setColorAt(0,Qt.transparent)
+                brilho.setColorAt(.35,QColor(*cor,13));brilho.setColorAt(.80,QColor(*cor,130 if escuro else 55))
+                brilho.setColorAt(1,QColor(*cor,70 if escuro else 28))
+                for largura,alpha in ((7,.12),(3,.28),(1.2,1)):
+                    p.setOpacity(alpha);p.setPen(QPen(QBrush(brilho),largura));p.drawPath(trilho)
+                p.setOpacity(1)
             if self.exibir_arte and not self._arte.isNull():
-                aw=min(.47*w,3.1*h);ah=h-4
-                arte=QPixmap(max(1,round(aw*dpr)),max(1,round(ah*dpr)));arte.setDevicePixelRatio(dpr);arte.fill(Qt.transparent)
-                q=QPainter(arte);q.setRenderHint(QPainter.SmoothPixmapTransform)
-                escala=min(aw/self._arte.width(),ah/self._arte.height())
-                dw,dh=self._arte.width()*escala,self._arte.height()*escala
-                q.drawPixmap(QRectF(aw-dw,(ah-dh)/2,dw,dh),self._arte,QRectF(self._arte.rect()))
-                q.setCompositionMode(QPainter.CompositionMode_DestinationIn)
-                mascara=QLinearGradient(0,0,aw,0);mascara.setColorAt(0,Qt.transparent);mascara.setColorAt(.22,QColor(255,255,255,180));mascara.setColorAt(.42,Qt.white);mascara.setColorAt(.92,Qt.white);mascara.setColorAt(1,Qt.transparent)
-                q.fillRect(QRectF(0,0,aw,ah),mascara)
-                mascara_y=QLinearGradient(0,0,0,ah);mascara_y.setColorAt(0,Qt.transparent);mascara_y.setColorAt(.12,Qt.white);mascara_y.setColorAt(.88,Qt.white);mascara_y.setColorAt(1,Qt.transparent)
-                q.fillRect(QRectF(0,0,aw,ah),mascara_y);q.end()
-                p.drawPixmap(QRectF(w-aw-3,2,aw,ah),arte,QRectF(0,0,arte.width(),arte.height()))
+                # O PNG original contém o monitor e o antigo fundo.
+                # Recortar apenas o contorno do monitor e do pedestal no espaço
+                # de origem (310 x 114), preservando pixels e proporções da arte.
+                escala=min(h*.94/114,w*.22/145)
+                x=w-18-234*escala;y=(h-114*escala)/2
+                p.save();p.translate(x,y);p.scale(escala,escala)
+                contorno=QPainterPath();contorno.moveTo(104,8);contorno.lineTo(231,0)
+                contorno.quadTo(235,0,234,7);contorno.lineTo(226,88)
+                contorno.quadTo(225,94,215,95);contorno.lineTo(193,96);contorno.lineTo(193,105)
+                contorno.lineTo(210,109);contorno.lineTo(210,113);contorno.lineTo(150,113)
+                contorno.lineTo(150,108);contorno.lineTo(166,104);contorno.lineTo(166,94)
+                contorno.lineTo(97,90);contorno.quadTo(94,89,96,83);contorno.closeSubpath()
+                p.setClipPath(contorno,Qt.IntersectClip)
+                p.drawPixmap(QRectF(0,0,310,114),self._arte,QRectF(self._arte.rect()))
+                p.restore()
             p.end();self._composicao=pm
         p=QPainter(self);p.drawPixmap(0,0,self._composicao);p.end()

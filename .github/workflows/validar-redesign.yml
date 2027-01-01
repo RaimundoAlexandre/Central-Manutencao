@@ -2,7 +2,7 @@ name: Validar redesign visual
 on:
   push:
     branches: ["validacao-winoptimus/**"]
-    paths: ['.github/workflows/validar-redesign.yml', 'testar_fonte_qt.py', 'testar_painel.py', 'dashboard.py', 'detalhes.py', 'navegacao.py', 'painel_protecao.py', 'reversao.py', 'gerenciar_apps.py', 'tema.py', 'icones/redesign/**']
+    paths: ['.github/workflows/validar-redesign.yml', 'testar_fonte_qt.py', 'testar_painel.py', 'dashboard.py', 'detalhes.py', 'navegacao.py', 'painel_protecao.py', 'reversao.py', 'gerenciar_apps.py', 'tema.py', 'icones/redesign/**', 'teste_perifericos.py', 'rede_motor.py', 'painel_rede.py', 'ilustracoes.py', 'testar_perifericos_1436.py']
 permissions:
   contents: read
 concurrency:
@@ -47,6 +47,7 @@ jobs:
           if ($alterados -match '^(reversao|tema|componentes)\.py$') { $testes += 'testar_armazenamento_reversao.py' }
           if ($alterados -match '^painel_otimizacoes\.py$') { $testes += 'testar_otimizacoes.py' }
           if ($alterados -match '^painel_protecao\.py$') { $testes += 'testar_protecao_precisao.py' }
+          if ($alterados -match '^(teste_perifericos|rede_motor|testar_perifericos_1436)\.py$') { $testes += 'testar_perifericos_1436.py' }
           foreach ($t in $testes) {
             python -u $t
             if ($LASTEXITCODE -ne 0) { $falhas += $t }
@@ -63,5 +64,6 @@ jobs:
             capturas-armazenamento/*.png
             capturas-otimizacoes/*.png
             capturas-refinamentos-149/*.png
+            capturas-perifericos/*.png
           if-no-files-found: warn
           retention-days: 3

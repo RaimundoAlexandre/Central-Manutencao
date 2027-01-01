@@ -284,7 +284,7 @@ def _folha_refinamento(valor):
     escuro=valor=="escuro"
     p=PALETAS[valor]
     topo,meio,base,borda,realce=(
-        ("#1b405e","#0d293e","#071a29","#315773","#5385a6") if escuro else
+        ("#1b416b","#0b253e","#051320","#305a80","#527fa8") if escuro else
         ("#e2f0ff","#f8fbff","#edf5fc","#aecae2","#739fc8")
     )
     azul1,azul2=("#1389eb","#064b9c") if escuro else ("#317ed0","#1d55a0")
