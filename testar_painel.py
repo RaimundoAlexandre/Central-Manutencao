@@ -314,6 +314,9 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
                 for area in areas:
                     if area.horizontalScrollBar().maximum():
                         falhas_layout.append((tema,chave,tamanho,"rolagem horizontal",area.horizontalScrollBar().maximum(),limites(area)))
+                if chave=="sobre":
+                    assert w.canal_autor.isVisible() and w.canal_autor.width()>=260
+                    assert all(w.canal_autor.rect().contains(c.geometry()) for c in w.canal_autor.findChildren(QWidget) if c.isVisible())
                 if tamanho==(1280,720) and chave!="inicio":
                     assert w.grab().save(str(destino/f"modernizado-{chave}-{tema}.png"))
                     if chave=="otimizacao":
@@ -334,9 +337,9 @@ with TemporaryDirectory() as tmp,patch("dashboard.DATA",Path(tmp)),patch("analis
                 assert all(b.isVisible() for b in w.categorias_cards)
                 assert w.stack.currentWidget().verticalScrollBar().maximum()==0, "Mais: rolagem externa em 1280x720"
                 assert w.grab().save(str(destino/f"inicio-expandido-{tema}.png"))
-                w.alternar_categorias.click();app.processEvents()
-                altura=w.analise_stack.height();w.analise_detalhes.click();app.processEvents()
-                assert w.analise_stack.height()==altura and w.analise_scroll.verticalScrollBar().maximum()>0
+                w.alternar_categorias.click();QTest.qWait(50)  # A mudança de altura agenda outro layout.
+                altura=w.analise_stack.height();w.analise_detalhes.click();QTest.qWait(50)
+                assert w.analise_stack.height()==altura and w.analise_scroll.verticalScrollBar().maximum()>0, (altura,w.analise_stack.height(),w.analise_scroll.verticalScrollBar().maximum())
                 assert w.analise_scroll.horizontalScrollBar().maximum()==0
                 w.analise_scroll.verticalScrollBar().setValue(0)
                 assert w.grab().save(str(destino/f"analise-detalhes-{tema}.png"))

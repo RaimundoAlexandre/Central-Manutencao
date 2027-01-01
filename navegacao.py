@@ -172,14 +172,14 @@ def montar_interface(self, live):
             canal="https://www.youtube.com/@alexandregaldino5508"
             yt=button("",lambda:QDesktopServices.openUrl(QUrl(canal)));self.canal_autor=yt
             yt.setObjectName("action");yt.setAccessibleName(tr("Canal do autor"));yt.setToolTip(canal)
-            yt.setMinimumHeight(58);yt.setMaximumWidth(310)
+            yt.setMinimumHeight(58);yt.setFixedWidth(300)
             linha=QHBoxLayout(yt);linha.setContentsMargins(10,7,10,7)
             ic=QLabel();pm=QPixmap(36,28);pm.fill(Qt.transparent)
             p=QPainter(pm);p.setRenderHint(QPainter.Antialiasing);p.setPen(Qt.NoPen)
             p.setBrush(QColor("#ff0000"));p.drawRoundedRect(1,2,34,24,6,6)
             p.setBrush(QColor("white"));p.drawPolygon(QPolygonF([QPointF(15,8),QPointF(15,20),QPointF(25,14)]));p.end();ic.setPixmap(pm)
             linha.addWidget(ic);textos=QVBoxLayout();textos.setSpacing(1);linha.addLayout(textos,1)
-            a=label("Canal do autor","section");b=label("Conheça meu canal no YouTube","sub");b.setWordWrap(True)
+            a=label("Canal do autor","section");a.setWordWrap(True);b=label("Conheça meu canal no YouTube","sub");b.setWordWrap(True)
             textos.addWidget(a);textos.addWidget(b)
             for widget in (ic,a,b):widget.setAttribute(Qt.WA_TransparentForMouseEvents)
             card.addWidget(yt,0,Qt.AlignRight)
@@ -408,6 +408,9 @@ def reflow(self):
     if hasattr(self,"painel_programas"):self.painel_programas.reflow(largura)
     if hasattr(self,"configs_layout"):
         self.configs_layout.setDirection(QBoxLayout.LeftToRight if largura>=650 else QBoxLayout.TopToBottom)
+    if hasattr(self,"canal_autor"):
+        yt=self.canal_autor;layout=yt.layout()
+        yt.setMinimumHeight(max(58,layout.totalHeightForWidth(yt.width())+2 if layout.hasHeightForWidth() else layout.sizeHint().height()+2))
     if hasattr(self,"sobre_top"):
         self.sobre_top.setDirection(QBoxLayout.LeftToRight if largura>=800 else QBoxLayout.TopToBottom)
 
