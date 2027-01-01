@@ -1,3 +1,13 @@
+## WinOptimus 1.4.36 — teclado, navegação e acabamento visual
+
+- Teste de teclado: identificação física via Raw Input, distinção entre navegação e teclado numérico, Print Screen e Pause; layouts ABNT2 e Internacional (US). Mantém o teste de mouse.
+- Atalhos de Início abrem os setores correspondentes; limpeza e teste de teclado/mouse continuam como ações diretas.
+- Hardware: relatório detalhado acessível diretamente, sem janela intermediária.
+- Categorias expandidas no Início sem rolagem externa em 1280 × 720; rolagem acessível mantida quando o espaço é insuficiente.
+- Banner com monitor e ondas integrados, cores mais profundas e iluminação moderada; refinamento do painel de rede.
+- Teste de rede: aceita amostras TCP de recepção quando AppInfo não está disponível, com indicação da origem; preserva cancelamento e resultados parciais.
+- Link discreto para o canal do autor na página Sobre.
+
 ## WinOptimus 1.4.35 — refinamento visual e correções
 
 - Banner integrado, indicadores de telemetria reorganizados e iluminação discreta nos cartões; identidade visual estendida aos demais setores nos dois temas.
